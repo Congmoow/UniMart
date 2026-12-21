@@ -14,9 +14,10 @@ Back to README: [README.md](../README.md) | [README-zh-CN.md](../README-zh-CN.md
 | -------- | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Backend  | Jest 29 + ts-jest          | `backend/src/services/__tests__/`, `controllers/__tests__/`, `middlewares/__tests__/`, `config/__tests__/` |
 | Frontend | Vitest 1 + Testing Library | `frontend/src/components/__tests__/`, `pages/__tests__/`, `lib/__tests__/`, `api/__tests__/`               |
-| Worker   | Go `testing` + `go test`   | `worker/internal/imageproc/processor_test.go`                                                     |
+| Worker   | Go `testing` + `go test`   | `worker/internal/imageproc/processor_test.go`, `worker/internal/contract/events_test.go` |
+| Contract | `node --test` + Ajv 2020   | `contracts/__tests__/contract.test.mjs`                                        |
 
-Goal: catch regressions in pure functions, service logic, component rendering, and user interactions early.
+Goal: catch regressions in pure functions, service logic, component rendering, user interactions, generated types and cross-language contract examples early.
 
 ### Layer 2 — Integration / Contract Tests
 
@@ -72,6 +73,8 @@ docker compose --env-file .env.docker.example down -v --remove-orphans
 npm run test:coverage:backend
 npm run test:coverage:frontend
 (cd worker && go test ./...)
+npm run test:contract
+npm run check:contracts
 
 # Layer 2 — integration/contract
 npm --workspace unimart-backend run test:prepare-db

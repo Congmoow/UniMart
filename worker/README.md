@@ -31,6 +31,7 @@ Go worker (consumer group) → XREADGROUP → decode JPEG/PNG
 
 - **Never corrupts uploads:** all output goes to a hidden temp file in the same directory; the original is replaced with `os.Rename` only when the result is smaller. Temp files are removed on errors or no-op runs.
 - **Idempotent / retry-safe:** re-processing the same job is harmless (always reads current file and applies the same rules).
+- **Versioned contract:** stream jobs must include `version: 1`, `path`, `kind`, `filename`, and pass the Go struct validator generated from `contracts/events/image-optimize.v1.schema.json`. Unknown versions and malformed payloads go to the dead-letter stream.
 - **Path safety:** stream-supplied paths must be relative and stay inside `UPLOAD_DIR`; traversal/absolute paths are rejected and dead-lettered.
 - **Scope:** JPEG and PNG are optimized. GIF (animations) and WebP pass through untouched and are acknowledged as `skipped`.
 - **Poison messages:** after logging the error, failed jobs are copied to `<stream>:dead` with the original fields plus `error`, `original_id`, and `failed_at`, then acknowledged so one bad file does not block the group.

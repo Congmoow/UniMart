@@ -78,9 +78,10 @@ UniMart is a second-hand goods trading platform for university students. Users c
 
 | Layer | Tool | Coverage |
 | --- | --- | --- |
-| Backend unit/integration | Jest 29 + Supertest | 136 unit tests (23 suites) + 3 database integration suites |
+| Backend unit/integration | Jest 29 + Supertest | 137 unit tests (23 suites) + 3 database integration suites |
 | Frontend component/logic | Vitest 1 + Testing Library | 74 tests (14 files) |
-| Go image worker | `go test ./...` | 7 tests for resize/compression, no-op guard, path traversal rejection, corrupt-file safety |
+| Go image worker | `go test ./...` | 8 tests for resize/compression, no-op guard, path traversal rejection, corrupt-file safety, event contract validation |
+| Contract layer | `node --test` + Ajv 2020 | 13 tests validating OpenAPI/JSON Schema examples, generated types and Zod parity |
 | Full-stack API regression | Docker Compose + Node fetch | `npm run test:acceptance` boots nginx + Express + PostgreSQL and validates endpoints from the client side |
 
 ---
@@ -92,6 +93,7 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Decision | Problem it solves | How it works / outcome |
 | --- | --- | --- |
 | **Shared contract layer (TypeScript + Zod)** | Drift between frontend and backend fields and validation | `@unimart/shared` exports both DTO types and Zod schemas; backend route middleware and frontend login/register forms parse with the same definitions — type-time and runtime guarantees together |
+| **Contract-first REST + events** | Cross-language drift once Go services consume TS-produced payloads | `contracts/openapi.yaml` and versioned JSON Schema for Redis Stream events are the source of truth; TS/Go types are generated and committed, CI checks generation freshness and validates examples against both Zod and OpenAPI |
 | **Dual-token auth** | XSS token theft vs. seamless refresh | Access token lives only in memory; refresh token is stored in an `httpOnly` cookie, hashed in the DB, and supports rotation and revocation |
 | **Redis-backed rate limiting & token revocation** | Brute-force login attempts and still-valid access tokens after logout | Auth routes use fixed-window limiters (per-IP, `RateLimit-*` + `Retry-After` headers, 429 on excess); logout writes the access token's `jti` to a Redis denylist with TTL = remaining lifetime; password reset revokes all refresh sessions. Redis calls fail open to an in-memory store when `REDIS_URL` is unset or Redis is unreachable, and `TRUST_PROXY` keeps client IPs correct behind nginx |
 | **Go image worker + Redis Streams** | Large uploads block the API and waste bandwidth/storage | Upload endpoints persist the file and `XADD` a job (best-effort, never fails the upload); a Go consumer group resizes JPEG/PNG wider than 1600px and re-encodes them, writes to a temp file and only swaps if bytes shrink; failures go to a dead-letter stream. File paths from the queue are validated against directory traversal |
@@ -131,7 +133,7 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Cache & Security | Redis 7 (`ioredis`), fixed-window rate limiting, JWT `jti` denylist                   |
 | Auth            | JWT (`jsonwebtoken`), bcrypt, httpOnly Cookie                                         |
 | Async Worker    | Go 1.23, `go-redis` v9, `golang.org/x/image` (CatmullRom resize), Redis Streams       |
-| Shared Contract | `packages/shared`, Zod 3                                                              |
+| Shared Contract | `packages/shared`, Zod 3, OpenAPI 3.1, JSON Schema 2020-12, generated TS/Go types |
 | Testing         | Jest 29, Supertest, Vitest 1, @testing-library/react                                  |
 | Tooling         | ESLint 8, Prettier 3, Husky 9, lint-staged 15                                         |
 | Containers      | Docker, Docker Compose, nginx                                                         |
@@ -214,8 +216,9 @@ UniMart/
 ├─ frontend/              # React + Vite SPA (Tailwind, Vitest, Dockerfile)
 ├─ backend/               # Express REST API (Prisma, Jest, Dockerfile)
 ├─ worker/                # Go image compression worker (Redis Streams consumer, Dockerfile)
+├─ contracts/             # OpenAPI + event JSON Schema (contract source of truth)
 ├─ packages/
-│  └─ shared/             # Shared Zod schemas and TypeScript DTO types
+│  └─ shared/             # Shared Zod schemas, DTOs and generated contract types
 ├─ scripts/               # Utility scripts (Docker acceptance, CI helpers)
 ├─ .github/workflows/     # GitHub Actions CI configuration
 ├─ .workflow/             # Gitee Go pipeline configuration
@@ -325,7 +328,8 @@ docker compose down -v        # stop and remove volumes (data lost)
 | Type checking     | TypeScript 5               | End-to-end type validation across all workspaces                                 |
 | Backend tests     | Jest 29 + Supertest        | Unit and integration tests for services, controllers, middlewares, routes        |
 | Frontend tests    | Vitest 1 + Testing Library | Component rendering, utilities, and API request tests                            |
-| Go worker tests   | `go test ./...`            | Image resize/compression, path traversal rejection, corrupt-input safety         |
+| Go worker tests   | `go test ./...`            | Image resize/compression, path traversal rejection, corrupt-input safety, event contract |
+| Contract tests    | `node --test` + Ajv        | OpenAPI/JSON Schema examples, generated TS/Go types and Zod parity                       |
 | Docker regression | Node.js `fetch`            | Spins up the full Compose stack and validates API endpoints from the client side |
 | CI                | GitHub Actions             | Runs lint → typecheck → test → build + Docker regression automatically           |
 
@@ -334,6 +338,8 @@ npm run lint             # ESLint across all workspaces
 npm run typecheck        # TypeScript check across all workspaces
 npm test                 # Jest (backend) + Vitest (frontend)
 (cd worker && go test ./...)  # Go image worker tests
+npm run test:contract     # OpenAPI + event contract tests
+npm run generate:contracts # regenerate TS/Go contract types
 npm run build            # Build: shared → backend → frontend
 npm run test:acceptance  # Docker API end-to-end regression
 ```
@@ -395,7 +401,7 @@ Core data models from `backend/prisma/schema.prisma`:
 
 > Ready-to-use project description for a resume — adjust details as needed.
 
-Built a campus second-hand trading platform on a TypeScript Monorepo, implementing user authentication, product listing and browsing, category search, order management, in-app messaging, favorites, and admin management with React 18, Vite, Tailwind CSS, Express, Prisma, and PostgreSQL. Maintained shared Zod schemas and TypeScript DTOs in `packages/shared` to keep frontend and backend contracts in sync. Designed a dual-token auth flow (JWT in memory + httpOnly refresh cookie) with silent token refresh, Redis-backed auth rate limiting, and access-token revocation via a `jti` denylist. Added a Go image-compression worker consuming Redis Streams to asynchronously resize/re-encode uploads. Built a multi-layer test suite (Jest unit/integration, Vitest component, Go tests, Docker API regression) and automated the full quality pipeline (lint → typecheck → test → build) with GitHub Actions. Supports one-command deployment via Docker Compose.
+Built a campus second-hand trading platform on a TypeScript Monorepo, implementing user authentication, product listing and browsing, category search, order management, in-app messaging, favorites, and admin management with React 18, Vite, Tailwind CSS, Express, Prisma, and PostgreSQL. Maintained shared Zod schemas and TypeScript DTOs in `packages/shared` to keep frontend and backend contracts in sync, plus contract-first OpenAPI/JSON Schema sources that generate typed TS/Go clients and CI parity checks. Designed a dual-token auth flow (JWT in memory + httpOnly refresh cookie) with silent token refresh, Redis-backed auth rate limiting, and access-token revocation via a `jti` denylist. Added a Go image-compression worker consuming Redis Streams to asynchronously resize/re-encode uploads. Built a multi-layer test suite (Jest unit/integration, Vitest component, Go tests, Docker API regression) and automated the full quality pipeline (lint → typecheck → test → build) with GitHub Actions. Supports one-command deployment via Docker Compose.
 
 ---
 

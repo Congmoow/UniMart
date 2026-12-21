@@ -78,9 +78,10 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 
 | 层级 | 工具 | 覆盖 |
 | --- | --- | --- |
-| 后端单元/集成 | Jest 29 + Supertest | 136 条单测（23 套件）+ 3 套数据库集成测试 |
+| 后端单元/集成 | Jest 29 + Supertest | 137 条单测（23 套件）+ 3 套数据库集成测试 |
 | 前端组件/逻辑 | Vitest 1 + Testing Library | 74 条用例（14 个文件） |
-| Go 图片 Worker | `go test ./...` | 7 条用例：缩放/压缩、不变大才覆盖、路径穿越拦截、损坏文件安全处理 |
+| Go 图片 Worker | `go test ./...` | 8 条用例：缩放/压缩、不变大才覆盖、路径穿越拦截、损坏文件安全处理、事件契约校验 |
+| 契约层 | `node --test` + Ajv 2020 | 13 条用例：OpenAPI/JSON Schema 示例、生成类型与 Zod 一致性 |
 | 整栈 API 回归 | Docker Compose + Node fetch | `npm run test:acceptance` 启动 nginx + Express + PostgreSQL，从客户端逐接口验收 |
 
 ---
@@ -92,6 +93,7 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | 决策 | 解决的问题 | 落地方式与结果 |
 | --- | --- | --- |
 | **共享契约层（TypeScript + Zod）** | 前后端字段与校验规则漂移 | `@unimart/shared` 同时导出 DTO 类型与 Zod Schema；后端路由中间件与前端登录/注册表单 `safeParse` 复用同一份定义，类型与运行时校验双重保障 |
+| **契约优先的 REST + 事件层** | 多语言服务之间字段漂移、无版本约束 | `contracts/openapi.yaml` 与带版本的 Redis Stream 事件 JSON Schema 作为契约源；TS/Go 类型生成并提交，CI 校验生成新鲜度并用 Ajv 验证示例与 Zod 一致性 |
 | **双 Token 认证** | XSS 窃取令牌与无感刷新的权衡 | 访问令牌只存内存；刷新令牌放 `httpOnly` Cookie，哈希落库并支持轮转（rotation）与吊销 |
 | **Redis 限流与访问令牌吊销** | 登录接口被暴力尝试、登出后 access token 在有效期内仍可用 | 认证路由使用基于 Redis 的固定窗口限流（按 IP，返回 `RateLimit-*` / `Retry-After` 响应头，超限返回 429）；登出时把 access token 的 `jti` 写入 Redis 黑名单（TTL = 剩余有效期），改密码时吊销全部 refresh session。未配置 `REDIS_URL` 或 Redis 不可达时自动降级进程内存储保证可用性；`TRUST_PROXY` 保证反向代理后仍按真实客户端 IP 限流 |
 | **Go 图片 Worker + Redis Stream** | 大图上传阻塞接口、浪费带宽与存储 | 上传接口落盘后向 Redis Stream `XADD` 任务（best-effort，不影响上传成功）；Go 消费组异步将宽度超过 1600px 的 JPEG/PNG 缩放并重新压缩，先写临时文件且仅在体积变小时原子替换；失败任务写入死信流。队列中的路径会校验目录穿越 |
@@ -131,7 +133,7 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | 缓存与安全 | Redis 7（`ioredis`）、固定窗口限流、JWT `jti` 黑名单                               |
 | 认证     | JWT（`jsonwebtoken`）、bcrypt、httpOnly Cookie                                        |
 | 异步 Worker | Go 1.23、`go-redis` v9、`golang.org/x/image`（CatmullRom 缩放）、Redis Streams      |
-| 共享契约 | `packages/shared`、Zod 3                                                              |
+| 共享契约 | `packages/shared`、Zod 3、OpenAPI 3.1、JSON Schema 2020-12、生成的 TS/Go 类型 |
 | 测试     | Jest 29、Supertest、Vitest 1、@testing-library/react                                  |
 | 工程化   | ESLint 8、Prettier 3、Husky 9、lint-staged 15                                         |
 | 容器化   | Docker、Docker Compose、nginx                                                         |
@@ -214,8 +216,9 @@ UniMart/
 ├─ frontend/              # React + Vite SPA（含 Tailwind、Vitest、Dockerfile）
 ├─ backend/               # Express REST API（含 Prisma、Jest、Dockerfile）
 ├─ worker/                # Go 图片压缩 Worker（Redis Streams 消费者、Dockerfile）
+├─ contracts/             # OpenAPI + 事件 JSON Schema（契约源）
 ├─ packages/
-│  └─ shared/             # 前后端共享 Zod Schema 与 TypeScript DTO 类型
+│  └─ shared/             # 共享 Zod Schema、DTO 与生成的契约类型
 ├─ scripts/               # 辅助脚本（Docker 验收、CI 脚本等）
 ├─ .github/workflows/     # GitHub Actions CI 配置
 ├─ .workflow/             # Gitee Go 流水线配置
@@ -326,7 +329,8 @@ docker compose down -v        # 停止并清除数据卷
 | 类型检查          | TypeScript 5               | 前后端及共享层全链路类型校验                           |
 | 后端单元/集成测试 | Jest 29 + Supertest        | 覆盖 services、controllers、middlewares、routes        |
 | 前端组件/逻辑测试 | Vitest 1 + Testing Library | 覆盖组件渲染、工具函数、API 请求                       |
-| Go Worker 测试    | `go test ./...`            | 覆盖图片缩放/压缩、体积不变大不覆盖、路径穿越拦截、损坏文件处理 |
+| Go Worker 测试    | `go test ./...`            | 覆盖图片缩放/压缩、体积不变大不覆盖、路径穿越拦截、损坏文件处理、事件契约校验 |
+| 契约测试          | `node --test` + Ajv        | 验证 OpenAPI/JSON Schema 示例、生成类型与 Zod 一致性                            |
 | Docker API 回归   | Node.js fetch              | 拉起完整 Compose 环境，从客户侧验证接口链路            |
 | CI                | GitHub Actions             | 自动执行 lint → typecheck → test → build + Docker 回归 |
 
@@ -335,6 +339,8 @@ npm run lint             # ESLint 全工作区
 npm run typecheck        # TypeScript 全工作区
 npm test                 # Jest（后端）+ Vitest（前端）
 (cd worker && go test ./...)  # Go 图片 Worker 测试
+npm run test:contract     # OpenAPI + 事件契约测试
+npm run generate:contracts # 重新生成 TS/Go 契约类型
 npm run build            # 构建 shared → backend → frontend
 npm run test:acceptance  # Docker API 端到端回归
 ```
@@ -396,7 +402,7 @@ npm run test:acceptance  # Docker API 端到端回归
 
 > 以下描述适合直接用于简历项目经历栏，可根据实际情况微调。
 
-基于 TypeScript Monorepo 构建校园二手交易平台，采用 React 18、Vite、Tailwind CSS、Express、Prisma 和 PostgreSQL 实现用户认证、商品发布与浏览、分类检索、订单管理、站内消息、收藏夹和后台管理等功能。通过 `packages/shared` 维护前后端共享 Zod Schema 与 TypeScript DTO，降低接口联调成本；设计双 Token 认证机制（JWT 内存存储 + httpOnly 刷新 Cookie），支持无感 Token 刷新，并基于 Redis 实现认证接口限流与 access token `jti` 黑名单吊销；使用 Go + Redis Streams 实现异步图片压缩 Worker。使用 Jest、Vitest、Go test 和 Docker API 回归测试构建多层测试体系，并通过 GitHub Actions 自动化 lint、typecheck、test、build 全流程质量检查，支持 Docker Compose 一键部署。
+基于 TypeScript Monorepo 构建校园二手交易平台，采用 React 18、Vite、Tailwind CSS、Express、Prisma 和 PostgreSQL 实现用户认证、商品发布与浏览、分类检索、订单管理、站内消息、收藏夹和后台管理等功能。通过 `packages/shared` 维护前后端共享 Zod Schema 与 TypeScript DTO，降低接口联调成本，并以 OpenAPI/JSON Schema 为契约源生成 TS/Go 类型与 CI 一致性校验；设计双 Token 认证机制（JWT 内存存储 + httpOnly 刷新 Cookie），支持无感 Token 刷新，并基于 Redis 实现认证接口限流与 access token `jti` 黑名单吊销；使用 Go + Redis Streams 实现异步图片压缩 Worker。使用 Jest、Vitest、Go test 和 Docker API 回归测试构建多层测试体系，并通过 GitHub Actions 自动化 lint、typecheck、test、build 全流程质量检查，支持 Docker Compose 一键部署。
 
 ---
 
