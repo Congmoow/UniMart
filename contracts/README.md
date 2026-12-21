@@ -6,7 +6,7 @@ This directory holds the **source of truth** for cross-language contracts. REST 
 
 | File | Purpose |
 | --- | --- |
-| `openapi.yaml` | Public REST API contract (OpenAPI 3.1) |
+| `openapi.yaml` | Public REST API contract (OpenAPI 3.0.3, generated with `oapi-codegen`) |
 | `events/image-optimize.v1.schema.json` | Redis Stream job contract (JSON Schema 2020-12) |
 
 ## Generated artifacts
@@ -15,9 +15,12 @@ This directory holds the **source of truth** for cross-language contracts. REST 
 | --- | --- |
 | `packages/shared/src/generated/api.ts` | `openapi.yaml` via `openapi-typescript` |
 | `packages/shared/src/generated/events.ts` | event JSON Schema via `scripts/generate-contracts.mjs` |
+| `api/internal/contract/openapi_gen.go` | `openapi.yaml` via `oapi-codegen` |
 | `worker/internal/contract/events_gen.go` | event JSON Schema via `scripts/generate-contracts.mjs` |
 
 Generated files are committed. Do not edit them directly.
+
+Request DTOs exported by `@unimart/shared` (`LoginRequest`, `CreateProductRequest`, `CreateOrderRequest`, …) are type aliases onto `components['schemas']` from the generated file, so the frontend compiles against the contract instead of a hand-maintained copy.
 
 ## Commands
 

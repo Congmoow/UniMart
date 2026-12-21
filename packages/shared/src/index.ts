@@ -1,7 +1,14 @@
 import type { MessageType, OrderStatus, ProductStatus } from './constants';
+import type { ApiComponents } from './generated';
 
 export * from './constants';
 export * from './generated';
+
+/**
+ * Request payloads are derived from the generated OpenAPI types so the contract
+ * stays the single source of truth; `npm run check:contracts` catches drift.
+ */
+type ApiSchemas = ApiComponents['schemas'];
 
 export interface UserProfile {
   id: number;
@@ -27,17 +34,9 @@ export interface User {
   profile?: UserProfile;
 }
 
-export interface LoginRequest {
-  studentId: string;
-  password: string;
-}
+export type LoginRequest = ApiSchemas['LoginRequest'];
 
-export interface RegisterRequest {
-  studentId: string;
-  password: string;
-  phone?: string;
-  name?: string;
-}
+export type RegisterRequest = ApiSchemas['RegisterRequest'];
 
 export interface AuthTokenPayload {
   id: number;
@@ -59,21 +58,9 @@ export interface AccessTokenResponse {
   token: string;
 }
 
-export interface UpdateProfileRequest {
-  name?: string;
-  studentId?: string;
-  phone?: string | null;
-  campus?: string;
-  major?: string;
-  grade?: string;
-  bio?: string;
-  avatarUrl?: string;
-}
+export type UpdateProfileRequest = ApiSchemas['UpdateProfileRequest'];
 
-export interface ResetPasswordRequest {
-  oldPassword: string;
-  newPassword: string;
-}
+export type ResetPasswordRequest = ApiSchemas['ResetPasswordRequest'];
 
 export interface Category {
   id: number;
@@ -113,27 +100,9 @@ export interface ProductListItem extends Product {
   seller: User;
 }
 
-export interface CreateProductRequest {
-  title: string;
-  description: string;
-  price: number;
-  originalPrice?: number | null;
-  categoryId?: number;
-  categoryName?: string | null;
-  location: string;
-  images: string[];
-}
+export type CreateProductRequest = ApiSchemas['CreateProductRequest'];
 
-export interface UpdateProductRequest {
-  title?: string;
-  description?: string;
-  price?: number;
-  originalPrice?: number | null;
-  categoryId?: number;
-  categoryName?: string | null;
-  location?: string;
-  images?: string[];
-}
+export type UpdateProductRequest = ApiSchemas['UpdateProductRequest'];
 
 export interface UpdateProductStatusRequest {
   status: ProductStatus | string;
@@ -167,13 +136,7 @@ export interface OrderWithDetails extends Order {
   sellerAvatar?: string;
 }
 
-export interface CreateOrderRequest {
-  productId: number;
-  meetLocation: string;
-  contactPhone: string;
-  contactName: string;
-  remark?: string;
-}
+export type CreateOrderRequest = ApiSchemas['CreateOrderRequest'];
 
 export interface ChatSession {
   id: number;
@@ -213,16 +176,14 @@ export interface ChatMessageWithSender extends ChatMessage {
   sender: User;
 }
 
-export interface SendMessageRequest {
-  sessionId: number;
-  content: string;
-  type: MessageType;
-}
+/**
+ * The contract does not describe `type` yet: the chat UI sends it while the API
+ * derives the stored type server-side, so it stays optional on top of the
+ * generated schema.
+ */
+export type SendMessageRequest = ApiSchemas['SendMessageRequest'] & { type?: MessageType };
 
-export interface StartChatRequest {
-  productId: number;
-  sellerId?: number;
-}
+export type StartChatRequest = ApiSchemas['StartChatRequest'];
 
 export interface Favorite {
   id: number;
