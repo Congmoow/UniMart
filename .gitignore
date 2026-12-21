@@ -39,6 +39,8 @@ backend/build/
 # Go worker binaries
 worker/image-worker
 worker/image-worker.exe
+api/api.exe
+realtime/realtime.exe
 
 # ==========================================
 # Environment Variables
