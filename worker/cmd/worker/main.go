@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -17,7 +17,11 @@ import (
 	"github.com/Congmoow/UniMart/worker/internal/contract"
 	"github.com/Congmoow/UniMart/worker/internal/imageproc"
 	"github.com/Congmoow/UniMart/worker/internal/objectstore"
+	"github.com/Congmoow/UniMart/worker/internal/telemetry"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -58,10 +62,25 @@ func positiveIntFromEnv(key string, fallback int) int {
 	}
 	parsed, err := strconv.Atoi(raw)
 	if err != nil || parsed <= 0 {
-		log.Printf("invalid %s=%q, using default %d", key, raw, fallback)
+		slog.Warn("invalid positive int env, using default", "key", key, "value", raw, "fallback", fallback)
 		return fallback
 	}
 	return parsed
+}
+
+func contentTypeForPath(relPath string) string {
+	switch strings.ToLower(filepath.Ext(relPath)) {
+	case ".png":
+		return "image/png"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".avif":
+		return "image/avif"
+	default:
+		return "image/jpeg"
+	}
 }
 
 func loadConfig() config {
@@ -103,7 +122,7 @@ func connectRedis(ctx context.Context, rawURL string) (*redis.Client, error) {
 			return client, nil
 		}
 
-		log.Printf("waiting for redis (attempt %d): %v", attempt, err)
+		slog.InfoContext(ctx, "waiting_for_redis", "attempt", attempt, "error", err)
 		select {
 		case <-ctx.Done():
 			_ = client.Close()
@@ -115,10 +134,7 @@ func connectRedis(ctx context.Context, rawURL string) (*redis.Client, error) {
 
 func ensureConsumerGroup(ctx context.Context, client *redis.Client, stream, group string) error {
 	err := client.XGroupCreateMkStream(ctx, stream, group, "0").Err()
-	if err == nil {
-		return nil
-	}
-	if strings.Contains(err.Error(), "BUSYGROUP") {
+	if err == nil || strings.Contains(err.Error(), "BUSYGROUP") {
 		return nil
 	}
 	return err
@@ -128,7 +144,7 @@ func ackMessage(ctx context.Context, client *redis.Client, cfg config, id string
 	ackCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	if err := client.XAck(ackCtx, cfg.Stream, cfg.Group, id).Err(); err != nil {
-		log.Printf("xack failed for %s: %v", id, err)
+		slog.WarnContext(ctx, "xack_failed", "job_id", id, "error", err)
 	}
 }
 
@@ -150,7 +166,7 @@ func deadLetter(ctx context.Context, client *redis.Client, cfg config, message r
 		Values: values,
 	}).Err()
 	if err != nil {
-		log.Printf("dead-letter failed for %s: %v", message.ID, err)
+		slog.WarnContext(ctx, "dead_letter_failed", "job_id", message.ID, "error", err)
 	}
 }
 
@@ -166,10 +182,11 @@ func parseImageEvent(values map[string]interface{}) (contract.ImageOptimizeEvent
 	}
 
 	event := contract.ImageOptimizeEventV1{
-		Version:  version,
-		Path:     readStringField(values, "path"),
-		Kind:     readStringField(values, "kind"),
-		Filename: readStringField(values, "filename"),
+		Version:     version,
+		Path:        readStringField(values, "path"),
+		Kind:        readStringField(values, "kind"),
+		Filename:    readStringField(values, "filename"),
+		Traceparent: readStringField(values, "traceparent"),
 	}
 	if err = event.Validate(); err != nil {
 		return contract.ImageOptimizeEventV1{}, err
@@ -181,47 +198,55 @@ func parseImageEvent(values map[string]interface{}) (contract.ImageOptimizeEvent
 func runCodecSidecar(ctx context.Context, cfg config, uploadRoot, relativePath string, quality int) {
 	absolutePath, err := imageproc.ResolvePath(uploadRoot, relativePath)
 	if err != nil {
-		log.Printf("codec sidecar skipped path=%s: %v", relativePath, err)
+		slog.WarnContext(ctx, "codec_sidecar_skipped", "path", relativePath, "error", err)
 		return
 	}
 	command := exec.CommandContext(ctx, cfg.CodecBin, absolutePath, filepath.Dir(absolutePath), strconv.Itoa(quality))
 	output, err := command.CombinedOutput()
 	if err != nil {
-		log.Printf("codec sidecar failed path=%s: %v: %s", relativePath, err, strings.TrimSpace(string(output)))
+		slog.WarnContext(ctx, "codec_sidecar_failed", "path", relativePath, "error", err, "output", strings.TrimSpace(string(output)))
 		return
 	}
-	log.Printf("codec sidecar encoded path=%s: %s", relativePath, strings.TrimSpace(string(output)))
+	slog.InfoContext(ctx, "codec_sidecar_encoded", "path", relativePath, "result", strings.TrimSpace(string(output)))
 }
 
-func handleMessage(ctx context.Context, client *redis.Client, cfg config, message redis.XMessage) {
+func handleMessage(ctx context.Context, client *redis.Client, objects *objectstore.Store, cfg config, message redis.XMessage) {
 	event, err := parseImageEvent(message.Values)
 	if err != nil {
-		log.Printf("job %s rejected by contract: %v", message.ID, err)
+		slog.WarnContext(ctx, "image_job_rejected", "job_id", message.ID, "error", err)
 		deadLetter(ctx, client, cfg, message, err)
 		ackMessage(ctx, client, cfg, message.ID)
 		return
 	}
 
-	objects, err := objectstore.New(cfg.MinioEndpoint, cfg.MinioAccessKey, cfg.MinioSecretKey, cfg.MinioBucket, cfg.MinioUseSSL)
-	if err != nil {
-		log.Printf("object storage unavailable, using local uploads: %v", err)
-	}
+	jobCtx, span := otel.Tracer("unimart-image-worker").Start(
+		telemetry.ContextFromTraceparent(ctx, event.Traceparent),
+		"image.optimize",
+		trace.WithSpanKind(trace.SpanKindConsumer),
+	)
+	defer span.End()
+	span.SetAttributes(
+		attribute.String("job.id", message.ID),
+		attribute.String("image.path", event.Path),
+		attribute.String("image.kind", event.Kind),
+	)
+
 	uploadRoot := cfg.UploadDir
 	var tempDir string
 	if objects != nil {
 		tempDir, err = os.MkdirTemp("", "unimart-worker-*")
 		if err != nil {
-			log.Printf("job %s temp dir failed: %v", message.ID, err)
-			deadLetter(ctx, client, cfg, message, err)
-			ackMessage(ctx, client, cfg, message.ID)
+			slog.ErrorContext(jobCtx, "image_job_tempdir_failed", "job_id", message.ID, "error", err)
+			deadLetter(jobCtx, client, cfg, message, err)
+			ackMessage(jobCtx, client, cfg, message.ID)
 			return
 		}
 		defer os.RemoveAll(tempDir)
 		target := filepath.Join(tempDir, event.Path)
-		if err = objects.Download(ctx, event.Path, target); err != nil {
-			log.Printf("job %s download failed path=%q: %v", message.ID, event.Path, err)
-			deadLetter(ctx, client, cfg, message, err)
-			ackMessage(ctx, client, cfg, message.ID)
+		if err = objects.Download(jobCtx, event.Path, target); err != nil {
+			slog.ErrorContext(jobCtx, "image_job_download_failed", "job_id", message.ID, "path", event.Path, "error", err)
+			deadLetter(jobCtx, client, cfg, message, err)
+			ackMessage(jobCtx, client, cfg, message.ID)
 			return
 		}
 		uploadRoot = tempDir
@@ -232,36 +257,39 @@ func handleMessage(ctx context.Context, client *redis.Client, cfg config, messag
 		JPEGQuality: cfg.JPEGQuality,
 	})
 	if err != nil {
-		log.Printf("job %s failed path=%q: %v", message.ID, event.Path, err)
-		deadLetter(ctx, client, cfg, message, err)
-		ackMessage(ctx, client, cfg, message.ID)
+		slog.ErrorContext(jobCtx, "image_job_failed", "job_id", message.ID, "path", event.Path, "error", err)
+		deadLetter(jobCtx, client, cfg, message, err)
+		ackMessage(jobCtx, client, cfg, message.ID)
 		return
 	}
 
 	if result.Status == imageproc.StatusOptimized {
-		log.Printf(
-			"job %s path=%s status=%s bytes=%d->%d size=%dx%d->%dx%d",
-			message.ID,
-			result.Path,
-			result.Status,
-			result.OriginalBytes,
-			result.OutputBytes,
-			result.OriginalWidth,
-			result.OriginalHeight,
-			result.OutputWidth,
-			result.OutputHeight,
+		slog.InfoContext(jobCtx, "image_job_completed",
+			"job_id", message.ID,
+			"path", result.Path,
+			"status", result.Status,
+			"original_bytes", result.OriginalBytes,
+			"output_bytes", result.OutputBytes,
+			"original_size", fmt.Sprintf("%dx%d", result.OriginalWidth, result.OriginalHeight),
+			"output_size", fmt.Sprintf("%dx%d", result.OutputWidth, result.OutputHeight),
 		)
 	} else {
-		log.Printf("job %s path=%s status=%s", message.ID, result.Path, result.Status)
+		slog.InfoContext(jobCtx, "image_job_completed",
+			"job_id", message.ID,
+			"path", result.Path,
+			"status", result.Status,
+		)
 	}
 
 	if cfg.CodecBin != "" && (result.Status == imageproc.StatusOptimized || result.Status == imageproc.StatusKeptOriginal) {
-		runCodecSidecar(ctx, cfg, uploadRoot, event.Path, cfg.JPEGQuality)
+		runCodecSidecar(jobCtx, cfg, uploadRoot, event.Path, cfg.JPEGQuality)
 	}
 	if objects != nil {
 		absolutePath := filepath.Join(uploadRoot, event.Path)
-		if err = objects.Upload(ctx, event.Path, absolutePath, "image/jpeg"); err != nil {
-			log.Printf("job %s upload failed path=%q: %v", message.ID, event.Path, err)
+		if result.Status == imageproc.StatusOptimized {
+			if err = objects.Upload(jobCtx, event.Path, absolutePath, contentTypeForPath(event.Path)); err != nil {
+				slog.ErrorContext(jobCtx, "image_job_upload_failed", "job_id", message.ID, "path", event.Path, "error", err)
+			}
 		}
 		ext := filepath.Ext(event.Path)
 		base := strings.TrimSuffix(absolutePath, ext)
@@ -271,13 +299,13 @@ func handleMessage(ctx context.Context, client *redis.Client, cfg config, messag
 		} {
 			if _, statErr := os.Stat(derivative.path); statErr == nil {
 				key := strings.TrimSuffix(event.Path, ext) + filepath.Ext(derivative.path)
-				if err = objects.Upload(ctx, key, derivative.path, derivative.contentType); err != nil {
-					log.Printf("job %s derivative upload failed key=%s: %v", message.ID, key, err)
+				if err = objects.Upload(jobCtx, key, derivative.path, derivative.contentType); err != nil {
+					slog.WarnContext(jobCtx, "image_derivative_upload_failed", "job_id", message.ID, "key", key, "error", err)
 				}
 			}
 		}
 	}
-	ackMessage(ctx, client, cfg, message.ID)
+	ackMessage(jobCtx, client, cfg, message.ID)
 }
 
 func run(ctx context.Context, cfg config) error {
@@ -291,14 +319,19 @@ func run(ctx context.Context, cfg config) error {
 		return err
 	}
 
-	log.Printf(
-		"image worker ready stream=%s group=%s consumer=%s uploads=%s maxWidth=%d jpegQuality=%d",
-		cfg.Stream,
-		cfg.Group,
-		cfg.Consumer,
-		cfg.UploadDir,
-		cfg.MaxWidth,
-		cfg.JPEGQuality,
+	objects, err := objectstore.New(cfg.MinioEndpoint, cfg.MinioAccessKey, cfg.MinioSecretKey, cfg.MinioBucket, cfg.MinioUseSSL)
+	if err != nil {
+		slog.WarnContext(ctx, "object_storage_unavailable_fallback_local", "error", err)
+	}
+
+	slog.InfoContext(ctx, "image_worker_ready",
+		"stream", cfg.Stream,
+		"group", cfg.Group,
+		"consumer", cfg.Consumer,
+		"uploads", cfg.UploadDir,
+		"minio_enabled", objects != nil,
+		"max_width", cfg.MaxWidth,
+		"jpeg_quality", cfg.JPEGQuality,
 	)
 
 	for {
@@ -322,7 +355,7 @@ func run(ctx context.Context, cfg config) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			log.Printf("xreadgroup error: %v", err)
+			slog.WarnContext(ctx, "xreadgroup_error", "error", err)
 			select {
 			case <-ctx.Done():
 				return nil
@@ -333,21 +366,28 @@ func run(ctx context.Context, cfg config) error {
 
 		for _, stream := range streams {
 			for _, message := range stream.Messages {
-				handleMessage(ctx, client, cfg, message)
+				handleMessage(ctx, client, objects, cfg, message)
 			}
 		}
 	}
 }
 
 func main() {
-	log.SetFlags(log.LstdFlags | log.LUTC)
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	shutdownTelemetry, telErr := telemetry.Init(ctx, "unimart-image-worker")
+	if telErr == nil {
+		defer func() {
+			flushCtx, flushCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer flushCancel()
+			_ = shutdownTelemetry(flushCtx)
+		}()
+	}
+
 	if err := run(ctx, loadConfig()); err != nil {
-		log.Printf("image worker stopped with error: %v", err)
+		slog.Error("image_worker_stopped_with_error", "error", err)
 		os.Exit(1)
 	}
-	log.Println("image worker stopped")
+	slog.Info("image_worker_stopped")
 }
