@@ -28,7 +28,7 @@ import type {
   UpdateProfileRequest,
   UploadResponse,
   User,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 
 export const authApi = {
   login: (data: LoginRequest): Promise<ApiResponse<AuthResponse>> =>

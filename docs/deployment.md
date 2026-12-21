@@ -98,7 +98,7 @@ On every backend container startup, `docker-entrypoint.sh` runs the following st
 ### Manually re-run migrations
 
 ```bash
-docker compose exec backend npm exec --workspace campus-market-backend prisma migrate deploy --schema backend/prisma/schema.prisma
+docker compose exec backend npm exec --workspace unimart-backend prisma migrate deploy --schema backend/prisma/schema.prisma
 ```
 
 ---

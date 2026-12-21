@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { favoriteApi } from '../api';
 import { invalidateFavoriteIdsCache } from '../components/ProductCard';
 import { getUserDisplayName } from '../lib/user-display';
-import type { FavoriteWithProduct } from '@campus-market/shared';
+import type { FavoriteWithProduct } from '@unimart/shared';
 
 interface FavoriteItem {
   id: number;

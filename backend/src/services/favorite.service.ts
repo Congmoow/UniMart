@@ -1,4 +1,4 @@
-import type { FavoriteWithProduct } from '@campus-market/shared';
+import type { FavoriteWithProduct } from '@unimart/shared';
 import { prisma } from '../utils/prisma.util';
 import {
   mapCategory,

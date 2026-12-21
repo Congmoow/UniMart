@@ -7,7 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import EditProductModal from '../components/EditProductModal';
 import LazyLottie from '../components/LazyLottie';
 import loaderCat from '../assets/Loader-cat.json';
-import type { Category, ProductListItem, ProductStatus, ProductWithDetails, UpdateProductRequest } from '@campus-market/shared';
+import type { Category, ProductListItem, ProductStatus, ProductWithDetails, UpdateProductRequest } from '@unimart/shared';
 
 const formatTime = (timeStr: string | Date): string => {
   if (!timeStr) return '';

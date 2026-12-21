@@ -1,4 +1,4 @@
-import type { ProductListItem, ProductWithDetails, User } from '@campus-market/shared';
+import type { ProductListItem, ProductWithDetails, User } from '@unimart/shared';
 import { mapCategory, mapProductBase, mapProductImage, mapUser } from '../mappers/shared.mapper';
 import { prisma } from '../utils/prisma.util';
 import { ProductCategoryService } from './product-category.service';

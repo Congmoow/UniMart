@@ -1,4 +1,4 @@
-# Campus Market — Frontend
+# UniMart — Frontend
 
 > A React 18 + Vite + TypeScript + Tailwind CSS single-page application for the campus second-hand trading platform.
 
@@ -35,7 +35,7 @@ Back to root: [README.md](../README.md)
 | Emoji     | emoji-mart                                                  |
 | Slider    | rc-slider                                                   |
 | Testing   | Vitest, @testing-library/react, @testing-library/user-event |
-| Shared    | `@campus-market/shared` (Zod schemas + DTO types)           |
+| Shared    | `@unimart/shared` (Zod schemas + DTO types)           |
 
 ---
 
@@ -104,7 +104,7 @@ npm run preview
 From the monorepo root:
 
 ```bash
-npm --workspace campus-market-frontend run dev
+npm --workspace unimart-frontend run dev
 ```
 
 Local dev URL: `http://localhost:5173`
@@ -165,7 +165,7 @@ npm run build
 
 Output goes to `frontend/dist/` as pure static assets, deployable to any static hosting service.
 
-> The `prebuild` hook automatically compiles `@campus-market/shared` before building.
+> The `prebuild` hook automatically compiles `@unimart/shared` before building.
 
 ### Preview the Build Locally
 

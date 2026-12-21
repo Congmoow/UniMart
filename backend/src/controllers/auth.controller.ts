@@ -4,7 +4,7 @@ import type {
   LoginRequest,
   RegisterRequest,
   ResetPasswordRequest,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 import { AuthService } from '../services/auth.service';
 import {
   clearRefreshTokenCookie,

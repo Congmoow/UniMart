@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs';
-import type { UploadResponse } from '@campus-market/shared';
+import type { UploadResponse } from '@unimart/shared';
 import { BusinessException } from '../utils/error.util';
 
 export class FileService {

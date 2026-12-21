@@ -1,10 +1,10 @@
 {
-  "name": "campus-market-backend",
+  "name": "unimart-backend",
   "version": "1.0.0",
-  "description": "Campus Market Backend - Node.js + Express + TypeScript + Prisma",
+  "description": "UniMart Backend - Node.js + Express + TypeScript + Prisma",
   "main": "dist/server.js",
   "scripts": {
-    "prepare:artifacts": "npm --workspace @campus-market/shared run build && npm run prisma:generate",
+    "prepare:artifacts": "npm --workspace @unimart/shared run build && npm run prisma:generate",
     "predev": "npm run prepare:artifacts",
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "pretypecheck": "npm run prepare:artifacts",
@@ -41,7 +41,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@campus-market/shared": "file:../packages/shared",
+    "@unimart/shared": "file:../packages/shared",
     "@prisma/adapter-pg": "^6.16.0",
     "@prisma/client": "^6.16.0",
     "bcrypt": "^5.1.1",

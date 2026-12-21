@@ -11,7 +11,7 @@ import type {
   ProductImage,
   User,
   UserProfile,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 
 export function mapUserProfile(
   profile: PrismaUserProfile,

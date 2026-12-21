@@ -29,7 +29,7 @@ COPY frontend ./frontend
 COPY packages/shared ./packages/shared
 
 RUN npm run build:shared \
-  && npm --workspace campus-market-frontend run build
+  && npm --workspace unimart-frontend run build
 
 FROM nginx:1.27-alpine AS runner
 

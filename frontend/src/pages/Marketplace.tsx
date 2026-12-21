@@ -2,7 +2,7 @@
 import { Filter } from 'lucide-react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
-import type { ProductListItem } from '@campus-market/shared';
+import type { ProductListItem } from '@unimart/shared';
 import { productApi } from '../api';
 import { getUserDisplayName } from '../lib/user-display';
 import AuthModal from '../components/AuthModal';

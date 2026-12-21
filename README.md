@@ -1,4 +1,4 @@
-# Campus Market
+# UniMart
 
 <p align="center">
   <strong>A campus second-hand trading platform built on TypeScript Monorepo</strong>
@@ -41,7 +41,7 @@
 
 ## Overview
 
-Campus Market is a second-hand goods trading platform for university students. Users can list idle items, browse the marketplace, filter by category or keyword, complete transactions, manage orders, and communicate with the other party through in-app messaging.
+UniMart is a second-hand goods trading platform for university students. Users can list idle items, browse the marketplace, filter by category or keyword, complete transactions, manage orders, and communicate with the other party through in-app messaging.
 
 **This is not a simple front-end demo.** It is a complete full-stack project featuring:
 
@@ -56,7 +56,7 @@ Campus Market is a second-hand goods trading platform for university students. U
 ## Highlights
 
 - **TypeScript Monorepo** — npm workspaces manages `frontend` / `backend` / `packages/shared` as a single repository; lint, typecheck, test, and build all run from the root
-- **Shared Zod schemas** — `@campus-market/shared` provides both TypeScript DTO types and Zod validation schemas, so frontend form validation and backend request validation reuse the same definitions
+- **Shared Zod schemas** — `@unimart/shared` provides both TypeScript DTO types and Zod validation schemas, so frontend form validation and backend request validation reuse the same definitions
 - **Dual-token auth** — JWT access token stored in memory (XSS-safe), refresh token in an `httpOnly` cookie (JS-invisible); supports silent token refresh and token rotation
 - **Product full lifecycle** — create with multi-image upload, category filtering, keyword search, view count, and status management
 - **Order state machine** — buyer places order → seller confirms/rejects → transaction complete; price snapshot preserves historical accuracy
@@ -164,7 +164,7 @@ Campus Market is a second-hand goods trading platform for university students. U
 ## Directory Structure
 
 ```text
-Campus_Market-TypeScript/
+UniMart-TypeScript/
 ├─ frontend/              # React + Vite SPA (Tailwind, Vitest, Dockerfile)
 ├─ backend/               # Express REST API (Prisma, Jest, Dockerfile)
 ├─ packages/
@@ -216,8 +216,8 @@ Required variables in `backend/.env`:
 ### 3. Initialize the Database
 
 ```bash
-npm --workspace campus-market-backend run prisma:deploy
-npm --workspace campus-market-backend run prisma:generate
+npm --workspace unimart-backend run prisma:deploy
+npm --workspace unimart-backend run prisma:generate
 ```
 
 ### 4. Start Development Servers

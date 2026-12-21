@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import type { SendMessageRequest, StartChatRequest } from '@campus-market/shared';
+import type { SendMessageRequest, StartChatRequest } from '@unimart/shared';
 import { ChatService } from '../services/chat.service';
 import { successResponse } from '../utils/response.util';
 

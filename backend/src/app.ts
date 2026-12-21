@@ -65,7 +65,7 @@ app.use('/uploads', express.static(uploadConfig.uploadDir));
 
 // Health check endpoint
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', message: 'Campus Market Backend is running' });
+  res.json({ status: 'ok', message: 'UniMart Backend is running' });
 });
 
 // Routes

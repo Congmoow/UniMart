@@ -1,5 +1,5 @@
-import type { PageResponse, ProductListItem, ProductWithDetails } from '@campus-market/shared';
-import { ProductStatus } from '@campus-market/shared';
+import type { PageResponse, ProductListItem, ProductWithDetails } from '@unimart/shared';
+import { ProductStatus } from '@unimart/shared';
 import type { Prisma } from '@prisma/client';
 import { sortCategoryEntitiesByDefaultOrder } from '../constants/product-categories';
 import { mapCategory } from '../mappers/shared.mapper';

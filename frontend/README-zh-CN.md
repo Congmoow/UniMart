@@ -1,4 +1,4 @@
-# Campus Market — 前端
+# UniMart — 前端
 
 > 基于 React 18 + Vite + TypeScript + Tailwind CSS 的校园二手交易平台前端 SPA。
 
@@ -35,7 +35,7 @@
 | 表情   | emoji-mart                                                  |
 | 滑块   | rc-slider                                                   |
 | 测试   | Vitest、@testing-library/react、@testing-library/user-event |
-| 共享层 | `@campus-market/shared`（Zod Schema + DTO 类型）            |
+| 共享层 | `@unimart/shared`（Zod Schema + DTO 类型）            |
 
 ---
 
@@ -104,7 +104,7 @@ npm run preview
 也可在根目录统一执行：
 
 ```bash
-npm --workspace campus-market-frontend run dev
+npm --workspace unimart-frontend run dev
 ```
 
 本地开发地址：`http://localhost:5173`
@@ -165,7 +165,7 @@ npm run build
 
 构建产物输出至 `frontend/dist/`，为纯静态资源，可部署到任何静态托管服务。
 
-> 构建前会自动触发 `@campus-market/shared` 的编译（`prebuild` 钩子）。
+> 构建前会自动触发 `@unimart/shared` 的编译（`prebuild` 钩子）。
 
 ### 本地预览构建结果
 

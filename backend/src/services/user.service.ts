@@ -9,7 +9,7 @@ import type {
   ProductListItem,
   UpdateProfileRequest,
   User,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 import { prisma } from '../utils/prisma.util';
 import { mapProductImage, mapUser } from '../mappers/shared.mapper';
 import { NotFoundException } from '../utils/error.util';

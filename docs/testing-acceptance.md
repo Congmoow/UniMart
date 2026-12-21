@@ -26,7 +26,7 @@ Goal: catch regressions in pure functions, service logic, component rendering, a
 Requires a live PostgreSQL test database. Push the schema before running:
 
 ```bash
-npm --workspace campus-market-backend run test:prepare-db
+npm --workspace unimart-backend run test:prepare-db
 ```
 
 Goal: verify HTTP status codes, response shapes, authentication, database reads/writes, and shared contract integrity.
@@ -56,7 +56,7 @@ Run in the repository root in order:
 npm ci
 npm run lint
 npm run typecheck
-npm --workspace campus-market-backend run test:prepare-db
+npm --workspace unimart-backend run test:prepare-db
 npm run test:code
 npm run build
 docker compose --env-file .env.docker.example up --build -d
@@ -72,8 +72,8 @@ npm run test:coverage:backend
 npm run test:coverage:frontend
 
 # Layer 2 — integration/contract
-npm --workspace campus-market-backend run test:prepare-db
-npm --workspace campus-market-backend run test:ci
+npm --workspace unimart-backend run test:prepare-db
+npm --workspace unimart-backend run test:ci
 
 # Layer 3 — Docker API regression
 npm run test:acceptance
@@ -85,8 +85,8 @@ npm run test:acceptance
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `npm run test:code`                                  | Runs `test:acceptance-report` + `test:coverage:backend` + `test:coverage:frontend` |
 | `npm run test:acceptance-report`                     | Validates acceptance report helper success/failure paths                           |
-| `npm --workspace campus-market-backend run test:ci`  | Backend coverage + JUnit reporter (suitable for CI artifact archiving)             |
-| `npm --workspace campus-market-frontend run test:ci` | Frontend coverage + JUnit XML via Vitest                                           |
+| `npm --workspace unimart-backend run test:ci`  | Backend coverage + JUnit reporter (suitable for CI artifact archiving)             |
+| `npm --workspace unimart-frontend run test:ci` | Frontend coverage + JUnit XML via Vitest                                           |
 
 ---
 
@@ -139,11 +139,11 @@ Config: `.github/workflows/ci.yml`
 | `.workflow/quality-gate.yml`      | Code-level quality gate (lint, typecheck, test, build) |
 | `.workflow/docker-regression.yml` | Quality gate → Docker client-side regression           |
 
-Both pipelines upload `./reports` to artifact repository `campus-market-test-reports`.
+Both pipelines upload `./reports` to artifact repository `unimart-test-reports`.
 
 **Required manual steps in the Gitee web UI (not automatable from repo config):**
 
-1. Create the `campus-market-test-reports` artifact repository in Gitee Go, or update `artifactRepository` in the YAML files to match an existing repo
+1. Create the `unimart-test-reports` artifact repository in Gitee Go, or update `artifactRepository` in the YAML files to match an existing repo
 2. Enable pipelines after committing the workflow files
 3. Configure branch protection on `main`: require PR, set pipeline status as merge prerequisite
 

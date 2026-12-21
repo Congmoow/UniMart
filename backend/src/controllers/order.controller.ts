@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import type { CreateOrderRequest, OrderWithDetails } from '@campus-market/shared';
+import type { CreateOrderRequest, OrderWithDetails } from '@unimart/shared';
 import { OrderService } from '../services/order.service';
 import { successResponse } from '../utils/response.util';
 

@@ -8,7 +8,7 @@ import { Logout } from '@icon-park/react';
 import { Link } from 'react-router-dom';
 import { productApi } from '../api';
 import { getUserDisplayName } from '../lib/user-display';
-import type { ProductListItem } from '@campus-market/shared';
+import type { ProductListItem } from '@unimart/shared';
 import type { LucideIcon } from 'lucide-react';
 
 interface Feature {

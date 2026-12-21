@@ -1,4 +1,4 @@
-import type { CreateProductRequest, UpdateProductRequest } from '@campus-market/shared';
+import type { CreateProductRequest, UpdateProductRequest } from '@unimart/shared';
 import { prisma } from '../utils/prisma.util';
 import { BusinessException } from '../utils/error.util';
 

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { AccessTokenResponse, ApiResponse, User } from '@campus-market/shared';
+import type { AccessTokenResponse, ApiResponse, User } from '@unimart/shared';
 import request, { configureHttpClientAuth } from './http';
 
 export const AUTH_CHANGE_EVENT = 'auth:changed';

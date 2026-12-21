@@ -8,8 +8,8 @@ import type {
   SendMessageRequest,
   StartChatRequest,
   User,
-} from '@campus-market/shared';
-import { MessageType } from '@campus-market/shared';
+} from '@unimart/shared';
+import { MessageType } from '@unimart/shared';
 import { prisma } from '../utils/prisma.util';
 import { mapProductBase, mapUser } from '../mappers/shared.mapper';
 import {

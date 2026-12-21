@@ -25,5 +25,5 @@ stages:
             uploadArtifact: true
             uploadArtifactOptions:
               artifactPath: './reports'
-              artifactRepository: 'campus-market-test-reports'
+              artifactRepository: 'unimart-test-reports'
               artifactName: 'docker-regression-reports'

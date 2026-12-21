@@ -16,7 +16,7 @@ import { productApi, chatApi, favoriteApi } from '../api';
 import { invalidateFavoriteIdsCache } from '../components/ProductCard';
 import { isAuthenticated } from '../lib/auth';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
-import type { ProductWithDetails } from '@campus-market/shared';
+import type { ProductWithDetails } from '@unimart/shared';
 
 const formatTimeFromString = (timeStr: Date | string | undefined): string => {
   if (!timeStr) return '';

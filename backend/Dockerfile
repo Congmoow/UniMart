@@ -25,10 +25,10 @@ RUN set -eux; \
 COPY backend ./backend
 COPY packages/shared ./packages/shared
 
-RUN npm rebuild bcrypt --workspace campus-market-backend \
+RUN npm rebuild bcrypt --workspace unimart-backend \
   && npm run build:shared \
-  && npm --workspace campus-market-backend run prisma:generate \
-  && npm --workspace campus-market-backend run build
+  && npm --workspace unimart-backend run prisma:generate \
+  && npm --workspace unimart-backend run build
 
 FROM node:20-bookworm-slim AS runner
 

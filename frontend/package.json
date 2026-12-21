@@ -1,16 +1,16 @@
 {
-  "name": "campus-market-frontend",
+  "name": "unimart-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "predev": "npm --workspace @campus-market/shared run build",
+    "predev": "npm --workspace @unimart/shared run build",
     "dev": "vite",
-    "prebuild": "npm --workspace @campus-market/shared run build",
+    "prebuild": "npm --workspace @unimart/shared run build",
     "build": "vite build",
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "preview": "vite preview",
-    "pretest": "npm --workspace @campus-market/shared run build",
+    "pretest": "npm --workspace @unimart/shared run build",
     "test": "vitest --run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
@@ -19,7 +19,7 @@
     "test:ci": "node -e \"require('fs').mkdirSync('reports',{recursive:true})\" && vitest --run --coverage --testTimeout=20000 --reporter=default --reporter=junit --outputFile=reports/frontend-junit.xml"
   },
   "dependencies": {
-    "@campus-market/shared": "file:../packages/shared",
+    "@unimart/shared": "file:../packages/shared",
     "@emoji-mart/data": "^1.2.1",
     "@emoji-mart/react": "^1.1.1",
     "@icon-park/react": "^1.4.2",

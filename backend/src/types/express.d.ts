@@ -1,4 +1,4 @@
-import type { AuthTokenPayload } from '@campus-market/shared';
+import type { AuthTokenPayload } from '@unimart/shared';
 
 declare global {
   namespace Express {

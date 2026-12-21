@@ -10,7 +10,7 @@ import {
   OrderStatus,
   OrderWithDetails,
   ProductWithDetails,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 import { prisma } from '../utils/prisma.util';
 import { mapCategory, mapProductBase, mapProductImage, mapUser } from '../mappers/shared.mapper';
 import { BusinessException, ForbiddenException, NotFoundException } from '../utils/error.util';

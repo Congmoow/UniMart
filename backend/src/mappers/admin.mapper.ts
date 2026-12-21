@@ -4,7 +4,7 @@ import type {
   AdminOrderListItem,
   AdminProductListItem,
   AdminUserListItem,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 
 type ProductWithPreviewImage = PrismaProduct & {
   images: PrismaProductImage[];

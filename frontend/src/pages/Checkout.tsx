@@ -16,7 +16,7 @@ import { motion } from 'framer-motion';
 import { productApi, orderApi, userApi } from '../api';
 import { getCurrentUser, isAuthenticated } from '../lib/auth';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
-import type { ProductWithDetails, User } from '@campus-market/shared';
+import type { ProductWithDetails, User } from '@unimart/shared';
 
 interface ProductDisplay {
   id: number;

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { orderApi, chatApi } from '../api';
 import { getCurrentUser } from '../lib/auth';
-import type { OrderStatus, OrderWithDetails } from '@campus-market/shared';
+import type { OrderStatus, OrderWithDetails } from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 
 interface StatusConfig {

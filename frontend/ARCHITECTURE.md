@@ -1,6 +1,6 @@
 # Frontend Architecture
 
-> Campus Market Frontend — React 18 SPA
+> UniMart Frontend — React 18 SPA
 
 ---
 
@@ -219,7 +219,7 @@ This decouples the HTTP module from the auth module (no circular import).
 
 **File:** `src/api/index.ts`
 
-Exports typed functions for every backend endpoint. Each function calls the `request` wrapper from `lib/http.ts` and returns the inner `data` payload typed against the corresponding DTO from `@campus-market/shared`.
+Exports typed functions for every backend endpoint. Each function calls the `request` wrapper from `lib/http.ts` and returns the inner `data` payload typed against the corresponding DTO from `@unimart/shared`.
 
 Examples:
 
@@ -318,4 +318,4 @@ Global base styles are in `src/index.css`.
 | Single Axios instance with interceptors  | Centralizes auth attachment and retry logic; all API modules share one configuration                    |
 | `React.lazy()` for all pages             | Keeps initial bundle small; each route chunk loads on demand                                            |
 | No global state library                  | Auth state is the only cross-cutting state; a custom store is sufficient without Redux/Zustand overhead |
-| Zod schemas from `@campus-market/shared` | Enforces identical data shapes between frontend and backend at compile time                             |
+| Zod schemas from `@unimart/shared` | Enforces identical data shapes between frontend and backend at compile time                             |

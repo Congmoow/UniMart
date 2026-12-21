@@ -7,7 +7,7 @@ import AuthModal from '../components/AuthModal';
 import ProductCard from '../components/ProductCard';
 import { productApi } from '../api';
 import { getUserDisplayName } from '../lib/user-display';
-import type { ProductListItem } from '@campus-market/shared';
+import type { ProductListItem } from '@unimart/shared';
 
 interface CardProduct {
   id: number;

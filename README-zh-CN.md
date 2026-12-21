@@ -1,4 +1,4 @@
-# Campus Market
+# UniMart
 
 <p align="center">
   <strong>基于 TypeScript Monorepo 的校园二手交易平台</strong>
@@ -41,7 +41,7 @@
 
 ## 项目简介
 
-Campus Market 是一个面向高校学生的校园二手商品交易平台。学生可以在平台上发布闲置物品、浏览商品列表、通过分类和关键词筛选商品、完成交易并管理订单，买卖双方还可以通过站内消息沟通交易细节。
+UniMart 是一个面向高校学生的校园二手商品交易平台。学生可以在平台上发布闲置物品、浏览商品列表、通过分类和关键词筛选商品、完成交易并管理订单，买卖双方还可以通过站内消息沟通交易细节。
 
 **这不是一个纯页面展示项目**，而是一个包含以下能力的完整全栈工程：
 
@@ -56,7 +56,7 @@ Campus Market 是一个面向高校学生的校园二手商品交易平台。学
 ## 项目亮点
 
 - **TypeScript Monorepo**：npm workspaces 统一管理 `frontend` / `backend` / `packages/shared` 三个子包，根目录统一执行 lint、typecheck、test、build
-- **共享类型与 Zod 校验**：`@campus-market/shared` 同时提供 TypeScript DTO 类型和 Zod 校验 Schema，前端表单验证与后端请求校验复用同一套定义
+- **共享类型与 Zod 校验**：`@unimart/shared` 同时提供 TypeScript DTO 类型和 Zod 校验 Schema，前端表单验证与后端请求校验复用同一套定义
 - **双 Token 认证**：JWT 访问令牌存于内存（防 XSS），刷新令牌存于 `httpOnly` Cookie（防 JavaScript 读取），支持无感 Token 刷新和 Token 轮转
 - **商品全流程**：商品发布（含多图上传）、分类筛选、关键词搜索、浏览量统计、状态管理
 - **订单状态机**：买家下单 → 卖家确认/拒绝 → 完成交易，价格快照保证历史数据准确
@@ -164,7 +164,7 @@ Campus Market 是一个面向高校学生的校园二手商品交易平台。学
 ## 目录结构
 
 ```text
-Campus_Market-TypeScript/
+UniMart-TypeScript/
 ├─ frontend/              # React + Vite SPA（含 Tailwind、Vitest、Dockerfile）
 ├─ backend/               # Express REST API（含 Prisma、Jest、Dockerfile）
 ├─ packages/
@@ -217,8 +217,8 @@ Copy-Item frontend/.env.example frontend/.env
 ### 3. 初始化数据库
 
 ```bash
-npm --workspace campus-market-backend run prisma:deploy
-npm --workspace campus-market-backend run prisma:generate
+npm --workspace unimart-backend run prisma:deploy
+npm --workspace unimart-backend run prisma:generate
 ```
 
 ### 4. 启动开发服务器

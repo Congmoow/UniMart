@@ -3,8 +3,8 @@ import type {
   ProductWithDetails,
   UpdateProductRequest,
   UpdateProductStatusRequest,
-} from '@campus-market/shared';
-import { ProductStatus } from '@campus-market/shared';
+} from '@unimart/shared';
+import { ProductStatus } from '@unimart/shared';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../utils/prisma.util';
 import { BusinessException, ForbiddenException, NotFoundException } from '../utils/error.util';

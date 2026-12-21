@@ -5,7 +5,7 @@ import type {
   ProductWithDetails,
   UpdateProductRequest,
   UpdateProductStatusRequest,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 import { ProductCategoryService } from './product-category.service';
 import { ProductCommandService } from './product-command.service';
 import { ProductMapper } from './product.mapper';

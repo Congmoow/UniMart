@@ -40,7 +40,7 @@ import type {
   AdminUserListItem,
   OrderStatus,
   ProductStatus,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 import { isAdmin } from '../lib/auth';
 import { adminApi } from '../api';
 import { useToast } from '../hooks/useToast';
@@ -277,7 +277,7 @@ const Admin: React.FC = () => {
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">管理后台</h1>
-            <p className="text-xs text-slate-500">Campus Market</p>
+            <p className="text-xs text-slate-500">UniMart</p>
           </div>
         </div>
 

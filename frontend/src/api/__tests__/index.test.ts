@@ -15,7 +15,7 @@ import type {
   CreateProductRequest,
   CreateOrderRequest,
   SendMessageRequest,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 
 // Mock axios instance
 vi.mock('../axios', () => ({

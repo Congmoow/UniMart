@@ -20,7 +20,7 @@ import AuthModal from './AuthModal';
 import { chatApi } from '../api';
 import { clearAuthState, useAuthSession } from '../lib/auth';
 import { getUserDisplayName } from '../lib/user-display';
-import type { ChatSessionWithDetails } from '@campus-market/shared';
+import type { ChatSessionWithDetails } from '@unimart/shared';
 
 interface UserData {
   id: number;

@@ -1,4 +1,4 @@
-# Campus Market — 后端
+# UniMart — 后端
 
 > 基于 Node.js + Express + TypeScript + Prisma ORM + PostgreSQL 的校园二手交易平台 REST API 服务。
 
@@ -38,7 +38,7 @@
 | 跨域     | cors                                             |
 | 配置     | dotenv                                           |
 | 测试     | Jest 29、Supertest、ts-jest                      |
-| 共享层   | `@campus-market/shared`（Zod Schema + DTO 类型） |
+| 共享层   | `@unimart/shared`（Zod Schema + DTO 类型） |
 
 ---
 
@@ -228,7 +228,7 @@ npm run test:prepare-db
 后端 Dockerfile 使用多阶段构建：
 
 1. **deps 阶段**：安装全量依赖（含 devDependencies）
-2. **builder 阶段**：编译 `@campus-market/shared`、生成 Prisma Client、编译 TypeScript
+2. **builder 阶段**：编译 `@unimart/shared`、生成 Prisma Client、编译 TypeScript
 3. **runner 阶段**：仅安装生产依赖，复制编译产物和 Prisma Schema，运行最终镜像
 
 ### 启动流程（`docker-entrypoint.sh`）
@@ -251,7 +251,7 @@ docker compose logs -f backend
 ### 手动执行迁移
 
 ```bash
-docker compose exec backend npm exec --workspace campus-market-backend prisma migrate deploy --schema backend/prisma/schema.prisma
+docker compose exec backend npm exec --workspace unimart-backend prisma migrate deploy --schema backend/prisma/schema.prisma
 ```
 
 ---

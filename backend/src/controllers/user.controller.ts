@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import type { UpdateProfileRequest } from '@campus-market/shared';
+import type { UpdateProfileRequest } from '@unimart/shared';
 import { UserService } from '../services/user.service';
 import { successResponse } from '../utils/response.util';
 

@@ -4,7 +4,7 @@ import type {
   RegisterRequest,
   ResetPasswordRequest,
   User,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 import { prisma } from '../utils/prisma.util';
 import { mapUser } from '../mappers/shared.mapper';
 import { hashPassword, comparePassword } from '../utils/password.util';

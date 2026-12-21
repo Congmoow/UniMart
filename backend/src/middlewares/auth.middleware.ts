@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import type { AuthTokenPayload } from '@campus-market/shared';
+import type { AuthTokenPayload } from '@unimart/shared';
 import { verifyToken } from '../utils/jwt.util';
 import { UnauthorizedException } from '../utils/error.util';
 

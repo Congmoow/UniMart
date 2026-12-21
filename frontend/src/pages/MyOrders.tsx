@@ -13,7 +13,7 @@ import {
   LucideIcon,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import type { OrderStatus, OrderWithDetails } from '@campus-market/shared';
+import type { OrderStatus, OrderWithDetails } from '@unimart/shared';
 import { orderApi, chatApi } from '../api';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 

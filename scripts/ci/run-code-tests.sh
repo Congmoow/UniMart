@@ -21,7 +21,7 @@ export JEST_JUNIT_OUTPUT_DIR="${backend_report_dir}"
 export JEST_JUNIT_OUTPUT_NAME="junit.xml"
 export JEST_JUNIT_ADD_FILE_ATTRIBUTE="true"
 
-postgres_container_name="campus-market-ci-postgres-${RANDOM}-$$"
+postgres_container_name="unimart-ci-postgres-${RANDOM}-$$"
 postgres_started="false"
 postgres_image="${CI_POSTGRES_IMAGE:-postgres:16-alpine}"
 postgres_user="${CI_POSTGRES_USER:-postgres}"
@@ -76,7 +76,7 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
 fi
 
 npm ci
-npm --workspace campus-market-backend run test:prepare-db
+npm --workspace unimart-backend run test:prepare-db
 npm run test:ci
 
 if [[ -d "${repo_root}/backend/coverage" ]]; then

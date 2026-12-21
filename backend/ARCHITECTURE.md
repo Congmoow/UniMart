@@ -1,6 +1,6 @@
 # Backend Architecture
 
-> Campus Market Backend — Node.js + Express + TypeScript + Prisma
+> UniMart Backend — Node.js + Express + TypeScript + Prisma
 
 ---
 
@@ -35,7 +35,7 @@ HTTP Request → Middleware → Router → Controller → Service → Prisma →
                                                       Mapper → DTO → JSON Response
 ```
 
-TypeScript is used end-to-end. Shared Zod schemas from `@campus-market/shared` validate request payloads and type API responses consumed by the frontend.
+TypeScript is used end-to-end. Shared Zod schemas from `@unimart/shared` validate request payloads and type API responses consumed by the frontend.
 
 ---
 
@@ -222,7 +222,7 @@ A single shared `PrismaClient` instance is created in `src/prisma/` and exported
 
 **Directory:** `src/mappers/` and `src/services/product.mapper.ts`
 
-Mappers convert Prisma query results into the DTO shapes defined in `@campus-market/shared`. This decouples the database schema from the API contract — renaming a DB column requires updating only the mapper, not every controller or service.
+Mappers convert Prisma query results into the DTO shapes defined in `@unimart/shared`. This decouples the database schema from the API contract — renaming a DB column requires updating only the mapper, not every controller or service.
 
 ---
 
@@ -292,7 +292,7 @@ Unknown errors return `500` with the message hidden in production. `notFoundHand
 
 **File:** `src/middlewares/validation.middleware.ts`
 
-Routes opt in to request validation by composing `validateRequest(schema)` middleware. The schema is a Zod object imported from `@campus-market/shared`. On failure, the middleware throws a `ValidationException` with the first Zod error message.
+Routes opt in to request validation by composing `validateRequest(schema)` middleware. The schema is a Zod object imported from `@unimart/shared`. On failure, the middleware throws a `ValidationException` with the first Zod error message.
 
 ---
 

@@ -9,8 +9,8 @@ import type {
   AdminUserGrowthTrendPoint,
   AdminUserListResponse,
   AdminUserStatusUpdate,
-} from '@campus-market/shared';
-import { OrderStatus } from '@campus-market/shared';
+} from '@unimart/shared';
+import { OrderStatus } from '@unimart/shared';
 import { mapAdminCategory, mapAdminOrder, mapAdminProduct, mapAdminUser } from '../mappers/admin.mapper';
 import { BusinessException, NotFoundException } from '../utils/error.util';
 import { prisma } from '../utils/prisma.util';

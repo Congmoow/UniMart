@@ -1,4 +1,4 @@
-import type { ApiResponse } from '@campus-market/shared';
+import type { ApiResponse } from '@unimart/shared';
 
 export function successResponse<T>(data: T, message?: string): ApiResponse<T> {
   return {

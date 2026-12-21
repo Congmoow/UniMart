@@ -3,7 +3,7 @@ import type {
   CreateProductRequest,
   UpdateProductRequest,
   UpdateProductStatusRequest,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 import { ProductService } from '../services/product.service';
 import { successResponse } from '../utils/response.util';
 

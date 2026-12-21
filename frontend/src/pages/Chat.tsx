@@ -9,7 +9,7 @@ import type {
   ChatMessage,
   ChatMessageWithSender,
   ChatSessionWithDetails,
-} from '@campus-market/shared';
+} from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 
 const EmojiPicker = React.lazy(() => import('@emoji-mart/react'));

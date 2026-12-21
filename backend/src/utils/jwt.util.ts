@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import type { AuthTokenPayload } from '@campus-market/shared';
+import type { AuthTokenPayload } from '@unimart/shared';
 import { getJwtConfig } from '../config/jwt.config';
 
 export function generateToken(payload: AuthTokenPayload): string {

@@ -15,7 +15,7 @@ import {
 } from '../lib/auth';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 import type { ProfileContainer } from '../lib/profile-update';
-import type { ProductListItem, User, UserProfile as UserProfileType } from '@campus-market/shared';
+import type { ProductListItem, User, UserProfile as UserProfileType } from '@unimart/shared';
 import welcomeSvg from '../assets/welcome.svg';
 
 const formatTime = (timeStr: string | Date): string => {

@@ -4,7 +4,7 @@ import { CheckCircle2, MessageCircle, ArrowRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { orderApi, chatApi } from '../api';
-import type { OrderWithDetails } from '@campus-market/shared';
+import type { OrderWithDetails } from '@unimart/shared';
 
 const OrderSuccess: React.FC = () => {
   const location = useLocation();

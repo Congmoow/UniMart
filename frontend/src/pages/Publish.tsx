@@ -11,7 +11,7 @@ import { productApi, fileApi } from '../api';
 import { isAuthenticated } from '../lib/auth';
 import { isUnauthorizedResponseError } from '../lib/http';
 import { PUBLISH_CATEGORY_ORDER, sortCategoriesByPublishOrder } from '../lib/product-categories';
-import type { ApiResponse, CreateProductRequest, UploadResponse } from '@campus-market/shared';
+import type { ApiResponse, CreateProductRequest, UploadResponse } from '@unimart/shared';
 
 const CAMPUS_OPTIONS = ['下沙校区', '南浔校区'];
 

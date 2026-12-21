@@ -1,4 +1,4 @@
-# Campus Market — Backend
+# UniMart — Backend
 
 > A REST API service for the campus second-hand trading platform, built with Node.js + Express + TypeScript + Prisma ORM + PostgreSQL.
 
@@ -38,7 +38,7 @@ Back to root: [README.md](../README.md)
 | CORS        | cors                                              |
 | Config      | dotenv                                            |
 | Testing     | Jest 29, Supertest, ts-jest                       |
-| Shared      | `@campus-market/shared` (Zod schemas + DTO types) |
+| Shared      | `@unimart/shared` (Zod schemas + DTO types) |
 
 ---
 
@@ -228,7 +228,7 @@ npm run test:prepare-db
 The backend Dockerfile uses a multi-stage build:
 
 1. **deps stage** — installs all dependencies (including devDependencies)
-2. **builder stage** — compiles `@campus-market/shared`, generates Prisma Client, compiles TypeScript
+2. **builder stage** — compiles `@unimart/shared`, generates Prisma Client, compiles TypeScript
 3. **runner stage** — installs production dependencies only, copies build artifacts and Prisma schema
 
 ### Startup Flow (`docker-entrypoint.sh`)
@@ -251,7 +251,7 @@ docker compose logs -f backend
 ### Manually Re-run Migrations
 
 ```bash
-docker compose exec backend npm exec --workspace campus-market-backend prisma migrate deploy --schema backend/prisma/schema.prisma
+docker compose exec backend npm exec --workspace unimart-backend prisma migrate deploy --schema backend/prisma/schema.prisma
 ```
 
 ---
