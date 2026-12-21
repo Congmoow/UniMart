@@ -52,6 +52,9 @@ services:
       AUTH_RATE_LIMIT_WINDOW_MS: ${AUTH_RATE_LIMIT_WINDOW_MS:-900000}
       AUTH_RATE_LIMIT_MAX_REQUESTS: ${AUTH_RATE_LIMIT_MAX_REQUESTS:-20}
       UPLOAD_DIR: /app/uploads
+      MEILI_URL: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-unimart-dev-master-key}
+      MEILI_INDEX: products
     volumes:
       - backend-uploads:/app/uploads
     healthcheck:
@@ -60,6 +63,32 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.13
+    restart: unless-stopped
+    environment:
+      MEILI_ENV: development
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-unimart-dev-master-key}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili-data:/meili_data
+
+  search-sync:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    entrypoint: ["/app/search-sync"]
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - meilisearch
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      MEILI_URL: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-unimart-dev-master-key}
+      MEILI_INDEX: products
+      SEARCH_SYNC_INTERVAL_SECONDS: ${SEARCH_SYNC_INTERVAL_SECONDS:-15}
 
   realtime:
     build:
@@ -160,4 +189,5 @@ services:
 volumes:
   postgres-data:
   redis-data:
+  meili-data:
   backend-uploads:

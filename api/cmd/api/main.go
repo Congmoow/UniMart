@@ -17,6 +17,7 @@ import (
 	"github.com/Congmoow/UniMart/api/internal/auth"
 	"github.com/Congmoow/UniMart/api/internal/config"
 	"github.com/Congmoow/UniMart/api/internal/handler"
+	"github.com/Congmoow/UniMart/api/internal/search"
 	"github.com/Congmoow/UniMart/api/internal/store"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
@@ -128,7 +129,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	manager := auth.NewManager(cfg.JWTSecret, cfg.AccessExpiry, redisClient)
 	storeLayer := store.NewPgxStore(pool)
 	authHandler := handler.NewAuthHandler(storeLayer, manager, cfg)
-	productHandler := handler.NewProductHandler(storeLayer)
+	productHandler := handler.NewProductHandler(storeLayer, search.NewClient(cfg.MeiliURL, cfg.MeiliKey, cfg.MeiliIndex))
 	categoryHandler := handler.NewCategoryHandler(storeLayer)
 	userHandler := handler.NewUserHandler(storeLayer)
 	favoriteHandler := handler.NewFavoriteHandler(storeLayer)

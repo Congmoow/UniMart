@@ -81,7 +81,7 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | 后端单元/集成 | Jest 29 + Supertest | 137 条单测（23 套件）+ 3 套数据库集成测试 |
 | 前端组件/逻辑 | Vitest 1 + Testing Library | 74 条用例（14 个文件） |
 | Go 图片 Worker | `go test ./...` | 8 条用例：缩放/压缩、不变大才覆盖、路径穿越拦截、损坏文件安全处理、事件契约校验 |
-| Go API | `go test ./...` | 9 条用例：JWT jti、篡改拒绝、刷新令牌哈希、登录响应与 Cookie、商品分页、用户资料、收藏检查、订单流转 |
+| Go API | `go test ./...` | 11 条用例：JWT jti、篡改拒绝、刷新令牌哈希、登录响应与 Cookie、商品分页、用户资料、收藏检查、订单流转 |
 | 契约层 | `node --test` + Ajv 2020 | 13 条用例：OpenAPI/JSON Schema 示例、生成类型与 Zod 一致性 |
 | 整栈 API 回归 | Docker Compose + Node fetch | `npm run test:acceptance` 启动 nginx + Express + PostgreSQL，从客户端逐接口验收 |
 
@@ -224,6 +224,7 @@ UniMart/
 ├─ backend/               # Express REST API（含 Prisma、Jest、Dockerfile）
 ├─ api/                   # Go 公共 API（认证、商品、分类；pgx + chi）
 ├─ realtime/              # Go WebSocket 网关（Redis Pub/Sub）
+├─ meilisearch + search-sync # 由 PostgreSQL 同步的全文搜索索引
 ├─ worker/                # Go 图片压缩 Worker（Redis Streams 消费者、Dockerfile）
 ├─ contracts/             # OpenAPI + 事件 JSON Schema（契约源）
 ├─ packages/

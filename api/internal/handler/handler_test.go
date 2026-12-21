@@ -143,7 +143,7 @@ func TestProductListResponseShape(t *testing.T) {
 		}},
 		total: 1,
 	}
-	h := NewProductHandler(s)
+	h := NewProductHandler(s, nil)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/products?page=0&size=20", nil)
 	response := httptest.NewRecorder()
@@ -272,4 +272,8 @@ func TestOrderShipMapsDomainError(t *testing.T) {
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d", response.Code)
 	}
+}
+
+func (m *mockStore) ListProductsByIDs(ctx context.Context, ids []int64) ([]store.Product, error) {
+	return m.products, nil
 }

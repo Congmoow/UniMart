@@ -21,6 +21,9 @@ type Config struct {
 	AuthRateMax    int
 	AuthRateWindow time.Duration
 	UploadDir      string
+	MeiliURL       string
+	MeiliKey       string
+	MeiliIndex     string
 }
 
 func envOrDefault(key, fallback string) string {
@@ -67,5 +70,8 @@ func Load() Config {
 		AuthRateMax:    rateMax,
 		AuthRateWindow: rateWindow,
 		UploadDir:      envOrDefault("UPLOAD_DIR", "uploads"),
+		MeiliURL:       strings.TrimSpace(os.Getenv("MEILI_URL")),
+		MeiliKey:       os.Getenv("MEILI_MASTER_KEY"),
+		MeiliIndex:     envOrDefault("MEILI_INDEX", "products"),
 	}
 }

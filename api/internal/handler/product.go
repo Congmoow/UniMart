@@ -6,16 +6,18 @@ import (
 	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/contract"
+	"github.com/Congmoow/UniMart/api/internal/search"
 	"github.com/Congmoow/UniMart/api/internal/store"
 	"github.com/go-chi/chi/v5"
 )
 
 type ProductHandler struct {
-	store store.Store
+	store  store.Store
+	search *search.Client
 }
 
-func NewProductHandler(s store.Store) *ProductHandler {
-	return &ProductHandler{store: s}
+func NewProductHandler(s store.Store, searchClient *search.Client) *ProductHandler {
+	return &ProductHandler{store: s, search: searchClient}
 }
 
 type productImageResponse struct {
@@ -108,15 +110,45 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	products, total, err := h.store.ListProducts(r.Context(), store.ProductFilter{
-		Keyword:    r.URL.Query().Get("keyword"),
-		CategoryID: int64(parseIntQuery(r, "categoryId", 0)),
-		MinPrice:   parseFloatQuery(r, "minPrice"),
-		MaxPrice:   parseFloatQuery(r, "maxPrice"),
-		Sort:       r.URL.Query().Get("sort"),
-		Page:       page,
-		Size:       size,
-	})
+	keyword := r.URL.Query().Get("keyword")
+	categoryID := parseIntQuery(r, "categoryId", 0)
+	minPrice := parseFloatQuery(r, "minPrice")
+	maxPrice := parseFloatQuery(r, "maxPrice")
+	sort := r.URL.Query().Get("sort")
+
+	var products []store.Product
+	var total int64
+	var err error
+	usedSearch := false
+	if keyword != "" && h.search != nil {
+		ids, searchTotal, searchErr := h.search.Search(
+			r.Context(), keyword, int64(categoryID), minPrice, maxPrice, sort, page, size,
+		)
+		if searchErr == nil {
+			usedSearch = true
+			total = searchTotal
+			products, err = h.store.ListProductsByIDs(r.Context(), ids)
+			if err == nil {
+				byID := make(map[int64]store.Product, len(products))
+				for _, product := range products {
+					byID[product.ID] = product
+				}
+				ordered := make([]store.Product, 0, len(ids))
+				for _, id := range ids {
+					if product, ok := byID[id]; ok {
+						ordered = append(ordered, product)
+					}
+				}
+				products = ordered
+			}
+		}
+	}
+	if !usedSearch {
+		products, total, err = h.store.ListProducts(r.Context(), store.ProductFilter{
+			Keyword: keyword, CategoryID: int64(categoryID), MinPrice: minPrice, MaxPrice: maxPrice,
+			Sort: sort, Page: page, Size: size,
+		})
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "查询商品失败")
 		return

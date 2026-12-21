@@ -78,6 +78,7 @@ type Store interface {
 	RevokeAllRefreshSessions(ctx context.Context, userID int64, at time.Time) error
 
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, int64, error)
+	ListProductsByIDs(ctx context.Context, ids []int64) ([]Product, error)
 	GetProduct(ctx context.Context, id int64) (Product, error)
 	CreateProduct(ctx context.Context, sellerID int64, req contract.CreateProductRequest) (int64, error)
 	UpdateProduct(ctx context.Context, id, sellerID int64, req contract.UpdateProductRequest) error

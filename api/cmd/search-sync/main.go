@@ -1,0 +1,91 @@
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Congmoow/UniMart/api/internal/search"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func env(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func syncOnce(ctx context.Context, pool *pgxpool.Pool, client *search.Client) error {
+	if err := client.EnsureIndex(ctx); err != nil {
+		return err
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT id, title, description, COALESCE(category_id, 0), price::float8, status,
+		       COALESCE(location, ''), view_count, EXTRACT(EPOCH FROM created_at)::bigint
+		FROM product WHERE status <> 'DELETED'`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	documents := make([]search.ProductDocument, 0)
+	for rows.Next() {
+		var doc search.ProductDocument
+		if err = rows.Scan(&doc.ID, &doc.Title, &doc.Description, &doc.CategoryID, &doc.Price, &doc.Status, &doc.Location, &doc.ViewCount, &doc.CreatedAt); err != nil {
+			return err
+		}
+		documents = append(documents, doc)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if err = client.UpsertProducts(ctx, documents); err != nil {
+		return err
+	}
+	log.Printf("search-sync indexed %d products", len(documents))
+	return nil
+}
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.LUTC)
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		log.Fatal("DATABASE_URL is required")
+	}
+	meiliURL := env("MEILI_URL", "http://meilisearch:7700")
+	client := search.NewClient(meiliURL, os.Getenv("MEILI_MASTER_KEY"), env("MEILI_INDEX", "products"))
+	if client == nil {
+		log.Fatal("MEILI_URL is required")
+	}
+	intervalSeconds, err := strconv.Atoi(env("SEARCH_SYNC_INTERVAL_SECONDS", "15"))
+	if err != nil || intervalSeconds < 1 {
+		intervalSeconds = 15
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		log.Fatalf("database pool: %v", err)
+	}
+	defer pool.Close()
+
+	ticker := time.NewTicker(time.Duration(intervalSeconds) * time.Second)
+	defer ticker.Stop()
+	for {
+		if err = syncOnce(ctx, pool, client); err != nil && ctx.Err() == nil {
+			log.Printf("search-sync failed: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}

@@ -1,0 +1,171 @@
+package search
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type ProductDocument struct {
+	ID          int64   `json:"id"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	CategoryID  int64   `json:"categoryId"`
+	Price       float64 `json:"price"`
+	Status      string  `json:"status"`
+	Location    string  `json:"location"`
+	ViewCount   int64   `json:"viewCount"`
+	CreatedAt   int64   `json:"createdAt"`
+}
+
+type Client struct {
+	baseURL string
+	apiKey  string
+	index   string
+	http    *http.Client
+}
+
+func NewClient(baseURL, apiKey, index string) *Client {
+	if strings.TrimSpace(baseURL) == "" {
+		return nil
+	}
+	if index == "" {
+		index = "products"
+	}
+	return &Client{
+		baseURL: strings.TrimRight(baseURL, "/"),
+		apiKey:  apiKey,
+		index:   index,
+		http:    &http.Client{Timeout: 3 * time.Second},
+	}
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body interface{}) ([]byte, int, error) {
+	var reader io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, 0, err
+		}
+		reader = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
+	if err != nil {
+		return nil, 0, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	payload, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return nil, resp.StatusCode, err
+	}
+	return payload, resp.StatusCode, nil
+}
+
+func (c *Client) Search(ctx context.Context, query string, categoryID int64, minPrice, maxPrice float64, sort string, page, size int) ([]int64, int64, error) {
+	params := url.Values{}
+	params.Set("q", query)
+	params.Set("limit", strconv.Itoa(size))
+	params.Set("offset", strconv.Itoa(page*size))
+
+	filters := []string{`status = "ON_SALE"`}
+	if categoryID > 0 {
+		filters = append(filters, fmt.Sprintf("categoryId = %d", categoryID))
+	}
+	if minPrice > 0 {
+		filters = append(filters, fmt.Sprintf("price >= %.2f", minPrice))
+	}
+	if maxPrice > 0 {
+		filters = append(filters, fmt.Sprintf("price <= %.2f", maxPrice))
+	}
+	params.Set("filter", strings.Join(filters, " AND "))
+
+	switch sort {
+	case "priceAsc":
+		params.Set("sort", "price:asc")
+	case "priceDesc":
+		params.Set("sort", "price:desc")
+	case "viewDesc":
+		params.Set("sort", "viewCount:desc")
+	}
+
+	payload, status, err := c.do(ctx, http.MethodGet, "/indexes/"+c.index+"/search?"+params.Encode(), nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	if status >= 300 {
+		return nil, 0, fmt.Errorf("meilisearch status %d: %s", status, string(payload))
+	}
+
+	var response struct {
+		Hits []struct {
+			ID json.Number `json:"id"`
+		} `json:"hits"`
+		EstimatedTotalHits int64 `json:"estimatedTotalHits"`
+	}
+	if err = json.Unmarshal(payload, &response); err != nil {
+		return nil, 0, err
+	}
+	ids := make([]int64, 0, len(response.Hits))
+	for _, hit := range response.Hits {
+		id, convErr := hit.ID.Int64()
+		if convErr == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids, response.EstimatedTotalHits, nil
+}
+
+func (c *Client) EnsureIndex(ctx context.Context) error {
+	payload, status, err := c.do(ctx, http.MethodPost, "/indexes", map[string]interface{}{
+		"uid": c.index, "primaryKey": "id",
+	})
+	if err != nil {
+		return err
+	}
+	if status >= 300 && status != 409 && !strings.Contains(string(payload), "index_already_exists") {
+		return fmt.Errorf("create index status %d: %s", status, string(payload))
+	}
+	_, status, err = c.do(ctx, http.MethodPatch, "/indexes/"+c.index+"/settings", map[string]interface{}{
+		"searchableAttributes": []string{"title", "description", "location"},
+		"filterableAttributes": []string{"status", "categoryId", "price"},
+		"sortableAttributes":   []string{"price", "viewCount", "createdAt"},
+	})
+	if err != nil {
+		return err
+	}
+	if status >= 300 {
+		return fmt.Errorf("update settings status %d", status)
+	}
+	return nil
+}
+
+func (c *Client) UpsertProducts(ctx context.Context, documents []ProductDocument) error {
+	if len(documents) == 0 {
+		return nil
+	}
+	payload, status, err := c.do(ctx, http.MethodPost, "/indexes/"+c.index+"/documents?primaryKey=id", documents)
+	if err != nil {
+		return err
+	}
+	if status >= 300 {
+		return fmt.Errorf("upsert documents status %d: %s", status, string(payload))
+	}
+	return nil
+}

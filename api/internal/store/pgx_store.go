@@ -547,3 +547,29 @@ func (s *PgxStore) IsFavorited(ctx context.Context, userID, productID int64) (bo
 	).Scan(&exists)
 	return exists, err
 }
+
+func (s *PgxStore) ListProductsByIDs(ctx context.Context, ids []int64) ([]Product, error) {
+	if len(ids) == 0 {
+		return []Product{}, nil
+	}
+	rows, err := s.pool.Query(ctx, "SELECT "+productColumns+" FROM product WHERE id = ANY($1::bigint[])", ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	products := []Product{}
+	for rows.Next() {
+		product, err := scanProduct(rows)
+		if err != nil {
+			return nil, err
+		}
+		products = append(products, product)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if err = s.loadImages(ctx, products); err != nil {
+		return nil, err
+	}
+	return products, nil
+}

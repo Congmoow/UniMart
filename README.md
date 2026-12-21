@@ -81,7 +81,7 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Backend unit/integration | Jest 29 + Supertest | 137 unit tests (23 suites) + 3 database integration suites |
 | Frontend component/logic | Vitest 1 + Testing Library | 74 tests (14 files) |
 | Go image worker | `go test ./...` | 8 tests for resize/compression, no-op guard, path traversal rejection, corrupt-file safety, event contract validation |
-| Go API | `go test ./...` | 9 tests covering JWT jti round-trip, tamper rejection, refresh-token hashing, login envelope/cookie, product page, user profile, favorite check and order transitions |
+| Go API | `go test ./...` | 11 tests covering JWT jti round-trip, tamper rejection, refresh-token hashing, login envelope/cookie, product page, user profile, favorite check and order transitions |
 | Contract layer | `node --test` + Ajv 2020 | 13 tests validating OpenAPI/JSON Schema examples, generated types and Zod parity |
 | Full-stack API regression | Docker Compose + Node fetch | `npm run test:acceptance` boots nginx + Express + PostgreSQL and validates endpoints from the client side |
 
@@ -224,6 +224,7 @@ UniMart/
 ├─ backend/               # Express REST API (Prisma, Jest, Dockerfile)
 ├─ api/                   # Go public API (auth, products, categories; pgx + chi)
 ├─ realtime/              # Go WebSocket gateway (Redis Pub/Sub)
+├─ meilisearch + search-sync # full-text search index synced from PostgreSQL
 ├─ worker/                # Go image compression worker (Redis Streams consumer, Dockerfile)
 ├─ contracts/             # OpenAPI + event JSON Schema (contract source of truth)
 ├─ packages/
