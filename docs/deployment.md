@@ -13,6 +13,7 @@ Back to README: [README.md](../README.md) | [README-zh-CN.md](../README-zh-CN.md
 | `docker-compose.yml`           | Orchestrates `postgres`, `redis`, `backend`, `image-worker`, and `frontend` services |
 | `.env.docker.example`          | Environment variable template for Docker deployment                     |
 | `backend/Dockerfile`           | Multi-stage build for the Node.js API server                            |
+| `api/Dockerfile`               | Multi-stage build for the Go public API (auth / products / categories)  |
 | `worker/Dockerfile`            | Multi-stage build for the Go image-compression worker                   |
 | `backend/docker-entrypoint.sh` | Container startup script (migrate → seed → start)                       |
 | `frontend/Dockerfile`          | Multi-stage build for the React SPA                                     |
@@ -63,6 +64,7 @@ docker compose up --build -d
 | ------------ | ---------------------------- |
 | Frontend     | http://localhost             |
 | Backend API  | http://localhost:3000        |
+| Go API       | internal only (`api:8080`)   |
 | Health check | http://localhost:3000/health |
 | PostgreSQL   | localhost:5432               |
 | Redis        | internal only (`redis:6379`) |
@@ -125,11 +127,12 @@ Browser
   ▼
 nginx (port 80)
   ├── /* → frontend/dist/ (static files)
-  ├── /api/* → backend:3000
+  ├── /api/auth/*, /api/products/*, /api/categories/* → api:8080
+  ├── /api/* → backend:3000 (remaining domains)
   └── /uploads/* → backend:3000
         │
-        ▼
-   Express API (port 3000)
+        ├──► Go API (port 8080, auth/products/categories)
+        └──► Express API (port 3000, remaining REST domains)
         │
         ├──► PostgreSQL (port 5432, internal)
         ├──► Redis (port 6379, internal; rate limiting + access-token denylist + image stream)

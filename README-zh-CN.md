@@ -81,6 +81,7 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | 后端单元/集成 | Jest 29 + Supertest | 137 条单测（23 套件）+ 3 套数据库集成测试 |
 | 前端组件/逻辑 | Vitest 1 + Testing Library | 74 条用例（14 个文件） |
 | Go 图片 Worker | `go test ./...` | 8 条用例：缩放/压缩、不变大才覆盖、路径穿越拦截、损坏文件安全处理、事件契约校验 |
+| Go API | `go test ./...` | 5 条用例：JWT jti 签发/校验、篡改拒绝、刷新令牌哈希、登录响应与 Cookie、商品分页结构 |
 | 契约层 | `node --test` + Ajv 2020 | 13 条用例：OpenAPI/JSON Schema 示例、生成类型与 Zod 一致性 |
 | 整栈 API 回归 | Docker Compose + Node fetch | `npm run test:acceptance` 启动 nginx + Express + PostgreSQL，从客户端逐接口验收 |
 
@@ -96,7 +97,8 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | **契约优先的 REST + 事件层** | 多语言服务之间字段漂移、无版本约束 | `contracts/openapi.yaml` 与带版本的 Redis Stream 事件 JSON Schema 作为契约源；TS/Go 类型生成并提交，CI 校验生成新鲜度并用 Ajv 验证示例与 Zod 一致性 |
 | **双 Token 认证** | XSS 窃取令牌与无感刷新的权衡 | 访问令牌只存内存；刷新令牌放 `httpOnly` Cookie，哈希落库并支持轮转（rotation）与吊销 |
 | **Redis 限流与访问令牌吊销** | 登录接口被暴力尝试、登出后 access token 在有效期内仍可用 | 认证路由使用基于 Redis 的固定窗口限流（按 IP，返回 `RateLimit-*` / `Retry-After` 响应头，超限返回 429）；登出时把 access token 的 `jti` 写入 Redis 黑名单（TTL = 剩余有效期），改密码时吊销全部 refresh session。未配置 `REDIS_URL` 或 Redis 不可达时自动降级进程内存储保证可用性；`TRUST_PROXY` 保证反向代理后仍按真实客户端 IP 限流 |
-| **Go 图片 Worker + Redis Stream** | 大图上传阻塞接口、浪费带宽与存储 | 上传接口落盘后向 Redis Stream `XADD` 任务（best-effort，不影响上传成功）；Go 消费组异步将宽度超过 1600px 的 JPEG/PNG 缩放并重新压缩，先写临时文件且仅在体积变小时原子替换；失败任务写入死信流。队列中的路径会校验目录穿越 |
+| **Go API + Redis Stream** | 大图上传阻塞接口、浪费带宽与存储 | 上传接口落盘后向 Redis Stream `XADD` 任务（best-effort，不影响上传成功）；Go 消费组异步将宽度超过 1600px 的 JPEG/PNG 缩放并重新压缩，先写临时文件且仅在体积变小时原子替换；失败任务写入死信流。队列中的路径会校验目录穿越 |
+| **Go API 绞杀者迁移** | 平滑把公共 API 迁到 Go 而不破坏客户端 | `api/` 用 pgx 与 OpenAPI 生成类型提供认证、商品、分类接口；nginx 按路径把流量切到 Go，其余域仍由 Node 承载，前端继续调用 `/api` 无需改动 |
 | **订单状态机 + 事务保护** | 并发下单超卖、非法状态流转 | 状态迁移全部在 `prisma.$transaction` 内用带条件的 `updateMany` 完成（匹配旧状态才更新）；价格写入 `snapshot` 保证历史准确 |
 | **分层架构** | 业务逻辑与 HTTP / ORM 耦合，难以单测 | Router → Controller → Service → Prisma；Service 抛 `BusinessException` 子类，由全局 errorHandler 统一映射 HTTP 状态码 |
 | **数据库建模与索引** | 列表筛选/排序在数据量增大后变慢 | 针对 `status + createdAt`、`sellerId + createdAt`、`status + price` 等查询路径建复合索引；`ProductImage` 带 `sort_order` |
@@ -128,7 +130,8 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | 分类     | 技术                                                                                  |
 | -------- | ------------------------------------------------------------------------------------- |
 | 前端     | React 18、Vite 5、TypeScript 5、Tailwind CSS 3、React Router v6、Axios、Framer Motion |
-| 后端     | Node.js 20、Express 4、TypeScript 5                                                   |
+| 后端     | Node.js 20、Express 4、TypeScript 5（其余域）                                       |
+| Go API   | Go 1.23、chi、pgx、OpenAPI 生成类型、JWT + bcrypt                                  |
 | 数据库   | PostgreSQL 16、Prisma 6（`@prisma/adapter-pg`）                                       |
 | 缓存与安全 | Redis 7（`ioredis`）、固定窗口限流、JWT `jti` 黑名单                               |
 | 认证     | JWT（`jsonwebtoken`）、bcrypt、httpOnly Cookie                                        |
@@ -189,7 +192,8 @@ flowchart LR
 
   subgraph Stack["Docker Compose 运行栈"]
     Nginx["nginx :80<br/>静态资源 + /api 反向代理"]
-    API["Express API :3000<br/>Router → Controller → Service"]
+    GoAPI["Go API :8080<br/>chi · pgx · OpenAPI 类型"]
+    API["Express API :3000<br/>其余 REST 域"]
     DB[("PostgreSQL 16")]
     Redis[("Redis 7<br/>限流 · jti 黑名单 · 图片队列")]
     Worker["Go 图片 Worker<br/>JPEG/PNG 缩放 + 重编码"]
@@ -197,7 +201,10 @@ flowchart LR
   end
 
   SPA -->|"HTTP /api/* (JWT / Cookie)"| Nginx
-  Nginx -->|"proxy_pass"| API
+  Nginx -->|"/api/auth、/api/products、/api/categories"| GoAPI
+  Nginx -->|"其余 /api/*"| API
+  GoAPI -->|"pgx"| DB
+  GoAPI -->|"INCR / SETEX / GET / XADD"| Redis
   API -->|"Prisma ORM"| DB
   API -->|"INCR / SETEX / GET / XADD"| Redis
   API -->|"写入上传文件"| Uploads
@@ -215,6 +222,7 @@ flowchart LR
 UniMart/
 ├─ frontend/              # React + Vite SPA（含 Tailwind、Vitest、Dockerfile）
 ├─ backend/               # Express REST API（含 Prisma、Jest、Dockerfile）
+├─ api/                   # Go 公共 API（认证、商品、分类；pgx + chi）
 ├─ worker/                # Go 图片压缩 Worker（Redis Streams 消费者、Dockerfile）
 ├─ contracts/             # OpenAPI + 事件 JSON Schema（契约源）
 ├─ packages/
@@ -305,7 +313,8 @@ docker compose up --build -d
 | 服务       | 地址                  |
 | ---------- | --------------------- |
 | 前端       | http://localhost      |
-| 后端 API   | http://localhost:3000 |
+| 后端 API   | http://localhost:3000（其余域） |
+| Go API     | 容器内部 `http://api:8080`（认证/商品/分类） |
 | PostgreSQL | localhost:5432        |
 | Redis      | 仅容器网络内部（`redis:6379`） |
 | 图片 Worker | 仅容器网络内部（消费 `unimart:image:optimize` 的 Go 服务） |
@@ -339,6 +348,7 @@ npm run lint             # ESLint 全工作区
 npm run typecheck        # TypeScript 全工作区
 npm test                 # Jest（后端）+ Vitest（前端）
 (cd worker && go test ./...)  # Go 图片 Worker 测试
+npm run test:api          # Go API 测试
 npm run test:contract     # OpenAPI + 事件契约测试
 npm run generate:contracts # 重新生成 TS/Go 契约类型
 npm run build            # 构建 shared → backend → frontend

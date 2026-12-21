@@ -81,6 +81,7 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Backend unit/integration | Jest 29 + Supertest | 137 unit tests (23 suites) + 3 database integration suites |
 | Frontend component/logic | Vitest 1 + Testing Library | 74 tests (14 files) |
 | Go image worker | `go test ./...` | 8 tests for resize/compression, no-op guard, path traversal rejection, corrupt-file safety, event contract validation |
+| Go API | `go test ./...` | 5 tests covering JWT jti round-trip, tamper rejection, refresh-token hashing, login envelope/cookie and product page shape |
 | Contract layer | `node --test` + Ajv 2020 | 13 tests validating OpenAPI/JSON Schema examples, generated types and Zod parity |
 | Full-stack API regression | Docker Compose + Node fetch | `npm run test:acceptance` boots nginx + Express + PostgreSQL and validates endpoints from the client side |
 
@@ -96,7 +97,8 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | **Contract-first REST + events** | Cross-language drift once Go services consume TS-produced payloads | `contracts/openapi.yaml` and versioned JSON Schema for Redis Stream events are the source of truth; TS/Go types are generated and committed, CI checks generation freshness and validates examples against both Zod and OpenAPI |
 | **Dual-token auth** | XSS token theft vs. seamless refresh | Access token lives only in memory; refresh token is stored in an `httpOnly` cookie, hashed in the DB, and supports rotation and revocation |
 | **Redis-backed rate limiting & token revocation** | Brute-force login attempts and still-valid access tokens after logout | Auth routes use fixed-window limiters (per-IP, `RateLimit-*` + `Retry-After` headers, 429 on excess); logout writes the access token's `jti` to a Redis denylist with TTL = remaining lifetime; password reset revokes all refresh sessions. Redis calls fail open to an in-memory store when `REDIS_URL` is unset or Redis is unreachable, and `TRUST_PROXY` keeps client IPs correct behind nginx |
-| **Go image worker + Redis Streams** | Large uploads block the API and waste bandwidth/storage | Upload endpoints persist the file and `XADD` a job (best-effort, never fails the upload); a Go consumer group resizes JPEG/PNG wider than 1600px and re-encodes them, writes to a temp file and only swaps if bytes shrink; failures go to a dead-letter stream. File paths from the queue are validated against directory traversal |
+| **Go API + Redis Streams** | Large uploads block the API and waste bandwidth/storage | Upload endpoints persist the file and `XADD` a job (best-effort, never fails the upload); a Go consumer group resizes JPEG/PNG wider than 1600px and re-encodes them, writes to a temp file and only swaps if bytes shrink; failures go to a dead-letter stream. File paths from the queue are validated against directory traversal |
+| **Go API strangler** | Move the public API to Go without breaking existing clients | `api/` serves auth, products and categories with pgx and OpenAPI-generated types; nginx routes matching paths to Go while Node keeps the remaining domains. Frontend continues to call `/api` unchanged |
 | **Order state machine + transactions** | Overselling under concurrent orders, illegal transitions | All transitions run in `prisma.$transaction` via guarded `updateMany` (old status must match); price is written to a snapshot for historical accuracy |
 | **Layered architecture** | Business logic coupled to HTTP/ORM, hard to unit test | Router → Controller → Service → Prisma; services throw `BusinessException` subclasses and a global error handler maps them to HTTP statuses |
 | **Database modeling & indexes** | List filtering/sorting slows as data grows | Composite indexes on `status + createdAt`, `sellerId + createdAt`, `status + price`; `ProductImage` keeps `sort_order` |
@@ -128,7 +130,8 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Category        | Technologies                                                                          |
 | --------------- | ------------------------------------------------------------------------------------- |
 | Frontend        | React 18, Vite 5, TypeScript 5, Tailwind CSS 3, React Router v6, Axios, Framer Motion |
-| Backend         | Node.js 20, Express 4, TypeScript 5                                                   |
+| Backend         | Node.js 20, Express 4, TypeScript 5 (remaining domains)               |
+| Go API          | Go 1.23, chi, pgx, OpenAPI-generated types, JWT + bcrypt               |
 | Database        | PostgreSQL 16, Prisma 6 (`@prisma/adapter-pg`)                                        |
 | Cache & Security | Redis 7 (`ioredis`), fixed-window rate limiting, JWT `jti` denylist                   |
 | Auth            | JWT (`jsonwebtoken`), bcrypt, httpOnly Cookie                                         |
@@ -189,7 +192,8 @@ flowchart LR
 
   subgraph Stack["Docker Compose stack"]
     Nginx["nginx :80<br/>static assets + /api reverse proxy"]
-    API["Express API :3000<br/>Router → Controller → Service"]
+    GoAPI["Go API :8080<br/>chi · pgx · OpenAPI types"]
+    API["Express API :3000<br/>remaining REST domains"]
     DB[("PostgreSQL 16")]
     Redis[("Redis 7<br/>rate limit · jti denylist · image stream")]
     Worker["Go image worker<br/>resize + re-encode JPEG/PNG"]
@@ -197,7 +201,10 @@ flowchart LR
   end
 
   SPA -->|"HTTP /api/* (JWT / Cookie)"| Nginx
-  Nginx -->|"proxy_pass"| API
+  Nginx -->|"/api/auth, /api/products, /api/categories"| GoAPI
+  Nginx -->|"other /api/*"| API
+  GoAPI -->|"pgx"| DB
+  GoAPI -->|"INCR / SETEX / GET / XADD"| Redis
   API -->|"Prisma ORM"| DB
   API -->|"INCR / SETEX / GET / XADD"| Redis
   API -->|"save upload"| Uploads
@@ -215,6 +222,7 @@ flowchart LR
 UniMart/
 ├─ frontend/              # React + Vite SPA (Tailwind, Vitest, Dockerfile)
 ├─ backend/               # Express REST API (Prisma, Jest, Dockerfile)
+├─ api/                   # Go public API (auth, products, categories; pgx + chi)
 ├─ worker/                # Go image compression worker (Redis Streams consumer, Dockerfile)
 ├─ contracts/             # OpenAPI + event JSON Schema (contract source of truth)
 ├─ packages/
@@ -241,7 +249,7 @@ Sub-module architecture docs:
 - Node.js 20+
 - npm 10+
 - PostgreSQL 13+ — or skip this and use the Docker setup below
-- Go 1.23+ — only if you want to run the image compression worker locally (`worker/`); Docker Compose starts it automatically
+- Go 1.23+ — needed for `api/` and `worker/`; Docker Compose starts both automatically
 
 ### 1. Install Dependencies
 
@@ -304,7 +312,8 @@ docker compose up --build -d
 | Service     | URL                   |
 | ----------- | --------------------- |
 | Frontend    | http://localhost      |
-| Backend API | http://localhost:3000 |
+| Backend API | http://localhost:3000 (remaining domains) |
+| Go API      | internal `http://api:8080` (auth / products / categories) |
 | PostgreSQL  | localhost:5432        |
 | Redis       | internal only (`redis:6379` inside the Compose network) |
 | Image worker | internal only (Go service consuming `unimart:image:optimize`) |
@@ -338,6 +347,7 @@ npm run lint             # ESLint across all workspaces
 npm run typecheck        # TypeScript check across all workspaces
 npm test                 # Jest (backend) + Vitest (frontend)
 (cd worker && go test ./...)  # Go image worker tests
+npm run test:api          # Go API tests
 npm run test:contract     # OpenAPI + event contract tests
 npm run generate:contracts # regenerate TS/Go contract types
 npm run build            # Build: shared → backend → frontend
