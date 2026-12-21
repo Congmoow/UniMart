@@ -8,16 +8,16 @@ Back to README: [README.md](../README.md) | [README-zh-CN.md](../README-zh-CN.md
 
 ## Docker Files
 
-| File                           | Purpose                                                                 |
-| ------------------------------ | ----------------------------------------------------------------------- |
-| `docker-compose.yml`           | Orchestrates `postgres`, `migrate`, `redis`, `api`, `realtime`, `meilisearch`, `search-sync`, `minio`, `image-worker`, `prometheus`, `grafana`, `loki` and `frontend` |
-| `.env.docker.example`          | Environment variable template for Docker deployment                     |
-| `api/Dockerfile`               | Multi-stage builds of `api`, `search-sync` and `migrate` (Go)           |
-| `realtime/Dockerfile`          | Multi-stage build for the Go WebSocket gateway                          |
-| `worker/Dockerfile`            | Multi-stage build for the Go image-compression worker + Rust codec      |
-| `frontend/Dockerfile`          | Multi-stage build for the React SPA                                     |
-| `frontend/nginx/default.conf`  | nginx config: static files + `/api`, `/uploads`, `/ws` reverse proxy    |
-| `observability/`               | Prometheus scrape config, Grafana provisioning, Loki config             |
+| File                          | Purpose                                                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `docker-compose.yml`          | Orchestrates `postgres`, `migrate`, `redis`, `api`, `realtime`, `meilisearch`, `search-sync`, `minio`, `image-worker`, `otel-collector`, `tempo`, `prometheus`, `grafana`, `loki` and `frontend` |
+| `.env.docker.example`         | Environment variable template for Docker deployment                                                                                                                                              |
+| `api/Dockerfile`              | Multi-stage builds of `api`, `search-sync` and `migrate` (Go)                                                                                                                                    |
+| `realtime/Dockerfile`         | Multi-stage build for the Go WebSocket gateway                                                                                                                                                   |
+| `worker/Dockerfile`           | Multi-stage build for the Go image-compression worker + Rust codec                                                                                                                               |
+| `frontend/Dockerfile`         | Multi-stage build for the React SPA                                                                                                                                                              |
+| `frontend/nginx/default.conf` | nginx config: static files + `/api`, `/uploads`, `/ws`, `/minio/` reverse proxy                                                                                                                  |
+| `observability/`              | OTel Collector, Tempo, Prometheus scrape config, Grafana provisioning (datasources + dashboard), Loki config                                                                                     |
 
 There is no Node.js runtime in the stack: all backend services are Go, the codec is Rust, and Node is only used for the frontend build and repository tooling.
 
@@ -33,31 +33,35 @@ cp .env.docker.example .env
 
 ### 2. Edit `.env`
 
-| Variable                        | Required | Description                                                                     |
-| ------------------------------- | -------- | ------------------------------------------------------------------------------- |
-| `POSTGRES_DB`                   | ✅       | Database name                                                                   |
-| `POSTGRES_USER`                 | ✅       | Database user                                                                   |
-| `POSTGRES_PASSWORD`             | ✅       | Database password — **must change in production**                               |
-| `DATABASE_URL`                  | ✅       | Full connection string; host must be `postgres` inside the compose network      |
-| `JWT_SECRET`                    | ✅       | JWT signing secret — **must change in production**                              |
-| `VITE_API_URL`                  | ✅       | Recommended: `/api` (proxied by nginx)                                          |
-| `AUTH_COOKIE_SECURE`            | No       | `false` for local HTTP; `true` for production HTTPS                             |
-| `AUTH_COOKIE_SAME_SITE`         | No       | Refresh cookie SameSite policy (default `lax`)                                  |
-| `DATABASE_WAIT_SECONDS`         | No       | How long the one-shot `migrate` service waits for PostgreSQL (default `60`)     |
-| `REDIS_URL`                     | No       | Redis connection string; defaults to `redis://redis:6379` inside Compose        |
-| `AUTH_RATE_LIMIT_WINDOW_MS`     | No       | Auth rate-limit window in ms (default `900000` = 15 minutes)                    |
-| `AUTH_RATE_LIMIT_MAX_REQUESTS`  | No       | Max auth requests per IP per window (default `20`)                              |
-| `MEILI_MASTER_KEY`              | No       | Meilisearch master key (default `unimart-dev-master-key`)                       |
-| `MEILI_INDEX`                   | No       | Meilisearch index name (default `products`)                                     |
-| `SEARCH_SYNC_INTERVAL_SECONDS`  | No       | Seconds between PostgreSQL → Meilisearch sync runs (default `15`)               |
-| `MINIO_ENDPOINT`                | No       | MinIO endpoint inside the network (default `minio:9000`)                        |
-| `MINIO_ACCESS_KEY`              | No       | MinIO access key                                                                |
-| `MINIO_SECRET_KEY`              | No       | MinIO secret key — **must change in production**                                |
-| `MINIO_BUCKET`                  | No       | Upload bucket (default `unimart-uploads`)                                       |
-| `IMAGE_OPTIMIZE_STREAM`         | No       | Redis Stream for upload optimization jobs (default `unimart:image:optimize`)    |
-| `IMAGE_WORKER_GROUP`            | No       | Consumer group used by the Go worker (default `image-workers`)                   |
-| `IMAGE_MAX_WIDTH`               | No       | Images wider than this are resized, aspect ratio preserved (default `1600`)      |
-| `IMAGE_JPEG_QUALITY`            | No       | JPEG re-encode quality, 1–100 (default `82`)                                     |
+| Variable                       | Required | Description                                                                  |
+| ------------------------------ | -------- | ---------------------------------------------------------------------------- |
+| `POSTGRES_DB`                  | ✅       | Database name                                                                |
+| `POSTGRES_USER`                | ✅       | Database user                                                                |
+| `POSTGRES_PASSWORD`            | ✅       | Database password — **must change in production**                            |
+| `DATABASE_URL`                 | ✅       | Full connection string; host must be `postgres` inside the compose network   |
+| `JWT_SECRET`                   | ✅       | JWT signing secret — **must change in production**                           |
+| `VITE_API_URL`                 | ✅       | Recommended: `/api` (proxied by nginx)                                       |
+| `AUTH_COOKIE_SECURE`           | No       | `false` for local HTTP; `true` for production HTTPS                          |
+| `AUTH_COOKIE_SAME_SITE`        | No       | Refresh cookie SameSite policy (default `lax`)                               |
+| `DATABASE_WAIT_SECONDS`        | No       | How long the one-shot `migrate` service waits for PostgreSQL (default `60`)  |
+| `REDIS_URL`                    | No       | Redis connection string; defaults to `redis://redis:6379` inside Compose     |
+| `AUTH_RATE_LIMIT_WINDOW_MS`    | No       | Auth rate-limit window in ms (default `900000` = 15 minutes)                 |
+| `AUTH_RATE_LIMIT_MAX_REQUESTS` | No       | Max auth requests per IP per window (default `20`)                           |
+| `MEILI_MASTER_KEY`             | No       | Meilisearch master key (default `unimart-dev-master-key`)                    |
+| `MEILI_INDEX`                  | No       | Meilisearch index name (default `products`)                                  |
+| `SEARCH_SYNC_INTERVAL_SECONDS` | No       | Seconds between PostgreSQL → Meilisearch sync runs (default `5`)             |
+| `MINIO_ENDPOINT`               | No       | MinIO endpoint inside the network (default `minio:9000`)                     |
+| `MINIO_PUBLIC_ENDPOINT`        | No       | Browser-reachable host for presigned PUT signing (default `localhost`)       |
+| `MINIO_PUBLIC_PREFIX`          | No       | Same-origin nginx prefix rewritten onto presigned URLs (default `/minio`)    |
+| `MINIO_PUBLIC_USE_SSL`         | No       | Whether presigned URLs use HTTPS (default `false`)                           |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`  | No       | OTLP HTTP endpoint for traces (default `http://otel-collector:4318`)         |
+| `MINIO_ACCESS_KEY`             | No       | MinIO access key                                                             |
+| `MINIO_SECRET_KEY`             | No       | MinIO secret key — **must change in production**                             |
+| `MINIO_BUCKET`                 | No       | Upload bucket (default `unimart-uploads`)                                    |
+| `IMAGE_OPTIMIZE_STREAM`        | No       | Redis Stream for upload optimization jobs (default `unimart:image:optimize`) |
+| `IMAGE_WORKER_GROUP`           | No       | Consumer group used by the Go worker (default `image-workers`)               |
+| `IMAGE_MAX_WIDTH`              | No       | Images wider than this are resized, aspect ratio preserved (default `1600`)  |
+| `IMAGE_JPEG_QUALITY`           | No       | JPEG re-encode quality, 1–100 (default `82`)                                 |
 
 > `DATABASE_URL` must not contain Prisma-style query parameters such as `?schema=public`. pgx forwards unknown query parameters as PostgreSQL startup settings and the connection fails with `unrecognized configuration parameter`.
 
@@ -69,19 +73,21 @@ docker compose up --build -d
 
 ### 4. Verify
 
-| Service      | URL                          |
-| ------------ | ---------------------------- |
-| Frontend     | http://localhost             |
-| Go API       | http://localhost:8080        |
-| Health check | http://localhost:8080/health |
-| Grafana      | http://localhost:3001        |
-| Prometheus   | http://localhost:9090        |
-| MinIO console| http://localhost:9001        |
-| PostgreSQL   | localhost:5432               |
-| Redis        | internal only (`redis:6379`) |
-| Meilisearch  | internal only (`http://meilisearch:7700`) |
-| Realtime     | internal `realtime:8081`, exposed as `/ws` through nginx |
-| Image worker | internal only (Go worker consuming the `unimart:image:optimize` stream) |
+| Service       | URL                                                                     |
+| ------------- | ----------------------------------------------------------------------- |
+| Frontend      | http://localhost                                                        |
+| Go API        | http://localhost:8080                                                   |
+| Health check  | http://localhost:8080/health                                            |
+| Grafana       | http://localhost:3001                                                   |
+| Prometheus    | http://localhost:9090                                                   |
+| Tempo         | http://localhost:3200                                                   |
+| OTel OTLP     | `localhost:4317` (gRPC) / `localhost:4318` (HTTP)                       |
+| MinIO console | http://localhost:9001                                                   |
+| PostgreSQL    | localhost:5432                                                          |
+| Redis         | internal only (`redis:6379`)                                            |
+| Meilisearch   | internal only (`http://meilisearch:7700`)                               |
+| Realtime      | internal `realtime:8081`, exposed as `/ws` through nginx                |
+| Image worker  | internal only (Go worker consuming the `unimart:image:optimize` stream) |
 
 ---
 
@@ -188,17 +194,17 @@ nginx (port 80)
 
 ## Troubleshooting
 
-| Issue                                           | Solution                                                                                     |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Port conflict (80 / 8080 / 5432 / 9000)         | Free the port or update host port mappings in `docker-compose.yml`                           |
-| `migrate` exits with "database is partially initialized" | The database has some but not all core tables and no migration history; restore it from a backup or start from an empty database |
-| `migrate` exits with "was modified after being applied" | A previously applied SQL file was edited; revert the change or add a new migration instead |
-| `migrate` cannot reach PostgreSQL               | Confirm `DATABASE_URL` host is `postgres` (not `localhost`) and raise `DATABASE_WAIT_SECONDS` |
-| API fails with `unrecognized configuration parameter "schema"` | Remove `?schema=public` from `DATABASE_URL` (Prisma-only parameter)                    |
-| All users share one rate-limit bucket           | Ensure nginx forwards `X-Forwarded-For` and that no extra proxy overwrites it              |
-| Uploaded images are not compressed               | Check `docker compose logs image-worker`; confirm the worker is healthy, `REDIS_URL` points to `redis`, and the upload is JPEG/PNG (GIF/WebP are skipped by design) |
-| Some jobs appear in `unimart:image:optimize:dead`| Inspect the `error` field (corrupt image, missing file, path validation). Uploads themselves remain available unchanged |
-| Search results look stale                       | Check `docker compose logs search-sync`; confirm Meilisearch is reachable and `SEARCH_SYNC_INTERVAL_SECONDS` is set as expected |
-| Frontend API not working                        | Keep `VITE_API_URL=/api`; changing to an external URL requires rebuilding the frontend image |
-| WebSocket chat does not connect                 | Verify nginx `/ws` proxy headers for `Upgrade`/`Connection` and that the access token is still valid |
-| `schema_migrations` missing after start         | The `migrate` service did not run; check `docker compose logs migrate` and re-run it manually |
+| Issue                                                          | Solution                                                                                                                                                            |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Port conflict (80 / 8080 / 5432 / 9000)                        | Free the port or update host port mappings in `docker-compose.yml`                                                                                                  |
+| `migrate` exits with "database is partially initialized"       | The database has some but not all core tables and no migration history; restore it from a backup or start from an empty database                                    |
+| `migrate` exits with "was modified after being applied"        | A previously applied SQL file was edited; revert the change or add a new migration instead                                                                          |
+| `migrate` cannot reach PostgreSQL                              | Confirm `DATABASE_URL` host is `postgres` (not `localhost`) and raise `DATABASE_WAIT_SECONDS`                                                                       |
+| API fails with `unrecognized configuration parameter "schema"` | Remove `?schema=public` from `DATABASE_URL` (Prisma-only parameter)                                                                                                 |
+| All users share one rate-limit bucket                          | Ensure nginx forwards `X-Forwarded-For` and that no extra proxy overwrites it                                                                                       |
+| Uploaded images are not compressed                             | Check `docker compose logs image-worker`; confirm the worker is healthy, `REDIS_URL` points to `redis`, and the upload is JPEG/PNG (GIF/WebP are skipped by design) |
+| Some jobs appear in `unimart:image:optimize:dead`              | Inspect the `error` field (corrupt image, missing file, path validation). Uploads themselves remain available unchanged                                             |
+| Search results look stale                                      | Check `docker compose logs search-sync`; confirm Meilisearch is reachable and `SEARCH_SYNC_INTERVAL_SECONDS` is set as expected                                     |
+| Frontend API not working                                       | Keep `VITE_API_URL=/api`; changing to an external URL requires rebuilding the frontend image                                                                        |
+| WebSocket chat does not connect                                | Verify nginx `/ws` proxy headers for `Upgrade`/`Connection` and that the access token is still valid                                                                |
+| `schema_migrations` missing after start                        | The `migrate` service did not run; check `docker compose logs migrate` and re-run it manually                                                                       |

@@ -77,13 +77,13 @@ UniMart is a second-hand goods trading platform for university students. Users c
 
 **Four-layer automated quality gate:**
 
-| Layer | Tool | Coverage |
-| --- | --- | --- |
-| Go API | `go test ./...` (`api/`) | 55 tests: auth/token lifecycle, handler contracts for every domain, Meilisearch client, migration runner |
-| Go image worker | `go test ./...` (`worker/`) | 8 tests for resize/compression, no-op guard, path traversal rejection, corrupt-file safety, event contract validation |
-| Frontend component/logic | Vitest 1 + Testing Library | 74 tests (14 files) |
-| Contract layer | `node --test` + Ajv 2020 | 13 tests validating OpenAPI/JSON Schema examples, generated types and Zod parity |
-| Full-stack API regression | Docker Compose + Node fetch | `npm run test:acceptance` boots nginx + Go services + PostgreSQL and validates endpoints from the client side |
+| Layer                     | Tool                        | Coverage                                                                                                              |
+| ------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Go API                    | `go test ./...` (`api/`)    | 55 tests: auth/token lifecycle, handler contracts for every domain, Meilisearch client, migration runner              |
+| Go image worker           | `go test ./...` (`worker/`) | 8 tests for resize/compression, no-op guard, path traversal rejection, corrupt-file safety, event contract validation |
+| Frontend component/logic  | Vitest 1 + Testing Library  | 74 tests (14 files)                                                                                                   |
+| Contract layer            | `node --test` + Ajv 2020    | 13 tests validating OpenAPI/JSON Schema examples, generated types and Zod parity                                      |
+| Full-stack API regression | Docker Compose + Node fetch | `npm run test:acceptance` boots nginx + Go services + PostgreSQL and validates endpoints from the client side         |
 
 ---
 
@@ -91,62 +91,62 @@ UniMart is a second-hand goods trading platform for university students. Users c
 
 > Each item is framed as problem → decision → outcome rather than a list of buzzwords.
 
-| Decision | Problem it solves | How it works / outcome |
-| --- | --- | --- |
-| **Shared contract layer (TypeScript + Zod)** | Drift between frontend and API fields and validation | `@unimart/shared` exports DTO types and Zod schemas; frontend forms parse with them, and the generated OpenAPI types keep the Go handlers honest — contract tests assert the Zod examples still satisfy the OpenAPI schemas |
-| **Contract-first REST + events** | Cross-language drift once several runtimes consume the same payloads | `contracts/openapi.yaml` and versioned JSON Schema for Redis Stream events are the source of truth; TS/Go types are generated and committed, CI checks generation freshness and validates examples against both Zod and OpenAPI |
-| **Dual-token auth** | XSS token theft vs. seamless refresh | Access token lives only in memory; refresh token is stored in an `httpOnly` cookie, hashed in the DB, and supports rotation and revocation |
-| **Redis-backed rate limiting & token revocation** | Brute-force login attempts and still-valid access tokens after logout | Auth routes use fixed-window limiters (per-IP `X-Forwarded-For` keying, `RateLimit-*` + `Retry-After` headers, 429 on excess); logout writes the access token's `jti` to a Redis denylist with TTL = remaining lifetime; password reset revokes all refresh sessions. Redis failures degrade open so auth stays available |
-| **Go API + Redis Streams** | Large uploads block the API and waste bandwidth/storage | Upload endpoints persist the file (MinIO presigned PUT or local fallback) and `XADD` a job (best-effort, never fails the upload); a Go consumer group resizes JPEG/PNG wider than 1600px and re-encodes them, writes to a temp file and only swaps if bytes shrink; failures go to a dead-letter stream. File paths from the queue are validated against directory traversal |
-| **Go-only public API** | Keeping two API implementations in sync | `api/` serves every REST domain (auth, products, categories, users, favorites, orders, chat, admin, uploads) with chi + pgx and OpenAPI-generated types; nginx routes `/api/*` and `/uploads/*` to it, `/ws` to the realtime gateway. The Node workspace was deleted once parity was reached |
-| **Order state machine + transactions** | Overselling under concurrent orders, illegal transitions | Transitions run inside pgx transactions with guarded `UPDATE ... WHERE status = $expected`; price is written to a snapshot for historical accuracy |
-| **Store/handler split** | Business logic coupled to HTTP, hard to unit test | chi route → handler (validation, envelope, error mapping) → `store.Store` interface backed by pgx; handlers are tested against in-memory doubles, SQL lives in one place |
-| **Database modeling & indexes** | List filtering/sorting slows as data grows | Composite indexes on `status + createdAt`, `sellerId + createdAt`, `status + price`; `ProductImage` keeps `sort_order` |
-| **Engineering & CI** | Uneven commits, manual integration regression | ESLint + Prettier + Husky/lint-staged locally; GitHub Actions runs lint → typecheck → test → build, then boots the full Docker Compose stack for API acceptance regression |
+| Decision                                          | Problem it solves                                                     | How it works / outcome                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Shared contract layer (TypeScript + Zod)**      | Drift between frontend and API fields and validation                  | `@unimart/shared` exports DTO types and Zod schemas; frontend forms parse with them, and the generated OpenAPI types keep the Go handlers honest — contract tests assert the Zod examples still satisfy the OpenAPI schemas                                                                                                                                                  |
+| **Contract-first REST + events**                  | Cross-language drift once several runtimes consume the same payloads  | `contracts/openapi.yaml` and versioned JSON Schema for Redis Stream events are the source of truth; TS/Go types are generated and committed, CI checks generation freshness and validates examples against both Zod and OpenAPI                                                                                                                                              |
+| **Dual-token auth**                               | XSS token theft vs. seamless refresh                                  | Access token lives only in memory; refresh token is stored in an `httpOnly` cookie, hashed in the DB, and supports rotation and revocation                                                                                                                                                                                                                                   |
+| **Redis-backed rate limiting & token revocation** | Brute-force login attempts and still-valid access tokens after logout | Auth routes use fixed-window limiters (per-IP `X-Forwarded-For` keying, `RateLimit-*` + `Retry-After` headers, 429 on excess); logout writes the access token's `jti` to a Redis denylist with TTL = remaining lifetime; password reset revokes all refresh sessions. Redis failures degrade open so auth stays available                                                    |
+| **Go API + Redis Streams**                        | Large uploads block the API and waste bandwidth/storage               | Upload endpoints persist the file (MinIO presigned PUT or local fallback) and `XADD` a job (best-effort, never fails the upload); a Go consumer group resizes JPEG/PNG wider than 1600px and re-encodes them, writes to a temp file and only swaps if bytes shrink; failures go to a dead-letter stream. File paths from the queue are validated against directory traversal |
+| **Go-only public API**                            | Keeping two API implementations in sync                               | `api/` serves every REST domain (auth, products, categories, users, favorites, orders, chat, admin, uploads) with chi + pgx and OpenAPI-generated types; nginx routes `/api/*` and `/uploads/*` to it, `/ws` to the realtime gateway. The Node workspace was deleted once parity was reached                                                                                 |
+| **Order state machine + transactions**            | Overselling under concurrent orders, illegal transitions              | Transitions run inside pgx transactions with guarded `UPDATE ... WHERE status = $expected`; price is written to a snapshot for historical accuracy                                                                                                                                                                                                                           |
+| **Store/handler split**                           | Business logic coupled to HTTP, hard to unit test                     | chi route → handler (validation, envelope, error mapping) → `store.Store` interface backed by pgx; handlers are tested against in-memory doubles, SQL lives in one place                                                                                                                                                                                                     |
+| **Database modeling & indexes**                   | List filtering/sorting slows as data grows                            | Composite indexes on `status + createdAt`, `sellerId + createdAt`, `status + price`; `ProductImage` keeps `sort_order`                                                                                                                                                                                                                                                       |
+| **Engineering & CI**                              | Uneven commits, manual integration regression                         | ESLint + Prettier + Husky/lint-staged locally; GitHub Actions runs lint → typecheck → test → build, then boots the full Docker Compose stack for API acceptance regression                                                                                                                                                                                                   |
 
 ---
 
 ## Features
 
-| Module             | Description                                                                                    | Status  |
-| ------------------ | ---------------------------------------------------------------------------------------------- | ------- |
+| Module             | Description                                                                                                  | Status  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ | ------- |
 | User Auth          | Register, login, logout, JWT + refresh token, cookie management, auth rate limiting, revoked-token rejection | ✅ Done |
-| User Profile       | Avatar upload, nickname / department / grade / bio editing                                     | ✅ Done |
-| Product Listing    | Create product, multi-image upload, category, price                                            | ✅ Done |
-| Product Management | Edit, delist / relist, delete                                                                  | ✅ Done |
-| Product Browsing   | Paginated list, category filter, price range, keyword search, product detail                   | ✅ Done |
-| Favorites          | Add / remove favorites, favorites list                                                         | ✅ Done |
-| Orders             | Create order, order list, status transitions (PENDING → SHIPPED → COMPLETED / CANCELLED), price snapshot | ✅ Done |
-| Messaging          | Buyer–seller session per product, send messages, read receipts, recall                         | ✅ Done |
-| File Upload        | Product images and avatar upload, direct MinIO presigned upload, async compression via Go worker | ✅ Done |
-| Admin Panel        | User / product / order list and management (ADMIN role required)                               | ✅ Done |
-| Search             | Meilisearch-backed keyword search, facets and typo tolerance synced from PostgreSQL             | ✅ Done |
-| Realtime Chat      | WebSocket gateway with Redis Pub/Sub fanout and REST fallback                                  | ✅ Done |
-| Automated Testing  | Go tests for every service, frontend Vitest suite, contract tests, Docker API regression        | ✅ Done |
-| Docker Deployment  | One-command Compose startup; nginx reverse proxy for `/api`, `/uploads` and `/ws`              | ✅ Done |
+| User Profile       | Avatar upload, nickname / department / grade / bio editing                                                   | ✅ Done |
+| Product Listing    | Create product, multi-image upload, category, price                                                          | ✅ Done |
+| Product Management | Edit, delist / relist, delete                                                                                | ✅ Done |
+| Product Browsing   | Paginated list, category filter, price range, keyword search, product detail                                 | ✅ Done |
+| Favorites          | Add / remove favorites, favorites list                                                                       | ✅ Done |
+| Orders             | Create order, order list, status transitions (PENDING → SHIPPED → COMPLETED / CANCELLED), price snapshot     | ✅ Done |
+| Messaging          | Buyer–seller session per product, send messages, read receipts, recall                                       | ✅ Done |
+| File Upload        | Product images and avatar upload, direct MinIO presigned upload, async compression via Go worker             | ✅ Done |
+| Admin Panel        | User / product / order list and management (ADMIN role required)                                             | ✅ Done |
+| Search             | Meilisearch-backed keyword search, facets and typo tolerance synced from PostgreSQL                          | ✅ Done |
+| Realtime Chat      | WebSocket gateway with Redis Pub/Sub fanout and REST fallback                                                | ✅ Done |
+| Automated Testing  | Go tests for every service, frontend Vitest suite, contract tests, Docker API regression                     | ✅ Done |
+| Docker Deployment  | One-command Compose startup; nginx reverse proxy for `/api`, `/uploads` and `/ws`                            | ✅ Done |
 
 ---
 
 ## Tech Stack
 
-| Category        | Technologies                                                                          |
-| --------------- | ------------------------------------------------------------------------------------- |
-| Frontend        | React 18, Vite 5, TypeScript 5, Tailwind CSS 3, React Router v6, Axios, Framer Motion |
-| Public API      | Go 1.23, chi v5, pgx v5, OpenAPI-generated types, JWT + bcrypt                        |
-| Realtime        | Go WebSocket gateway, Redis Pub/Sub                                                   |
-| Search          | Meilisearch 1.13 + Go sync worker (periodic PostgreSQL snapshot)                      |
-| Database        | PostgreSQL 16, versioned SQL migrations applied by `api/cmd/migrate`                  |
-| Cache & Security | Redis 7, fixed-window rate limiting, JWT `jti` denylist                              |
-| Object Storage  | MinIO (S3-compatible), presigned PUT uploads, worker read/write                       |
-| Auth            | JWT (`golang-jwt/jwt/v5`), bcrypt, httpOnly Cookie                                    |
-| Async Worker    | Go 1.23, `go-redis` v9, `golang.org/x/image` (CatmullRom resize), Redis Streams       |
-| Codec           | Rust AVIF/WebP sidecar (`ravif`, `webp`), invoked by the Go worker                    |
-| Shared Contract | `packages/shared`, Zod 3, OpenAPI 3.0.3, JSON Schema 2020-12, generated TS/Go types    |
-| Testing         | Go `testing`, Vitest 1, @testing-library/react, `node --test` + Ajv, Playwright, k6    |
-| Observability   | Prometheus, Grafana, Loki                                                            |
-| Tooling         | ESLint 8, Prettier 3, Husky 9, lint-staged 15, Turborepo                              |
-| Containers      | Docker, Docker Compose, nginx                                                        |
-| CI/CD           | GitHub Actions, CodeQL, Trivy, govulncheck                                           |
+| Category         | Technologies                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| Frontend         | React 18, Vite 5, TypeScript 5, Tailwind CSS 3, React Router v6, Axios, Framer Motion |
+| Public API       | Go 1.23, chi v5, pgx v5, OpenAPI-generated types, JWT + bcrypt                        |
+| Realtime         | Go WebSocket gateway, Redis Pub/Sub                                                   |
+| Search           | Meilisearch 1.13 + Go sync worker (periodic PostgreSQL snapshot)                      |
+| Database         | PostgreSQL 16, versioned SQL migrations applied by `api/cmd/migrate`                  |
+| Cache & Security | Redis 7, fixed-window rate limiting, JWT `jti` denylist                               |
+| Object Storage   | MinIO (S3-compatible), presigned PUT uploads, worker read/write                       |
+| Auth             | JWT (`golang-jwt/jwt/v5`), bcrypt, httpOnly Cookie                                    |
+| Async Worker     | Go 1.23, `go-redis` v9, `golang.org/x/image` (CatmullRom resize), Redis Streams       |
+| Codec            | Rust AVIF/WebP sidecar (`ravif`, `webp`), invoked by the Go worker                    |
+| Shared Contract  | `packages/shared`, Zod 3, OpenAPI 3.0.3, JSON Schema 2020-12, generated TS/Go types   |
+| Testing          | Go `testing`, Vitest 1, @testing-library/react, `node --test` + Ajv, Playwright, k6   |
+| Observability    | Prometheus, Grafana, Loki                                                             |
+| Tooling          | ESLint 8, Prettier 3, Husky 9, lint-staged 15, Turborepo                              |
+| Containers       | Docker, Docker Compose, nginx                                                         |
+| CI/CD            | GitHub Actions, CodeQL, Trivy, govulncheck                                            |
 
 ---
 
@@ -325,18 +325,18 @@ cp .env.docker.example .env
 docker compose up --build -d
 ```
 
-| Service      | URL                   |
-| ------------ | --------------------- |
-| Frontend     | http://localhost      |
-| Go API       | http://localhost:8080 (all `/api/*` and `/uploads/*` traffic through nginx) |
-| Realtime     | `ws://localhost/ws` through nginx; internal `http://realtime:8081` |
-| Grafana      | http://localhost:3001 |
-| Prometheus   | http://localhost:9090 |
-| MinIO console| http://localhost:9001 |
-| PostgreSQL   | localhost:5432        |
-| Redis        | internal only (`redis:6379` inside the Compose network) |
-| Meilisearch  | internal only (`http://meilisearch:7700`) |
-| Image worker | internal only (Go service consuming `unimart:image:optimize`) |
+| Service       | URL                                                                         |
+| ------------- | --------------------------------------------------------------------------- |
+| Frontend      | http://localhost                                                            |
+| Go API        | http://localhost:8080 (all `/api/*` and `/uploads/*` traffic through nginx) |
+| Realtime      | `ws://localhost/ws` through nginx; internal `http://realtime:8081`          |
+| Grafana       | http://localhost:3001                                                       |
+| Prometheus    | http://localhost:9090                                                       |
+| MinIO console | http://localhost:9001                                                       |
+| PostgreSQL    | localhost:5432                                                              |
+| Redis         | internal only (`redis:6379` inside the Compose network)                     |
+| Meilisearch   | internal only (`http://meilisearch:7700`)                                   |
+| Image worker  | internal only (Go service consuming `unimart:image:optimize`)               |
 
 ```bash
 docker compose logs -f        # stream logs
@@ -350,18 +350,18 @@ docker compose down -v        # stop and remove volumes (data lost)
 
 ## Testing & Quality
 
-| Type              | Tool                       | Description                                                                      |
-| ----------------- | -------------------------- | -------------------------------------------------------------------------------- |
-| Code style        | ESLint + Prettier          | Unified formatting for TypeScript + React                                        |
-| Commit check      | Husky + lint-staged        | pre-commit auto-format and ESLint fix (staged files only)                        |
-| Type checking     | TypeScript 5               | End-to-end type validation across the shared package and frontend                |
-| Go API tests      | `go test ./...`            | Auth/token lifecycle, handler contracts for all domains, Meilisearch client, migrator |
+| Type              | Tool                       | Description                                                                              |
+| ----------------- | -------------------------- | ---------------------------------------------------------------------------------------- |
+| Code style        | ESLint + Prettier          | Unified formatting for TypeScript + React                                                |
+| Commit check      | Husky + lint-staged        | pre-commit auto-format and ESLint fix (staged files only)                                |
+| Type checking     | TypeScript 5               | End-to-end type validation across the shared package and frontend                        |
+| Go API tests      | `go test ./...`            | Auth/token lifecycle, handler contracts for all domains, Meilisearch client, migrator    |
 | Go worker tests   | `go test ./...`            | Image resize/compression, path traversal rejection, corrupt-input safety, event contract |
-| Frontend tests    | Vitest 1 + Testing Library | Component rendering, utilities, and API request tests                            |
-| Contract tests    | `node --test` + Ajv        | OpenAPI/JSON Schema examples, generated TS/Go types and Zod parity               |
-| Browser E2E       | Playwright                 | Smoke flow over the Docker stack (`npm run test:e2e`)                            |
-| Docker regression | Node.js `fetch`            | Spins up the full Compose stack and validates API endpoints from the client side |
-| CI                | GitHub Actions             | Runs lint → typecheck → contracts → tests → build, then Docker regression         |
+| Frontend tests    | Vitest 1 + Testing Library | Component rendering, utilities, and API request tests                                    |
+| Contract tests    | `node --test` + Ajv        | OpenAPI/JSON Schema examples, generated TS/Go types and Zod parity                       |
+| Browser E2E       | Playwright                 | Smoke flow over the Docker stack (`npm run test:e2e`)                                    |
+| Docker regression | Node.js `fetch`            | Spins up the full Compose stack and validates API endpoints from the client side         |
+| CI                | GitHub Actions             | Runs lint → typecheck → contracts → tests → build, then Docker regression                |
 
 ```bash
 npm run lint               # ESLint (frontend + shared)
@@ -386,18 +386,19 @@ Coverage: the frontend Vitest gate enforces statements / lines / functions ≥ 8
 
 **GitHub Actions** — `.github/workflows/ci.yml`
 
-| Trigger              | When                              |
-| -------------------- | --------------------------------- |
-| `push` to `main`     | On every merge to the main branch |
-| `push` to `codex/**` | AI-assisted development branches  |
-| `pull_request`       | All PRs must pass before merging  |
+| Trigger                 | When                              |
+| ----------------------- | --------------------------------- |
+| `push` to `main`        | On every merge to the main branch |
+| `push` to `codex/**`    | AI-assisted development branches  |
+| `push` to `refactor/**` | Multi-language migration branches |
+| `pull_request`          | All PRs must pass before merging  |
 
 | Job                   | Steps                                                                                                                 |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `go-api-tests`        | `gofmt` check → `go vet` → `go test -cover` on `api/`                                                                 |
 | `go-realtime-tests`   | `gofmt` check → `go vet` → `go test -cover` on `realtime/`                                                            |
 | `go-worker-tests`     | `gofmt` check → `go vet` → `go test -cover` on `worker/`                                                              |
-| `code-level-tests`    | lint → typecheck → contract drift check → contract + frontend tests → build; uploads frontend coverage artifacts       |
+| `code-level-tests`    | lint → typecheck → contract drift check → contract + frontend tests → build; uploads frontend coverage artifacts      |
 | `customer-regression` | Requires `code-level-tests` to pass; starts Docker Compose full stack, runs API regression, uploads acceptance report |
 
 ---
@@ -406,19 +407,19 @@ Coverage: the frontend Vitest gate enforces statements / lines / functions ≥ 8
 
 Schema source: `api/migrations/0001_baseline.sql` (applied by `api/cmd/migrate`).
 
-| Entity           | Description                                                                               |
-| ---------------- | ----------------------------------------------------------------------------------------- |
-| `user`           | Account record (student ID, phone, password hash, role, enabled flag)                     |
-| `user_profile`   | User profile (avatar, name, department, grade, credit score, bio)                         |
-| `product`        | Product listing (title, description, price, original price, category, status, view count) |
-| `product_image`  | Product images (multi-image support with sort order)                                      |
-| `category`       | Product category (seeded idempotently by the migrator)                                    |
-| `orders`         | Order record (buyer/seller/product refs, price snapshot, meet location and time)          |
-| `chat_session`   | Messaging session (unique per buyer + seller + product triple)                            |
-| `chat_message`   | Message record (content, type, read status, recall flag)                                  |
-| `favorite`       | Favorite relationship (unique constraint on user × product)                               |
-| `refresh_session`| Refresh token session (hashed storage, supports token rotation and revocation)            |
-| `schema_migrations` | Applied migration versions with checksums and adoption markers                         |
+| Entity              | Description                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| `user`              | Account record (student ID, phone, password hash, role, enabled flag)                     |
+| `user_profile`      | User profile (avatar, name, department, grade, credit score, bio)                         |
+| `product`           | Product listing (title, description, price, original price, category, status, view count) |
+| `product_image`     | Product images (multi-image support with sort order)                                      |
+| `category`          | Product category (seeded idempotently by the migrator)                                    |
+| `orders`            | Order record (buyer/seller/product refs, price snapshot, meet location and time)          |
+| `chat_session`      | Messaging session (unique per buyer + seller + product triple)                            |
+| `chat_message`      | Message record (content, type, read status, recall flag)                                  |
+| `favorite`          | Favorite relationship (unique constraint on user × product)                               |
+| `refresh_session`   | Refresh token session (hashed storage, supports token rotation and revocation)            |
+| `schema_migrations` | Applied migration versions with checksums and adoption markers                            |
 
 ---
 
@@ -427,8 +428,6 @@ Schema source: `api/migrations/0001_baseline.sql` (applied by `api/cmd/migrate`)
 - Mobile responsive layout improvements (currently desktop-first)
 - Product recommendation and search result ranking
 - Enhanced admin permission control and audit logging
-- Expand `contracts/openapi.yaml` to describe response payloads so the frontend can be typed end-to-end from the contract
-- Raise Go test coverage for `api/internal/store` (pgx integration tests against a disposable database)
 - Full-stack production deployment with a managed database and object storage
 
 ---

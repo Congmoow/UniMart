@@ -3,94 +3,102 @@
 > Execution plan for the polyglot end state. Cost is not the constraint; final system quality is.
 > Contract layer (`contracts/`) is complete and is the prerequisite for every phase below.
 >
-> **Implementation status:** Phases 1–6 are implemented on branch `refactor/unimart-rebrand`.
+> **Implementation status:** Phases 1–7 and all Phase 7 follow-ups are implemented on branch `refactor/unimart-rebrand`.
 > The Node.js workspace has been deleted: `api/` serves every REST domain, `realtime/` owns WebSockets,
 > `search-sync` keeps Meilisearch current, `worker/` + `codec-rust/` handle image encoding, and the
-> database is now migrated by `api/cmd/migrate` (versioned SQL + `schema_migrations` + category seeding)
-> instead of Prisma. The only remaining Node usage is the frontend build and repository tooling.
+> database is migrated by `api/cmd/migrate` (versioned SQL + `schema_migrations` + category seeding)
+> instead of Prisma. Direct browser-to-MinIO presigned uploads remove the shared local upload volume
+> from Compose, and OpenTelemetry W3C `traceparent` propagation connects frontend, Go services, Redis
+> Streams, Tempo, and Loki. The only remaining Node usage is the frontend build and repository tooling.
+>
+> **Verification note:** Unit tests, contract generation/drift checks, ESLint, TypeScript, Vite build,
+> Rust codec test, and `docker compose config -q` pass locally. Live runtime checks requiring Docker
+> Desktop / PostgreSQL (`api/internal/store` pgx integration tests, `docker-acceptance.mjs`,
+> Playwright E2E, k6 smoke, and Grafana/Tempo UI verification) run in CI and should be re-run whenever
+> the Docker daemon is available locally.
 
 ## Target architecture
 
-| Layer | Final technology | Responsibility |
-| --- | --- | --- |
-| Browser | React 18 + TypeScript + TanStack Query + React Hook Form | UI, generated API client, form validation |
-| Edge | nginx + CDN | static assets, `/api` routing, uploads caching |
-| Public API | Go (`api/`) + chi + pgx + OpenAPI-generated types | all REST endpoints, auth, transactions |
-| Realtime | Go WebSocket gateway + Redis Pub/Sub | chat push, online status |
-| Async | Go image worker + Rust codec sidecar | image optimization, AVIF/WebP encoding |
-| Search | Meilisearch + sync worker | product search, facets, ranking |
-| Storage | MinIO/S3 + presigned uploads | images and avatars |
-| Data | PostgreSQL 16 + enum/CHECK constraints + PgBouncer | source of truth |
-| Cache/broker | Redis 7 | rate limit, token denylist, streams, pub/sub |
-| Observability | OpenTelemetry + Prometheus + Grafana + Loki | metrics, traces, logs |
-| CI/CD | GitHub Actions contract checks + Playwright + k6 + CodeQL/Trivy | quality and performance gates |
+| Layer         | Final technology                                                | Responsibility                                                                                                                                   |
+| ------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Browser       | React 18 + TypeScript + Vite + W3C `traceparent`                | UI, contract-derived DTOs, presigned uploads, search suggestions & facets                                                                        |
+| Edge          | nginx                                                           | static assets, `/api`, `/uploads`, `/ws`, and `/minio/` reverse proxy                                                                            |
+| Public API    | Go (`api/`) + chi + pgx + OpenAPI-generated types               | all REST endpoints, auth, transactions, search facets/suggestions, presign/complete                                                              |
+| Realtime      | Go WebSocket gateway + Redis Pub/Sub                            | chat push, JWT/denylist handshake, ping keepalive, origin checks                                                                                 |
+| Async         | Go image worker + Rust codec sidecar                            | MinIO IO, resize/re-encode, MIME detection, AVIF/WebP encoding                                                                                   |
+| Search        | Meilisearch + sync worker + async API sync                      | product search, facets, suggestions, typo tolerance, ranking rules                                                                               |
+| Storage       | MinIO/S3 + presigned PUT uploads                                | images and avatars (no shared local volume in Compose)                                                                                           |
+| Data          | PostgreSQL 16 + SQL migrations (`api/cmd/migrate`)              | source of truth                                                                                                                                  |
+| Cache/broker  | Redis 7                                                         | rate limit, token denylist, streams, pub/sub                                                                                                     |
+| Observability | OpenTelemetry + Collector + Tempo + Prometheus + Grafana + Loki | traces, metrics, trace-correlated JSON logs, provisioned dashboard                                                                               |
+| CI/CD         | GitHub Actions                                                  | Go (`-race` + pgx integration), Rust codec, contracts, Vitest, Compose validate, Docker acceptance, Playwright E2E, k6, CodeQL/Trivy/govulncheck |
 
-## Phase 1 — Go API foundation
+## Phase 1 — Go API foundation (implemented)
 
-**Scope:** new `api/` Go module; health endpoint; auth (register/login/refresh/logout/me/reset-password), products and categories endpoints. nginx routes `/api/auth`, `/api/products`, `/api/categories` to the Go service; Node keeps all other paths.
+**Scope:** `api/` Go module; health endpoint; auth (register/login/refresh/logout/me/reset-password), products and categories endpoints.
 
 **Acceptance:**
+
 - `go test ./...` passes in `api/`.
 - Response envelope matches `contracts/openapi.yaml`; contract tests pass.
-- Existing frontend auth/product flows work unchanged through nginx.
+- Existing frontend auth/product flows work through nginx.
 - Compose starts `api` with Postgres/Redis healthy dependencies.
 
-## Phase 2 — complete REST migration
+## Phase 2 — complete REST migration (implemented)
 
-**Scope:** migrate orders, users, favorites, uploads, chat REST, admin. Remove Express business code; Node container is deleted from Compose. Frontend keeps the same `/api` base URL.
-
-**Acceptance:**
-- All 50+ REST routes served by Go; OpenAPI paths fully implemented.
-- Backend Jest suite replaced by equivalent Go handler/service tests; contract suite green.
-- Docker acceptance tests pass against the Go-only backend.
-
-## Phase 3 — Go realtime gateway
-
-**Scope:** Go WebSocket service, Redis Pub/Sub fanout, JWT handshake, chat message persistence via the Go API. Frontend uses WS with REST fallback.
+**Scope:** migrated orders, users, favorites, uploads, chat REST, admin. Deleted Express business code and Node container from Compose. Aligned `GET /api/products/latest`, `GET /api/products/my`, and admin list/statistics payloads with the frontend contract. Fixed PostgreSQL reserved-keyword `"user"` quoting in `api/internal/store/pgx_store.go`, `AdminListOrders` argument bug in `api/internal/store/pgx_social_store.go`, and `UpdateProduct` image replacement.
 
 **Acceptance:**
-- Two clients receive the same message in real time; reconnect/resume works.
-- WS handshake rejects revoked access tokens.
-- Playwright E2E covers send/receive.
 
-## Phase 4 — search service
+- All REST routes served by Go and documented in `contracts/openapi.yaml` (`v1.1.0`) with full response schemas.
+- `api/internal/handler` unit tests and `api/internal/store/pgx_integration_test.go` (run against `postgres:16-alpine` in CI via `TEST_DATABASE_URL`).
+- `scripts/docker-acceptance.mjs` validates `schema_migrations` (`0001_baseline.sql`) and MinIO object readback.
 
-**Scope:** Meilisearch indexer consuming a Postgres logical-sync/outbox or periodic sync; search endpoint in the Go API; frontend uses search suggestions, facets and typo tolerance.
+## Phase 3 — Go realtime gateway (implemented)
 
-**Acceptance:**
-- Search results stay consistent with product mutations within the agreed SLA.
-- k6 shows search latency materially below the previous `contains` query.
-- Contract updated and tests pass.
-
-## Phase 5 — storage and image pipeline
-
-**Scope:** MinIO presigned uploads in Go API; Go worker reads from object storage; Rust sidecar encodes AVIF/WebP and preserves originals on failure.
+**Scope:** Go WebSocket service, Redis Pub/Sub fanout, JWT + denylist handshake, ping keepalive, configurable origin allowlist (`ALLOWED_ORIGINS`), Prometheus counters, OTel spans, structured JSON logs. Frontend uses WS with REST fallback.
 
 **Acceptance:**
-- Frontend uploads directly to MinIO with short-lived signatures.
-- Worker emits modern formats with size comparisons logged.
-- No local upload volume dependency remains.
 
-## Phase 6 — observability and engineering
+- Unit/WS tests in `realtime/cmd/realtime/main_test.go` verify missing/invalid/revoked/forbidden rejections, origin checks, two-client broadcast, and disconnect/reconnect.
+- `e2e/smoke.spec.ts` exercises two-client realtime message delivery through nginx `/ws`.
 
-**Scope:** OTel instrumentation in Go services and frontend build; Prometheus/Grafana/Loki Compose stack; CodeQL/Trivy/govulncheck in CI; Playwright and k6 gates; Turborepo task graph.
+## Phase 4 — search service (implemented)
+
+**Scope:** Meilisearch indexer (`search-sync`, default 5s interval) plus best-effort async API sync on product mutations; `GET /api/products/suggestions` and facet distribution (`categoryId`, `location`) with PostgreSQL fallback; frontend search bar suggestions and facet filter chips in `SearchResults.tsx`.
 
 **Acceptance:**
-- Every request has a trace id visible in logs and Grafana.
-- CI fails on high/critical vulnerabilities and contract drift.
-- Full acceptance + performance report is reproducible with one command.
+
+- `EnsureIndex` configures typo tolerance, ranking rules, and faceting (`api/internal/search/meili_test.go`).
+- `perf/k6-smoke.js` benchmarks `/products`, `/products?keyword=...`, `/products/suggestions`, and `/categories` with explicit p95 thresholds.
+
+## Phase 5 — storage and image pipeline (implemented)
+
+**Scope:** MinIO presigned PUT uploads (`POST /api/upload/presign` + `POST /api/upload/complete` with path/existence check and Redis Stream enqueue); nginx `/minio/` same-origin proxy preserving `Host` for SigV4; frontend `fileApi.uploadImage` uses direct presigned PUT with multipart `503` fallback; Go worker reuses a single MinIO client, detects MIME types by extension, propagates `traceparent`, and invokes the Rust AVIF/WebP codec sidecar.
+
+**Acceptance:**
+
+- `backend-uploads` shared local volume removed from `docker-compose.yml`.
+- Worker keeps originals untouched when codec fails or output does not shrink.
+- `codec-rust` unit test runs in CI (`rust-codec-tests`).
+
+## Phase 6 — observability and engineering (implemented)
+
+**Scope:** OpenTelemetry v1.34.0 SDK (`internal/telemetry`) across `api/`, `search-sync`, `realtime/`, and `worker/` with W3C `traceparent` extraction/injection and structured JSON `slog` logs carrying `trace_id`/`span_id`; frontend `http.ts` injects W3C `traceparent`; OTel Collector + Tempo + Prometheus + Loki + provisioned Grafana datasources/dashboard (`observability/`); GitHub Actions runs Go tests (with Postgres service for `store` integration), Rust codec tests, contract drift check, Compose config validation, Docker acceptance, Playwright E2E, k6 smoke, and security scans (`security.yml`).
+
+**Acceptance:**
+
+- Every HTTP request carries `X-Request-ID` (= trace ID) and `traceparent` headers and logs structured JSON with `trace_id`/`span_id`.
+- Grafana links Loki logs and Tempo traces via `trace_id`.
+- CI runs on `main`, `codex/**`, `refactor/**`, and pull requests.
 
 ## Phase 7 — Node retirement (complete)
 
-**Scope:** replace the Prisma/Node database bootstrap with a Go migrator, delete the Express workspace, move backend test coverage to Go, and update the frontend build/CI to the Go-only stack.
-
-**What landed:**
-- `api/cmd/migrate` + `api/internal/migrate` + embedded `api/migrations/*.sql`: waits for PostgreSQL, records `schema_migrations` (version, SHA-256 checksum, adoption flag), adopts databases that already contain every core table, refuses edited migrations, then seeds default categories.
-- Compose `migrate` service now runs the Go binary; `backend/` (Express controllers/services/routes/middlewares, Jest suite, Prisma schema and migrations, `docker-entrypoint.sh`) is deleted.
-- Handler test suite added in `api/internal/handler/handlers_test.go` (auth, products, orders, chat, favorites, users, admin, uploads), raising `api/internal` coverage from 11% to ~30% and `internal/handler` to ~55%.
-- Root scripts/CI work in Go: `test:go`, `db:migrate`, `dev:api`, per-service CI jobs with `go test -cover`, contract drift check preserved.
-
-**Remaining follow-ups (tracked in the README roadmap):** pgx integration tests for `api/internal/store`, response schemas in `contracts/openapi.yaml` so the frontend can be typed end-to-end from the contract, and WebSocket tests for `realtime/`.
+- `api/cmd/migrate` + `api/internal/migrate` + embedded `api/migrations/*.sql` replaces Prisma/Node bootstrap.
+- `backend/` workspace deleted; orphaned `packages.backend` entry removed from `package-lock.json`.
+- `contracts/openapi.yaml` (`v1.1.0`) documents full routes and response schemas; `packages/shared` derives DTOs from generated OpenAPI types.
+- `api/internal/store/pgx_integration_test.go` and `realtime/cmd/realtime/main_test.go` added.
+- `worker/go.mod` promotes `github.com/minio/minio-go/v7` to a direct dependency.
 
 ## Execution rules
 
