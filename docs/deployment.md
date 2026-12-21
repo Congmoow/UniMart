@@ -1,6 +1,6 @@
 # Docker Deployment Guide
 
-> Full Docker Compose setup, environment variable reference, database initialization mechanism, and production checklist.
+> Full Docker Compose setup, environment variable reference, database migration mechanism, and production checklist.
 
 Back to README: [README.md](../README.md) | [README-zh-CN.md](../README-zh-CN.md)
 
@@ -10,14 +10,16 @@ Back to README: [README.md](../README.md) | [README-zh-CN.md](../README-zh-CN.md
 
 | File                           | Purpose                                                                 |
 | ------------------------------ | ----------------------------------------------------------------------- |
-| `docker-compose.yml`           | Orchestrates `postgres`, `migrate`, `redis`, `api`, `realtime`, `meilisearch`, `search-sync`, `image-worker`, `prometheus`, `grafana`, and `frontend` services |
+| `docker-compose.yml`           | Orchestrates `postgres`, `migrate`, `redis`, `api`, `realtime`, `meilisearch`, `search-sync`, `minio`, `image-worker`, `prometheus`, `grafana`, `loki` and `frontend` |
 | `.env.docker.example`          | Environment variable template for Docker deployment                     |
-| `backend/Dockerfile`           | Multi-stage build for the Node.js API server                            |
-| `api/Dockerfile`               | Multi-stage build for the Go public API (auth / products / categories)  |
-| `worker/Dockerfile`            | Multi-stage build for the Go image-compression worker                   |
-| `backend/docker-entrypoint.sh` | Container startup script (migrate → seed → start)                       |
+| `api/Dockerfile`               | Multi-stage builds of `api`, `search-sync` and `migrate` (Go)           |
+| `realtime/Dockerfile`          | Multi-stage build for the Go WebSocket gateway                          |
+| `worker/Dockerfile`            | Multi-stage build for the Go image-compression worker + Rust codec      |
 | `frontend/Dockerfile`          | Multi-stage build for the React SPA                                     |
-| `frontend/nginx/default.conf`  | nginx config: static file serving + `/api` and `/uploads` reverse proxy |
+| `frontend/nginx/default.conf`  | nginx config: static files + `/api`, `/uploads`, `/ws` reverse proxy    |
+| `observability/`               | Prometheus scrape config, Grafana provisioning, Loki config             |
+
+There is no Node.js runtime in the stack: all backend services are Go, the codec is Rust, and Node is only used for the frontend build and repository tooling.
 
 ---
 
@@ -38,19 +40,26 @@ cp .env.docker.example .env
 | `POSTGRES_PASSWORD`             | ✅       | Database password — **must change in production**                               |
 | `DATABASE_URL`                  | ✅       | Full connection string; host must be `postgres` inside the compose network      |
 | `JWT_SECRET`                    | ✅       | JWT signing secret — **must change in production**                              |
-| `FRONTEND_URL`                  | ✅       | Frontend origin for CORS (e.g., `http://localhost` or `https://yourdomain.com`) |
 | `VITE_API_URL`                  | ✅       | Recommended: `/api` (proxied by nginx)                                          |
 | `AUTH_COOKIE_SECURE`            | No       | `false` for local HTTP; `true` for production HTTPS                             |
-| `PRISMA_ALLOW_DB_PUSH_FALLBACK` | No       | `true` to allow `prisma db push` as last-resort fallback; default `false`       |
+| `AUTH_COOKIE_SAME_SITE`         | No       | Refresh cookie SameSite policy (default `lax`)                                  |
+| `DATABASE_WAIT_SECONDS`         | No       | How long the one-shot `migrate` service waits for PostgreSQL (default `60`)     |
 | `REDIS_URL`                     | No       | Redis connection string; defaults to `redis://redis:6379` inside Compose        |
-| `TRUST_PROXY`                   | No       | Trusted proxy hops for client IP extraction; defaults to `1` behind nginx       |
 | `AUTH_RATE_LIMIT_WINDOW_MS`     | No       | Auth rate-limit window in ms (default `900000` = 15 minutes)                    |
-| `AUTH_RATE_LIMIT_MAX_REQUESTS`  | No       | Max auth requests per IP per window (default `20`; refresh allows 3×)           |
-| `AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS` | No  | Max login requests per IP per window (default `10`)                             |
+| `AUTH_RATE_LIMIT_MAX_REQUESTS`  | No       | Max auth requests per IP per window (default `20`)                              |
+| `MEILI_MASTER_KEY`              | No       | Meilisearch master key (default `unimart-dev-master-key`)                       |
+| `MEILI_INDEX`                   | No       | Meilisearch index name (default `products`)                                     |
+| `SEARCH_SYNC_INTERVAL_SECONDS`  | No       | Seconds between PostgreSQL → Meilisearch sync runs (default `15`)               |
+| `MINIO_ENDPOINT`                | No       | MinIO endpoint inside the network (default `minio:9000`)                        |
+| `MINIO_ACCESS_KEY`              | No       | MinIO access key                                                                |
+| `MINIO_SECRET_KEY`              | No       | MinIO secret key — **must change in production**                                |
+| `MINIO_BUCKET`                  | No       | Upload bucket (default `unimart-uploads`)                                       |
 | `IMAGE_OPTIMIZE_STREAM`         | No       | Redis Stream for upload optimization jobs (default `unimart:image:optimize`)    |
 | `IMAGE_WORKER_GROUP`            | No       | Consumer group used by the Go worker (default `image-workers`)                   |
 | `IMAGE_MAX_WIDTH`               | No       | Images wider than this are resized, aspect ratio preserved (default `1600`)      |
 | `IMAGE_JPEG_QUALITY`            | No       | JPEG re-encode quality, 1–100 (default `82`)                                     |
+
+> `DATABASE_URL` must not contain Prisma-style query parameters such as `?schema=public`. pgx forwards unknown query parameters as PostgreSQL startup settings and the connection fails with `unrecognized configuration parameter`.
 
 ### 3. Build and start
 
@@ -64,9 +73,14 @@ docker compose up --build -d
 | ------------ | ---------------------------- |
 | Frontend     | http://localhost             |
 | Go API       | http://localhost:8080        |
-| Health check | http://localhost:3000/health |
+| Health check | http://localhost:8080/health |
+| Grafana      | http://localhost:3001        |
+| Prometheus   | http://localhost:9090        |
+| MinIO console| http://localhost:9001        |
 | PostgreSQL   | localhost:5432               |
 | Redis        | internal only (`redis:6379`) |
+| Meilisearch  | internal only (`http://meilisearch:7700`) |
+| Realtime     | internal `realtime:8081`, exposed as `/ws` through nginx |
 | Image worker | internal only (Go worker consuming the `unimart:image:optimize` stream) |
 
 ---
@@ -80,8 +94,11 @@ docker compose logs -f
 # Stream logs for a specific service
 docker compose logs -f api
 docker compose logs -f realtime
+docker compose logs -f search-sync
 docker compose logs -f image-worker
+docker compose logs -f migrate
 docker compose logs -f frontend
+docker compose logs -f minio
 docker compose logs -f redis
 docker compose logs -f postgres
 
@@ -97,25 +114,30 @@ docker compose restart api
 
 ---
 
-## Database Initialization Mechanism
+## Database Migration Mechanism
 
-On every backend container startup, `docker-entrypoint.sh` runs the following steps in order:
+`migrate` is a one-shot service built from `api/Dockerfile` (`/app/migrate`). Every stack start runs it before `api`, `realtime` and `search-sync` become healthy:
 
-1. **Wait for PostgreSQL** — polls until the database is healthy
-2. **Baseline schema** — runs `backend/prisma/bootstrap-current-schema.sql` to create all tables on an empty database (idempotent)
-3. **Migration metadata normalization** — marks all existing legacy Prisma migrations as already applied in the `_prisma_migrations` table
-4. **`prisma migrate deploy`** — applies any new migrations on top of the baseline
-5. **Fallback** — if the above fails and `PRISMA_ALLOW_DB_PUSH_FALLBACK=true`, falls back to `prisma db push --skip-generate` as a last resort
-6. **Category seed** — seeds default product categories (idempotent)
-7. **Start server** — `node dist/server.js`
+1. **Wait for PostgreSQL** — retries until the database answers or `DATABASE_WAIT_SECONDS` elapses.
+2. **Ensure metadata** — creates `schema_migrations` (`version`, `checksum`, `adopted`, `applied_at`) when missing.
+3. **Adopt legacy databases** — if no migration is recorded but every core table already exists (the state produced by the old Prisma bootstrap), the baseline is recorded as applied with `adopted = true` instead of being replayed. A partially initialized database without history aborts loudly.
+4. **Verify checksums** — a migration file changed after it was applied fails the run; adopted rows are exempt because legacy schemas may differ.
+5. **Apply pending migrations** — each `api/migrations/*.sql` file runs inside its own transaction and is recorded with its SHA-256 checksum.
+6. **Seed categories** — default product categories are inserted with `INSERT ... ON CONFLICT (name) DO NOTHING`.
 
-> **Note:** The historical Prisma migration directory is not a clean replay chain from an empty database. The bootstrap SQL file is required for the first startup. If you modify the Prisma schema after deployment, update both `prisma/bootstrap-current-schema.sql` and the migration compatibility logic in `src/scripts/docker-db-init.ts`.
+After the schema is current, `api`, `realtime` and `search-sync` start and nginx begins serving traffic.
 
 ### Manually re-run migrations
 
 ```bash
-docker compose exec backend npm exec --workspace unimart-backend prisma migrate deploy --schema backend/prisma/schema.prisma
+docker compose run --rm --entrypoint /app/migrate migrate
 ```
+
+### Adding a migration
+
+1. Add `api/migrations/0002_<description>.sql` (next lexical version).
+2. The file is embedded into the binary with `go:embed`, so only a rebuild is required — no extra volume or shell step.
+3. Never edit a migration that has already been applied; checksums are verified on the next startup.
 
 ---
 
@@ -127,38 +149,39 @@ Browser
   ▼
 nginx (port 80)
   ├── /* → frontend/dist/ (static files)
-  ├── /api/auth/*, /api/products/*, /api/categories/*, /api/users/*, /api/favorites/*, /api/orders/* → api:8080
-  └── /uploads/* → backend:3000
+  ├── /api/*, /uploads/* → api:8080
+  └── /ws → realtime:8081
         │
-        ├──► Go API (port 8080, auth/products/categories)
-        │
-        ├──► PostgreSQL (port 5432, internal)
-        ├──► Redis (port 6379, internal; rate limiting + access-token denylist + image stream)
-        │           ▲
-        │           │ XADD / XREADGROUP
-        │      Go image worker (shares the uploads volume with backend)
-        └──► shared uploads volume (/app/uploads)
+        ├──► Go API (8080): all REST domains, MinIO presigned uploads, image stream jobs
+        ├──► Go realtime gateway (8081): WebSocket handshake (JWT) + Redis Pub/Sub fanout
+        ├──► PostgreSQL (5432, internal): source of truth, SQL migrations
+        ├──► Redis (6379, internal): rate limiting, access-token denylist, image stream, chat pub/sub
+        ├──► Meilisearch (7700, internal): product index, refreshed by search-sync
+        ├──► MinIO (9000, internal): upload objects + console on 9001
+        ├──► Go image worker: XREADGROUP from Redis Stream, writes via MinIO, calls the Rust codec
+        └──► migrate (one-shot): schema + seed before the services start
 ```
 
 - The frontend container only serves static assets and proxies API calls — it does **not** run the Vite dev server in production
-- The backend container handles all business logic, file uploads, and database access
-- On successful upload the backend adds a job (`path`, `kind`, `filename`) to the Redis Stream; the Go worker resizes JPEG/PNG wider than `IMAGE_MAX_WIDTH`, re-encodes, and atomically replaces the file only when it gets smaller. Failed jobs are copied to `unimart:image:optimize:dead` and acked so one bad file cannot block the queue
-- GIF/WebP uploads are passed through untouched (animation-safe); Redis failures never fail an upload
+- Uploads go to MinIO through presigned PUT URLs (`/api/upload/presign`); the API keeps a local `UPLOAD_DIR` fallback and serves `/uploads/*` from MinIO when object storage is configured
+- On successful upload the API adds a job (`version`, `path`, `kind`, `filename`) to the Redis Stream; the Go worker resizes JPEG/PNG wider than `IMAGE_MAX_WIDTH`, re-encodes via the Rust codec when available, and atomically replaces the object only when it gets smaller. Failed jobs are copied to `unimart:image:optimize:dead` and acked so one bad file cannot block the queue
+- GIF/WebP uploads are passed through untouched (animation-safe); Redis or MinIO failures never fail an upload
+- `search-sync` periodically snapshots non-deleted products into Meilisearch; keyword queries fall back to PostgreSQL `contains` when Meilisearch is unavailable
 - PostgreSQL port `5432` is mapped to the host for local inspection; restrict or remove this mapping in production
-- Redis is **not published to the host** in `docker-compose.yml`; it only serves the backend and worker over the Compose network. If Redis is unreachable, the backend degrades to in-process rate limiting and token revocation, and image optimization jobs are skipped
-- `TRUST_PROXY=1` lets Express read the real client IP from nginx's `X-Forwarded-For`; keep it aligned with the number of proxies in front of the backend, otherwise per-IP limiting keys on the proxy address
+- Redis is **not published to the host** in `docker-compose.yml`; it only serves the Compose network
+- The API keys rate limits on `X-Forwarded-For`; nginx sets the header, so limiters track the real client IP
 
 ---
 
 ## Production Checklist
 
-- [ ] Replace all sample passwords and secrets (`POSTGRES_PASSWORD`, `JWT_SECRET`)
-- [ ] Set `FRONTEND_URL` to your real domain (e.g., `https://market.example.com`)
+- [ ] Replace all sample passwords and secrets (`POSTGRES_PASSWORD`, `JWT_SECRET`, `MINIO_SECRET_KEY`, `MEILI_MASTER_KEY`)
 - [ ] Set `AUTH_COOKIE_SECURE=true` for HTTPS environments
 - [ ] Do **not** expose port `5432` publicly
-- [ ] Map the uploads volume to persistent host storage or object storage to survive container rebuilds
+- [ ] Point MinIO at persistent storage (or replace it with an S3 bucket) and back up `MINIO_BUCKET`
 - [ ] For TLS, place a cloud load balancer or upstream reverse proxy in front of nginx
 - [ ] Keep `VITE_API_URL=/api` to use the same-origin proxy; switching to an external URL requires a full image rebuild
+- [ ] Pin image tags for `postgres`, `redis`, `meilisearch`, `minio` and the Grafana stack used in production
 
 ---
 
@@ -166,12 +189,15 @@ nginx (port 80)
 
 | Issue                                           | Solution                                                                                     |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Port conflict (80 / 3000 / 5432)                | Free the port or update host port mappings in `docker-compose.yml`                           |
-| Prisma connection failure                       | Confirm `DATABASE_URL` host is `postgres`, not `localhost`                                   |
-| Redis connection warnings in backend logs       | Confirm `REDIS_URL` host is `redis` in Compose; the app falls back to memory if unavailable |
-| All users share one rate-limit bucket           | Set `TRUST_PROXY` to match proxy hops (default `1` here) and ensure nginx forwards `X-Forwarded-For` |
+| Port conflict (80 / 8080 / 5432 / 9000)         | Free the port or update host port mappings in `docker-compose.yml`                           |
+| `migrate` exits with "database is partially initialized" | The database has some but not all core tables and no migration history; restore it from a backup or start from an empty database |
+| `migrate` exits with "was modified after being applied" | A previously applied SQL file was edited; revert the change or add a new migration instead |
+| `migrate` cannot reach PostgreSQL               | Confirm `DATABASE_URL` host is `postgres` (not `localhost`) and raise `DATABASE_WAIT_SECONDS` |
+| API fails with `unrecognized configuration parameter "schema"` | Remove `?schema=public` from `DATABASE_URL` (Prisma-only parameter)                    |
+| All users share one rate-limit bucket           | Ensure nginx forwards `X-Forwarded-For` and that no extra proxy overwrites it              |
 | Uploaded images are not compressed               | Check `docker compose logs image-worker`; confirm the worker is healthy, `REDIS_URL` points to `redis`, and the upload is JPEG/PNG (GIF/WebP are skipped by design) |
 | Some jobs appear in `unimart:image:optimize:dead`| Inspect the `error` field (corrupt image, missing file, path validation). Uploads themselves remain available unchanged |
+| Search results look stale                       | Check `docker compose logs search-sync`; confirm Meilisearch is reachable and `SEARCH_SYNC_INTERVAL_SECONDS` is set as expected |
 | Frontend API not working                        | Keep `VITE_API_URL=/api`; changing to an external URL requires rebuilding the frontend image |
-| Uploaded files missing after restart            | Ensure `docker compose down -v` was not run; verify the uploads volume is mounted correctly  |
-| `prisma migrate deploy` fails on fresh database | This is expected — the entrypoint script handles it via the bootstrap SQL fallback           |
+| WebSocket chat does not connect                 | Verify nginx `/ws` proxy headers for `Upgrade`/`Connection` and that the access token is still valid |
+| `schema_migrations` missing after start         | The `migrate` service did not run; check `docker compose logs migrate` and re-run it manually |

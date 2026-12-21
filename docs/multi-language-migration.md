@@ -3,7 +3,11 @@
 > Execution plan for the polyglot end state. Cost is not the constraint; final system quality is.
 > Contract layer (`contracts/`) is complete and is the prerequisite for every phase below.
 >
-> **Implementation status:** Phases 1–6 have been implemented on branch `refactor/unimart-rebrand` (Go API, realtime gateway, Meilisearch sync, MinIO + Rust codec sidecar, Prometheus/Grafana/Loki, Playwright/k6/Turborepo, Node fallback removed from Compose).
+> **Implementation status:** Phases 1–6 are implemented on branch `refactor/unimart-rebrand`.
+> The Node.js workspace has been deleted: `api/` serves every REST domain, `realtime/` owns WebSockets,
+> `search-sync` keeps Meilisearch current, `worker/` + `codec-rust/` handle image encoding, and the
+> database is now migrated by `api/cmd/migrate` (versioned SQL + `schema_migrations` + category seeding)
+> instead of Prisma. The only remaining Node usage is the frontend build and repository tooling.
 
 ## Target architecture
 
@@ -75,6 +79,18 @@
 - Every request has a trace id visible in logs and Grafana.
 - CI fails on high/critical vulnerabilities and contract drift.
 - Full acceptance + performance report is reproducible with one command.
+
+## Phase 7 — Node retirement (complete)
+
+**Scope:** replace the Prisma/Node database bootstrap with a Go migrator, delete the Express workspace, move backend test coverage to Go, and update the frontend build/CI to the Go-only stack.
+
+**What landed:**
+- `api/cmd/migrate` + `api/internal/migrate` + embedded `api/migrations/*.sql`: waits for PostgreSQL, records `schema_migrations` (version, SHA-256 checksum, adoption flag), adopts databases that already contain every core table, refuses edited migrations, then seeds default categories.
+- Compose `migrate` service now runs the Go binary; `backend/` (Express controllers/services/routes/middlewares, Jest suite, Prisma schema and migrations, `docker-entrypoint.sh`) is deleted.
+- Handler test suite added in `api/internal/handler/handlers_test.go` (auth, products, orders, chat, favorites, users, admin, uploads), raising `api/internal` coverage from 11% to ~30% and `internal/handler` to ~55%.
+- Root scripts/CI work in Go: `test:go`, `db:migrate`, `dev:api`, per-service CI jobs with `go test -cover`, contract drift check preserved.
+
+**Remaining follow-ups (tracked in the README roadmap):** pgx integration tests for `api/internal/store`, response schemas in `contracts/openapi.yaml` so the frontend can be typed end-to-end from the contract, and WebSocket tests for `realtime/`.
 
 ## Execution rules
 
