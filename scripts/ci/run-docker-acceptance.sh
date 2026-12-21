@@ -16,7 +16,7 @@ mkdir -p "${acceptance_report_dir}" "${docker_report_dir}"
 
 export CI=true
 export DOCKER_ACCEPTANCE_FRONTEND_URL="${DOCKER_ACCEPTANCE_FRONTEND_URL:-http://localhost}"
-export DOCKER_ACCEPTANCE_BACKEND_URL="${DOCKER_ACCEPTANCE_BACKEND_URL:-http://localhost:3000}"
+export DOCKER_ACCEPTANCE_BACKEND_URL="${DOCKER_ACCEPTANCE_BACKEND_URL:-http://localhost:8080}"
 
 compose_args=(compose --env-file .env.docker.example)
 acceptance_exit_code=0
@@ -33,7 +33,7 @@ collect_docker_artifacts() {
   docker "${compose_args[@]}" config > "${docker_report_dir}/compose-config.txt" 2>&1 || true
   docker "${compose_args[@]}" logs --timestamps --no-color > "${docker_report_dir}/compose.log" 2>&1 || true
   cp "${docker_report_dir}/compose.log" "${reports_root}/docker-compose.log" 2>/dev/null || true
-  for service in postgres backend frontend; do
+  for service in postgres api realtime frontend; do
     docker "${compose_args[@]}" logs --timestamps --no-color "${service}" > "${docker_report_dir}/${service}.log" 2>&1 || true
   done
 }

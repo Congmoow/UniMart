@@ -10,7 +10,7 @@ Back to README: [README.md](../README.md) | [README-zh-CN.md](../README-zh-CN.md
 
 | File                           | Purpose                                                                 |
 | ------------------------------ | ----------------------------------------------------------------------- |
-| `docker-compose.yml`           | Orchestrates `postgres`, `redis`, `backend`, `image-worker`, and `frontend` services |
+| `docker-compose.yml`           | Orchestrates `postgres`, `migrate`, `redis`, `api`, `realtime`, `meilisearch`, `search-sync`, `image-worker`, `prometheus`, `grafana`, and `frontend` services |
 | `.env.docker.example`          | Environment variable template for Docker deployment                     |
 | `backend/Dockerfile`           | Multi-stage build for the Node.js API server                            |
 | `api/Dockerfile`               | Multi-stage build for the Go public API (auth / products / categories)  |
@@ -63,8 +63,7 @@ docker compose up --build -d
 | Service      | URL                          |
 | ------------ | ---------------------------- |
 | Frontend     | http://localhost             |
-| Backend API  | http://localhost:3000        |
-| Go API       | internal only (`api:8080`)   |
+| Go API       | http://localhost:8080        |
 | Health check | http://localhost:3000/health |
 | PostgreSQL   | localhost:5432               |
 | Redis        | internal only (`redis:6379`) |
@@ -79,7 +78,8 @@ docker compose up --build -d
 docker compose logs -f
 
 # Stream logs for a specific service
-docker compose logs -f backend
+docker compose logs -f api
+docker compose logs -f realtime
 docker compose logs -f image-worker
 docker compose logs -f frontend
 docker compose logs -f redis
@@ -92,7 +92,7 @@ docker compose down
 docker compose down -v
 
 # Restart a single service
-docker compose restart backend
+docker compose restart api
 ```
 
 ---
@@ -128,11 +128,9 @@ Browser
 nginx (port 80)
   ├── /* → frontend/dist/ (static files)
   ├── /api/auth/*, /api/products/*, /api/categories/*, /api/users/*, /api/favorites/*, /api/orders/* → api:8080
-  ├── /api/* → backend:3000 (remaining domains)
   └── /uploads/* → backend:3000
         │
         ├──► Go API (port 8080, auth/products/categories)
-        └──► Express API (port 3000, remaining REST domains)
         │
         ├──► PostgreSQL (port 5432, internal)
         ├──► Redis (port 6379, internal; rate limiting + access-token denylist + image stream)

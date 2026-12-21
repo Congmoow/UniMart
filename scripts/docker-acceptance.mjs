@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
 
 const frontendBaseUrl = process.env.DOCKER_ACCEPTANCE_FRONTEND_URL || 'http://localhost';
-const backendBaseUrl = process.env.DOCKER_ACCEPTANCE_BACKEND_URL || 'http://localhost:3000';
+const backendBaseUrl = process.env.DOCKER_ACCEPTANCE_BACKEND_URL || 'http://localhost:8080';
 
 const reporter = createAcceptanceReporter({
   repoRoot,
@@ -554,7 +554,7 @@ async function main() {
   });
 
   // 测试用例：验证后端静态文件路由可以访问已上传图片。
-  await runCheck('backend uploads static route', async () => {
+  await runCheck('api uploads static route', async () => {
     const uploadedViaBackend = await fetch(`${backendBaseUrl}${uploadedImage.url}`);
     assert(
       uploadedViaBackend.ok,
@@ -573,12 +573,12 @@ async function main() {
     const uploadCheck = runDockerCompose([
       'exec',
       '-T',
-      'backend',
+      'api',
       'sh',
       '-lc',
       `test -f /app/uploads/products/${uploadedImage.filename} && echo exists`,
     ]);
-    assert(uploadCheck.includes('exists'), 'uploaded file missing inside backend volume');
+    assert(uploadCheck.includes('exists'), 'uploaded file missing inside api volume');
     return {
       detail: uploadedImage.filename,
       businessIds: {
@@ -1016,10 +1016,10 @@ async function main() {
   logStep('restart containers and verify persistence');
   // 测试用例：重启数据库、后端和前端容器后服务应恢复可用。
   await runCheck('docker restart', async () => {
-    runDockerCompose(['restart', 'postgres', 'backend', 'frontend']);
+    runDockerCompose(['restart', 'postgres', 'api', 'frontend']);
     await waitForServices();
     return {
-      detail: 'postgres/backend/frontend restarted',
+      detail: 'postgres/api/frontend restarted',
     };
   });
 
@@ -1073,7 +1073,7 @@ async function main() {
     const persistedUploadCheck = runDockerCompose([
       'exec',
       '-T',
-      'backend',
+      'api',
       'sh',
       '-lc',
       `test -f /app/uploads/products/${uploadedImage.filename} && echo exists`,

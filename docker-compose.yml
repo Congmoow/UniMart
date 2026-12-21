@@ -40,6 +40,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       PORT: 8080
       DATABASE_URL: ${DATABASE_URL}
@@ -57,6 +59,8 @@ services:
       MEILI_INDEX: products
     volumes:
       - backend-uploads:/app/uploads
+    ports:
+      - '8080:8080'
     healthcheck:
       test: ['CMD', 'wget', '--spider', '-q', 'http://127.0.0.1:8080/health']
       interval: 15s
@@ -81,8 +85,12 @@ services:
     entrypoint: ["/app/search-sync"]
     restart: unless-stopped
     depends_on:
-      - postgres
-      - meilisearch
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      meilisearch:
+        condition: service_started
     environment:
       DATABASE_URL: ${DATABASE_URL}
       MEILI_URL: http://meilisearch:7700
@@ -112,48 +120,18 @@ services:
       retries: 10
       start_period: 10s
 
-  backend:
+  migrate:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    restart: unless-stopped
+    entrypoint: ["node", "backend/dist/scripts/docker-db-init.js"]
+    restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     environment:
-      NODE_ENV: production
-      PORT: 3000
       DATABASE_URL: ${DATABASE_URL}
-      JWT_SECRET: ${JWT_SECRET}
-      FRONTEND_URL: ${FRONTEND_URL}
-      UPLOAD_DIR: ${UPLOAD_DIR:-uploads}
-      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
-      AUTH_COOKIE_SAME_SITE: ${AUTH_COOKIE_SAME_SITE:-lax}
       PRISMA_ALLOW_DB_PUSH_FALLBACK: ${PRISMA_ALLOW_DB_PUSH_FALLBACK:-true}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      TRUST_PROXY: ${TRUST_PROXY:-1}
-      AUTH_RATE_LIMIT_WINDOW_MS: ${AUTH_RATE_LIMIT_WINDOW_MS:-900000}
-      AUTH_RATE_LIMIT_MAX_REQUESTS: ${AUTH_RATE_LIMIT_MAX_REQUESTS:-20}
-      AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS: ${AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS:-10}
-      IMAGE_OPTIMIZE_STREAM: ${IMAGE_OPTIMIZE_STREAM:-unimart:image:optimize}
-    healthcheck:
-      test:
-        [
-          'CMD',
-          'node',
-          '-e',
-          "fetch('http://127.0.0.1:3000/health').then((res)=>process.exit(res.ok?0:1)).catch(()=>process.exit(1))",
-        ]
-      interval: 15s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
-    volumes:
-      - backend-uploads:/app/uploads
-    ports:
-      - '3000:3000'
 
   image-worker:
     build:
@@ -208,7 +186,7 @@ services:
         VITE_API_URL: ${VITE_API_URL:-/api}
     restart: unless-stopped
     depends_on:
-      backend:
+      api:
         condition: service_healthy
     ports:
       - '80:80'

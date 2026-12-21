@@ -95,7 +95,7 @@ jobs:
       CI: true
       JWT_SECRET: codex-ci-jwt-secret
       DOCKER_ACCEPTANCE_FRONTEND_URL: http://localhost
-      DOCKER_ACCEPTANCE_BACKEND_URL: http://localhost:3000
+      DOCKER_ACCEPTANCE_BACKEND_URL: http://localhost:8080
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
