@@ -176,12 +176,7 @@ export interface ChatMessageWithSender extends ChatMessage {
   sender: User;
 }
 
-/**
- * The contract does not describe `type` yet: the chat UI sends it while the API
- * derives the stored type server-side, so it stays optional on top of the
- * generated schema.
- */
-export type SendMessageRequest = ApiSchemas['SendMessageRequest'] & { type?: MessageType };
+export type SendMessageRequest = ApiSchemas['SendMessageRequest'];
 
 export type StartChatRequest = ApiSchemas['StartChatRequest'];
 
