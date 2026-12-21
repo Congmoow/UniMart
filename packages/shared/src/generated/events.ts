@@ -4,6 +4,7 @@ export interface ImageOptimizeEventV1 {
   path: string;
   kind: "avatars" | "products" | "chat";
   filename: string;
+  traceparent?: string;
 }
 
 export const IMAGE_OPTIMIZE_EVENT_VERSION = 1 as const;

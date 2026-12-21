@@ -13,14 +13,14 @@
       "type": "integer"
     },
     "path": {
-      "description": "Path relative to the shared uploads directory.",
+      "description": "Object key relative to the upload bucket or uploads directory.",
       "type": "string",
       "minLength": 1,
       "pattern": "^[A-Za-z0-9._/-]+$",
       "not": { "pattern": "\\.\\." }
     },
     "kind": {
-      "description": "Upload category, matching the directory name under uploads.",
+      "description": "Upload category, matching the prefix under the bucket or uploads directory.",
       "type": "string",
       "enum": ["avatars", "products", "chat"]
     },
@@ -28,6 +28,11 @@
       "description": "Generated filename; must match the last segment of path.",
       "type": "string",
       "minLength": 1
+    },
+    "traceparent": {
+      "description": "Optional W3C Trace Context header propagated from the API upload request.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
     }
   },
   "examples": [

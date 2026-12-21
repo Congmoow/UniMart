@@ -84,13 +84,14 @@ const goFieldSpecs = properties.map(([name, property]) => {
           ? 'bool'
           : 'string';
   const fieldName = name.charAt(0).toUpperCase() + name.slice(1);
-  return { fieldName, goType, jsonName: name };
+  const tag = required.has(name) ? `\`json:"${name}"\`` : `\`json:"${name},omitempty"\``;
+  return { fieldName, goType, tag };
 });
 const maxFieldName = Math.max(...goFieldSpecs.map((field) => field.fieldName.length));
 const maxGoType = Math.max(...goFieldSpecs.map((field) => field.goType.length));
 const goFields = goFieldSpecs.map(
-  ({ fieldName, goType, jsonName }) =>
-    `\t${fieldName.padEnd(maxFieldName)} ${goType.padEnd(maxGoType)} \`json:"${jsonName}"\``,
+  ({ fieldName, goType, tag }) =>
+    `\t${fieldName.padEnd(maxFieldName)} ${goType.padEnd(maxGoType)} ${tag}`,
 );
 
 const goSource = [

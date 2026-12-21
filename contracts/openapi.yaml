@@ -1,23 +1,23 @@
 openapi: 3.0.3
 info:
   title: UniMart REST API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     Contract-first definition of the UniMart public HTTP API. This file is the
-    source of truth for REST contracts; TypeScript types are generated from it.
+    source of truth for REST contracts; TypeScript and Go types are generated from it.
 servers:
   - url: /api
     description: Same-origin nginx proxy or local backend
 
 x-contract-note: >-
-  Runtime request validation is still performed by Zod in packages/shared.
-  contracts/__tests__/contract.test.mjs verifies that the Zod examples remain
-  compatible with these OpenAPI schemas.
+  Runtime request validation is performed by Zod in packages/shared on the client
+  and by Go handlers on the server. contracts/__tests__/contract.test.mjs verifies
+  that request/response examples and routes remain consistent with the contract.
 
 components:
   responses:
     Success:
-      description: Successful response
+      description: Successful response without structured payload
       content:
         application/json:
           schema:
@@ -35,7 +35,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     Forbidden:
-      description: Insufficient role
+      description: Insufficient role or resource ownership
       content:
         application/json:
           schema:
@@ -52,6 +52,76 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Backing service unavailable (for example object storage not configured)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  parameters:
+    NumericId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+    UserIdParam:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+    ProductIdParam:
+      name: productId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+    SessionIdParam:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+    MessageIdParam:
+      name: messageId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+    CategoryIdParam:
+      name: categoryId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+    AdminPageQuery:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    AdminPageSizeQuery:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    KeywordQuery:
+      name: keyword
+      in: query
+      schema:
+        type: string
 
   schemas:
     ApiResponse:
@@ -75,6 +145,8 @@ components:
           type: string
         statusCode:
           type: integer
+
+    # ── Request schemas ─────────────────────────────────────────────────────
     RegisterRequest:
       type: object
       required: [studentId, password]
@@ -262,6 +334,999 @@ components:
           type: string
           enum: [TEXT, IMAGE, SYSTEM]
           default: TEXT
+    CompleteUploadRequest:
+      type: object
+      required: [kind, filename]
+      properties:
+        kind:
+          type: string
+          enum: [avatars, products, chat]
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+    CreateCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+
+    # ── Core domain response schemas ────────────────────────────────────────
+    UserProfile:
+      type: object
+      required: [id, userId]
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        studentId:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        campus:
+          type: string
+        avatarUrl:
+          type: string
+        major:
+          type: string
+        grade:
+          type: string
+        bio:
+          type: string
+        credit:
+          type: integer
+    User:
+      type: object
+      required: [id, studentId, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        studentId:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        role:
+          type: string
+        avatar:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        profile:
+          $ref: '#/components/schemas/UserProfile'
+    PublicUserProfile:
+      type: object
+      required: [id, studentId, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        studentId:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        role:
+          type: string
+        name:
+          type: string
+        avatarUrl:
+          type: string
+        credit:
+          type: integer
+        sellingCount:
+          type: integer
+          format: int64
+        soldCount:
+          type: integer
+          format: int64
+        joinAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        profile:
+          $ref: '#/components/schemas/UserProfile'
+    AuthData:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+    AccessTokenData:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+
+    Category:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        icon:
+          type: string
+    ProductImage:
+      type: object
+      required: [id, productId, url]
+      properties:
+        id:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        url:
+          type: string
+    Product:
+      type: object
+      required:
+        - id
+        - sellerId
+        - title
+        - description
+        - price
+        - status
+        - viewCount
+        - createdAt
+        - updatedAt
+        - images
+        - seller
+      properties:
+        id:
+          type: integer
+          format: int64
+        sellerId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type: string
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+        price:
+          type: number
+        originalPrice:
+          type: number
+          nullable: true
+        status:
+          type: string
+          enum: [ON_SALE, RESERVED, SOLD, DELETED]
+        location:
+          type: string
+        viewCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductImage'
+        seller:
+          $ref: '#/components/schemas/User'
+        category:
+          $ref: '#/components/schemas/Category'
+    ProductFacets:
+      type: object
+      properties:
+        categoryId:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+        location:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int64
+    ProductPage:
+      type: object
+      required: [content, totalElements, totalPages, size, number]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        size:
+          type: integer
+        number:
+          type: integer
+        facets:
+          $ref: '#/components/schemas/ProductFacets'
+    ProductIdData:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: integer
+          format: int64
+    SearchSuggestion:
+      type: object
+      required: [id, title]
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        location:
+          type: string
+        price:
+          type: number
+
+    Order:
+      type: object
+      required:
+        - id
+        - orderNo
+        - productId
+        - buyerId
+        - sellerId
+        - priceSnapshot
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        orderNo:
+          type: string
+        productId:
+          type: integer
+          format: int64
+        buyerId:
+          type: integer
+          format: int64
+        sellerId:
+          type: integer
+          format: int64
+        priceSnapshot:
+          type: number
+        status:
+          type: string
+          enum: [PENDING, SHIPPED, COMPLETED, CANCELLED]
+        meetLocation:
+          type: string
+          nullable: true
+        meetTime:
+          type: string
+          format: date-time
+          nullable: true
+        remark:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OrderDetail:
+      type: object
+      required:
+        - id
+        - orderNo
+        - productId
+        - buyerId
+        - sellerId
+        - priceSnapshot
+        - status
+        - buyer
+        - seller
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        orderNo:
+          type: string
+        productId:
+          type: integer
+          format: int64
+        buyerId:
+          type: integer
+          format: int64
+        sellerId:
+          type: integer
+          format: int64
+        priceSnapshot:
+          type: number
+        status:
+          type: string
+          enum: [PENDING, SHIPPED, COMPLETED, CANCELLED]
+        meetLocation:
+          type: string
+          nullable: true
+        meetTime:
+          type: string
+          format: date-time
+          nullable: true
+        remark:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        product:
+          $ref: '#/components/schemas/Product'
+        buyer:
+          $ref: '#/components/schemas/User'
+        seller:
+          $ref: '#/components/schemas/User'
+        productTitle:
+          type: string
+        productImage:
+          type: string
+        productPrice:
+          type: number
+        buyerName:
+          type: string
+        buyerAvatar:
+          type: string
+        sellerName:
+          type: string
+        sellerAvatar:
+          type: string
+
+    ChatSession:
+      type: object
+      required: [id, productId, buyerId, sellerId, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        buyerId:
+          type: integer
+          format: int64
+        sellerId:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ChatMessage:
+      type: object
+      required: [id, sessionId, senderId, content, type, isRecalled, isRead, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        sessionId:
+          type: integer
+          format: int64
+        senderId:
+          type: integer
+          format: int64
+        content:
+          type: string
+        type:
+          type: string
+          enum: [TEXT, IMAGE, SYSTEM]
+        isRecalled:
+          type: boolean
+        isRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        recalledAt:
+          type: string
+          format: date-time
+
+    FavoriteItem:
+      type: object
+      required: [id, userId, productId, createdAt, product]
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        product:
+          $ref: '#/components/schemas/Product'
+    FavoriteCheckData:
+      type: object
+      required: [isFavorited]
+      properties:
+        isFavorited:
+          type: boolean
+
+    UploadResult:
+      type: object
+      required: [url, filename]
+      properties:
+        url:
+          type: string
+        filename:
+          type: string
+    PresignUploadResult:
+      type: object
+      required: [uploadUrl, url, key, filename, method, expiresIn]
+      properties:
+        uploadUrl:
+          type: string
+        url:
+          type: string
+        key:
+          type: string
+        filename:
+          type: string
+        method:
+          type: string
+          enum: [PUT]
+        expiresIn:
+          type: integer
+
+    AdminOrderStatusDistributionItem:
+      type: object
+      required: [status, count]
+      properties:
+        status:
+          type: string
+        count:
+          type: integer
+          format: int64
+    AdminSalesTrendPoint:
+      type: object
+      required: [date, amount]
+      properties:
+        date:
+          type: string
+        amount:
+          type: number
+    AdminUserGrowthTrendPoint:
+      type: object
+      required: [month, users, newUsers]
+      properties:
+        month:
+          type: string
+        users:
+          type: integer
+          format: int64
+        newUsers:
+          type: integer
+          format: int64
+    AdminStatistics:
+      type: object
+      required:
+        - totalUsers
+        - totalProducts
+        - totalOrders
+        - activeUsers
+        - todayUsers
+        - todayProducts
+        - todayOrders
+        - orderStatusDistribution
+        - salesTrend
+        - userGrowthTrend
+      properties:
+        totalUsers:
+          type: integer
+          format: int64
+        totalProducts:
+          type: integer
+          format: int64
+        totalOrders:
+          type: integer
+          format: int64
+        activeUsers:
+          type: integer
+          format: int64
+        todayUsers:
+          type: integer
+          format: int64
+        todayProducts:
+          type: integer
+          format: int64
+        todayOrders:
+          type: integer
+          format: int64
+        orderStatusDistribution:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminOrderStatusDistributionItem'
+        salesTrend:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminSalesTrendPoint'
+        userGrowthTrend:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserGrowthTrendPoint'
+    AdminUserItem:
+      type: object
+      required: [id, studentId, phone, role, enabled, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        studentId:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        role:
+          type: string
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AdminUserStatusUpdate:
+      type: object
+      required: [id, studentId, enabled]
+      properties:
+        id:
+          type: integer
+          format: int64
+        studentId:
+          type: string
+        enabled:
+          type: boolean
+    AdminUserList:
+      type: object
+      required: [users, total, page, pageSize, totalPages]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserItem'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+    AdminProductItem:
+      type: object
+      required: [id, sellerId, title, description, price, status, viewCount, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        sellerId:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type: string
+        price:
+          type: number
+        status:
+          type: string
+        categoryId:
+          type: integer
+          format: int64
+          nullable: true
+        viewCount:
+          type: integer
+          format: int64
+        imageUrl:
+          type: string
+        images:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+    AdminProductList:
+      type: object
+      required: [products, total, page, pageSize, totalPages]
+      properties:
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminProductItem'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+    AdminOrderList:
+      type: object
+      required: [orders, total, page, pageSize, totalPages]
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+    AdminCategoryItem:
+      type: object
+      required: [id, name, productCount]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        productCount:
+          type: integer
+          format: int64
+
+    # ── Typed response envelopes ────────────────────────────────────────────
+    AuthEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AuthData'
+    AccessTokenEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AccessTokenData'
+    UserEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/User'
+    PublicUserProfileEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/PublicUserProfile'
+    CategoryListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+    ProductPageEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ProductPage'
+    ProductListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+    ProductEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Product'
+    ProductIdEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ProductIdData'
+    SearchSuggestionListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchSuggestion'
+    OrderDetailEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OrderDetail'
+    OrderListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+    ChatSessionEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ChatSession'
+    ChatSessionListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatSession'
+    ChatMessageEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ChatMessage'
+    ChatMessageListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+    FavoriteEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FavoriteItem'
+    FavoriteListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/FavoriteItem'
+    FavoriteCheckEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FavoriteCheckData'
+    UploadEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/UploadResult'
+    UploadListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/UploadResult'
+    PresignUploadEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/PresignUploadResult'
+    AdminStatisticsEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminStatistics'
+    AdminUserListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminUserList'
+    AdminUserStatusEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminUserStatusUpdate'
+    AdminProductListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminProductList'
+    AdminOrderListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/AdminOrderList'
+    AdminCategoryListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminCategoryItem'
+    AdminCategoryEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/Category'
 
 paths:
   /auth/register:
@@ -276,7 +1341,11 @@ paths:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Registered account and access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
         '429':
@@ -293,7 +1362,11 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Authenticated user and access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -306,7 +1379,11 @@ paths:
       tags: [auth]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Rotated access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '429':
@@ -324,7 +1401,11 @@ paths:
       tags: [auth]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /auth/reset-password:
@@ -347,40 +1428,51 @@ paths:
 
   /products:
     get:
-      summary: List products with filters
+      summary: List products with filters, sorting and search facets
       tags: [products]
       parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-        - name: keyword
-          in: query
-          schema:
-            type: string
+        - $ref: '#/components/parameters/KeywordQuery'
         - name: categoryId
+          in: query
+          schema:
+            type: integer
+        - name: location
           in: query
           schema:
             type: string
         - name: minPrice
           in: query
           schema:
-            type: string
+            type: number
         - name: maxPrice
           in: query
           schema:
+            type: number
+        - name: sort
+          in: query
+          schema:
             type: string
+            enum: [latest, priceAsc, priceDesc, viewDesc]
         - name: page
           in: query
           schema:
-            type: string
-        - name: pageSize
+            type: integer
+            minimum: 0
+        - name: size
           in: query
           schema:
-            type: string
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Paginated products with optional search facets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPageEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
     post:
       summary: Create a product listing
       tags: [products]
@@ -392,25 +1484,83 @@ paths:
               $ref: '#/components/schemas/CreateProductRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Created product id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductIdEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /products/latest:
+    get:
+      summary: Get latest on-sale products
+      tags: [products]
+      responses:
+        '200':
+          description: Latest product list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListEnvelope'
+  /products/my:
+    get:
+      summary: Get products published by current user
+      tags: [products]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ALL, ON_SALE, SOLD]
+      responses:
+        '200':
+          description: Current user products
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /products/suggestions:
+    get:
+      summary: Get product search suggestions
+      tags: [products]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 8
+      responses:
+        '200':
+          description: Matching product suggestions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionListEnvelope'
   /products/{id}:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/NumericId'
     get:
       summary: Get product detail
       tags: [products]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Product detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductEnvelope'
         '404':
           $ref: '#/components/responses/NotFound'
     put:
@@ -437,12 +1587,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
   /products/{id}/status:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/NumericId'
     patch:
       summary: Update product status
       tags: [products]
@@ -457,68 +1602,12 @@ paths:
           $ref: '#/components/responses/Success'
         '400':
           $ref: '#/components/responses/BadRequest'
-  /products/latest:
-    get:
-      summary: Get latest products
-      tags: [products]
-      responses:
-        '200':
-          $ref: '#/components/responses/Success'
-  /products/my:
-    get:
-      summary: Get products published by current user
-      tags: [products]
-      responses:
-        '200':
-          $ref: '#/components/responses/Success'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /products/{id}/view:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/NumericId'
     post:
       summary: Increase product view count
       tags: [products]
-      responses:
-        '200':
-          $ref: '#/components/responses/Success'
-
-  /users/{userId}/products:
-    parameters:
-      - name: userId
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
-    get:
-      summary: List products published by a user
-      tags: [users]
-      parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [ALL, ON_SALE, SOLD]
-      responses:
-        '200':
-          $ref: '#/components/responses/Success'
-  /favorites/check/{productId}:
-    parameters:
-      - name: productId
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
-    get:
-      summary: Check whether a product is favorited by current user
-      tags: [favorites]
       responses:
         '200':
           $ref: '#/components/responses/Success'
@@ -529,7 +1618,11 @@ paths:
       tags: [categories]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Category list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryListEnvelope'
 
   /users/me:
     put:
@@ -543,7 +1636,11 @@ paths:
               $ref: '#/components/schemas/UpdateProfileRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicUserProfileEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -560,23 +1657,47 @@ paths:
             enum: [ALL, ON_SALE, SOLD]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Current user products
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /users/{userId}:
     parameters:
-      - name: userId
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/UserIdParam'
     get:
       summary: Get a user profile
       tags: [users]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Public user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicUserProfileEnvelope'
         '404':
           $ref: '#/components/responses/NotFound'
+  /users/{userId}/products:
+    parameters:
+      - $ref: '#/components/parameters/UserIdParam'
+    get:
+      summary: List products published by a user
+      tags: [users]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ALL, ON_SALE, SOLD]
+      responses:
+        '200':
+          description: User product list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListEnvelope'
 
   /orders:
     post:
@@ -590,11 +1711,16 @@ paths:
               $ref: '#/components/schemas/CreateOrderRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Created order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailEnvelope'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /orders/me:
     get:
       summary: List orders for current user
       tags: [orders]
@@ -611,63 +1737,119 @@ paths:
             enum: [ALL, PENDING, SHIPPED, COMPLETED, CANCELLED]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Current user orders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderListEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /orders/my/purchases:
+    get:
+      summary: List purchase orders for current user
+      tags: [orders]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ALL, PENDING, SHIPPED, COMPLETED, CANCELLED]
+      responses:
+        '200':
+          description: Buyer order list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderListEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /orders/my/sales:
+    get:
+      summary: List sale orders for current user
+      tags: [orders]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ALL, PENDING, SHIPPED, COMPLETED, CANCELLED]
+      responses:
+        '200':
+          description: Seller order list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderListEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /orders/{id}:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/NumericId'
     get:
       summary: Get order detail
       tags: [orders]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /orders/{id}/ship:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/NumericId'
     post:
       summary: Mark an order as shipped
       tags: [orders]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Updated order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /orders/{id}/complete:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/NumericId'
     post:
       summary: Complete an order
       tags: [orders]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Updated order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /orders/{id}/cancel:
     parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/NumericId'
     post:
       summary: Cancel an order
       tags: [orders]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Updated order detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetailEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /chat/start:
     post:
@@ -681,14 +1863,54 @@ paths:
               $ref: '#/components/schemas/StartChatRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Chat session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSessionEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /chat/sessions:
     get:
       summary: List current user chat sessions
       tags: [chat]
       responses:
         '200':
+          description: Chat sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSessionListEnvelope'
+  /chat/sessions/{sessionId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/SessionIdParam'
+    get:
+      summary: List messages in a chat session
+      tags: [chat]
+      responses:
+        '200':
+          description: Chat messages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /chat/sessions/{sessionId}/read:
+    parameters:
+      - $ref: '#/components/parameters/SessionIdParam'
+    post:
+      summary: Mark messages in a chat session as read
+      tags: [chat]
+      responses:
+        '200':
           $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /chat/messages:
     post:
       summary: Send a chat message
@@ -701,7 +1923,30 @@ paths:
               $ref: '#/components/schemas/SendMessageRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Sent message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /chat/messages/{messageId}/recall:
+    parameters:
+      - $ref: '#/components/parameters/MessageIdParam'
+    post:
+      summary: Recall a sent chat message
+      tags: [chat]
+      responses:
+        '200':
+          description: Recalled message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatMessageEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /favorites:
     get:
@@ -709,21 +1954,39 @@ paths:
       tags: [favorites]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Favorite items
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteListEnvelope'
+  /favorites/check/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductIdParam'
+    get:
+      summary: Check whether a product is favorited by current user
+      tags: [favorites]
+      responses:
+        '200':
+          description: Favorite check result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteCheckEnvelope'
   /favorites/{productId}:
     parameters:
-      - name: productId
-        in: path
-        required: true
-        schema:
-          type: string
-          pattern: '^[0-9]+$'
+      - $ref: '#/components/parameters/ProductIdParam'
     post:
       summary: Add a product to favorites
       tags: [favorites]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Created favorite item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FavoriteEnvelope'
+        '404':
+          $ref: '#/components/responses/NotFound'
     delete:
       summary: Remove a product from favorites
       tags: [favorites]
@@ -733,22 +1996,116 @@ paths:
 
   /upload/avatar:
     post:
-      summary: Upload a user avatar
+      summary: Upload a user avatar via multipart fallback
       tags: [upload]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Uploaded avatar URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
   /upload/product:
     post:
-      summary: Upload one product image
+      summary: Upload one product image via multipart fallback
       tags: [upload]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Uploaded product image URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /upload/products:
+    post:
+      summary: Upload multiple product images via multipart fallback
+      tags: [upload]
+      responses:
+        '200':
+          description: Uploaded product image URLs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadListEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /upload/chat:
+    post:
+      summary: Upload a chat image via multipart fallback
+      tags: [upload]
+      responses:
+        '200':
+          description: Uploaded chat image URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /upload/presign:
+    post:
+      summary: Create a short-lived MinIO presigned PUT URL for direct upload
+      tags: [upload]
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [avatars, products, chat]
+        - name: filename
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Presigned upload target
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignUploadEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /upload/complete:
+    post:
+      summary: Notify the API that a presigned upload finished and enqueue image optimization
+      tags: [upload]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteUploadRequest'
+      responses:
+        '200':
+          description: Confirmed upload URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /admin/statistics:
     get:
@@ -756,27 +2113,135 @@ paths:
       tags: [admin]
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Admin statistics and trend series
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminStatisticsEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/users:
     get:
       summary: List users
       tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/AdminPageQuery'
+        - $ref: '#/components/parameters/AdminPageSizeQuery'
+        - $ref: '#/components/parameters/KeywordQuery'
       responses:
         '200':
-          $ref: '#/components/responses/Success'
+          description: Paginated admin user list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/users/{userId}/toggle-status:
+    parameters:
+      - $ref: '#/components/parameters/UserIdParam'
+    put:
+      summary: Enable or disable a non-admin user
+      tags: [admin]
+      responses:
+        '200':
+          description: Updated user status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserStatusEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/products:
     get:
-      summary: List all products
+      summary: List all non-deleted products
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/AdminPageQuery'
+        - $ref: '#/components/parameters/AdminPageSizeQuery'
+        - $ref: '#/components/parameters/KeywordQuery'
+      responses:
+        '200':
+          description: Paginated admin product list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminProductListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductIdParam'
+    delete:
+      summary: Delete a product as admin
       tags: [admin]
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/orders:
     get:
       summary: List all orders
       tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/AdminPageQuery'
+        - $ref: '#/components/parameters/AdminPageSizeQuery'
+        - $ref: '#/components/parameters/KeywordQuery'
+      responses:
+        '200':
+          description: Paginated admin order list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrderListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/categories:
+    get:
+      summary: List categories with product counts
+      tags: [admin]
+      responses:
+        '200':
+          description: Admin category list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCategoryListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Create a category
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCategoryRequest'
+      responses:
+        '200':
+          description: Created category
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCategoryEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/categories/{categoryId}:
+    parameters:
+      - $ref: '#/components/parameters/CategoryIdParam'
+    delete:
+      summary: Delete a category
+      tags: [admin]
       responses:
         '200':
           $ref: '#/components/responses/Success'
+        '403':
+          $ref: '#/components/responses/Forbidden'

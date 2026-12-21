@@ -10,10 +10,11 @@ import (
 const ImageOptimizeEventVersion = 1
 
 type ImageOptimizeEventV1 struct {
-	Version  int    `json:"version"`
-	Path     string `json:"path"`
-	Kind     string `json:"kind"`
-	Filename string `json:"filename"`
+	Version     int    `json:"version"`
+	Path        string `json:"path"`
+	Kind        string `json:"kind"`
+	Filename    string `json:"filename"`
+	Traceparent string `json:"traceparent,omitempty"`
 }
 
 func (e ImageOptimizeEventV1) Validate() error {

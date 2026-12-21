@@ -21,7 +21,27 @@ addFormats(ajv);
 const ajvOpenApi = new Ajv({ allErrors: true, strict: false });
 addFormats(ajvOpenApi);
 
-test('OpenAPI spec exposes the core REST contract surface', () => {
+function resolveRef(schema, doc) {
+  if (!schema || typeof schema !== 'object') return schema;
+  if (schema.$ref) {
+    const parts = schema.$ref.replace(/^#\//, '').split('/');
+    let current = doc;
+    for (const part of parts) {
+      current = current?.[part];
+    }
+    return resolveRef(current, doc);
+  }
+  if (Array.isArray(schema)) {
+    return schema.map((item) => resolveRef(item, doc));
+  }
+  const clone = {};
+  for (const [key, value] of Object.entries(schema)) {
+    clone[key] = resolveRef(value, doc);
+  }
+  return clone;
+}
+
+test('OpenAPI spec exposes the full REST contract surface and response schemas', () => {
   assert.equal(spec.openapi, '3.0.3');
 
   for (const pathName of [
@@ -32,14 +52,48 @@ test('OpenAPI spec exposes the core REST contract surface', () => {
     '/auth/me',
     '/auth/reset-password',
     '/products',
+    '/products/latest',
+    '/products/my',
+    '/products/suggestions',
     '/products/{id}',
+    '/products/{id}/status',
+    '/products/{id}/view',
     '/orders',
+    '/orders/me',
+    '/orders/my/purchases',
+    '/orders/my/sales',
+    '/orders/{id}',
+    '/orders/{id}/ship',
+    '/orders/{id}/complete',
+    '/orders/{id}/cancel',
     '/categories',
     '/users/me',
+    '/users/me/products',
+    '/users/{userId}',
+    '/users/{userId}/products',
+    '/chat/start',
+    '/chat/sessions',
+    '/chat/sessions/{sessionId}/messages',
+    '/chat/sessions/{sessionId}/read',
     '/chat/messages',
+    '/chat/messages/{messageId}/recall',
     '/favorites',
+    '/favorites/check/{productId}',
+    '/favorites/{productId}',
     '/upload/avatar',
+    '/upload/product',
+    '/upload/products',
+    '/upload/chat',
+    '/upload/presign',
+    '/upload/complete',
     '/admin/statistics',
+    '/admin/users',
+    '/admin/users/{userId}/toggle-status',
+    '/admin/products',
+    '/admin/products/{productId}',
+    '/admin/orders',
+    '/admin/categories',
+    '/admin/categories/{categoryId}',
   ]) {
     assert.ok(spec.paths[pathName], `missing path ${pathName}`);
   }
@@ -54,8 +108,29 @@ test('OpenAPI spec exposes the core REST contract surface', () => {
     'UpdateProfileRequest',
     'StartChatRequest',
     'SendMessageRequest',
+    'CompleteUploadRequest',
+    'CreateCategoryRequest',
     'ApiResponse',
     'ErrorResponse',
+    'User',
+    'UserProfile',
+    'AuthData',
+    'Product',
+    'ProductPage',
+    'ProductFacets',
+    'SearchSuggestion',
+    'Order',
+    'OrderDetail',
+    'ChatSession',
+    'ChatMessage',
+    'FavoriteItem',
+    'UploadResult',
+    'PresignUploadResult',
+    'AdminStatistics',
+    'AdminUserList',
+    'AdminProductList',
+    'AdminOrderList',
+    'AdminCategoryItem',
   ]) {
     assert.ok(spec.components.schemas[schemaName], `missing schema ${schemaName}`);
   }
@@ -135,7 +210,106 @@ for (const example of payloadExamples) {
   });
 }
 
-test('Redis Stream event schema validates versioned jobs and rejects bad payloads', () => {
+const responseExamples = [
+  {
+    schema: 'ProductPageEnvelope',
+    value: {
+      success: true,
+      data: {
+        content: [
+          {
+            id: 1,
+            sellerId: 2,
+            title: 'Desk lamp',
+            description: 'Warm light',
+            price: 35,
+            status: 'ON_SALE',
+            viewCount: 10,
+            createdAt: '2026-12-21T10:00:00Z',
+            updatedAt: '2026-12-21T10:00:00Z',
+            images: [{ id: 1, productId: 1, url: '/uploads/products/a.jpg' }],
+            seller: {
+              id: 2,
+              studentId: '20240002',
+              createdAt: '2026-12-21T09:00:00Z',
+              updatedAt: '2026-12-21T09:00:00Z',
+            },
+          },
+        ],
+        totalElements: 1,
+        totalPages: 1,
+        size: 20,
+        number: 0,
+        facets: { categoryId: { '1': 1 }, location: { 北门: 1 } },
+      },
+    },
+  },
+  {
+    schema: 'PresignUploadEnvelope',
+    value: {
+      success: true,
+      data: {
+        uploadUrl: 'http://localhost/minio/unimart-uploads/products/a.jpg?X-Amz-Signature=demo',
+        url: '/uploads/products/a.jpg',
+        key: 'products/a.jpg',
+        filename: 'a.jpg',
+        method: 'PUT',
+        expiresIn: 900,
+      },
+    },
+  },
+  {
+    schema: 'AdminStatisticsEnvelope',
+    value: {
+      success: true,
+      data: {
+        totalUsers: 10,
+        totalProducts: 5,
+        totalOrders: 3,
+        activeUsers: 8,
+        todayUsers: 1,
+        todayProducts: 1,
+        todayOrders: 1,
+        orderStatusDistribution: [{ status: 'PENDING', count: 2 }],
+        salesTrend: [{ date: '2026-12-21', amount: 120 }],
+        userGrowthTrend: [{ month: '2026-12', users: 10, newUsers: 3 }],
+      },
+    },
+  },
+  {
+    schema: 'AdminUserListEnvelope',
+    value: {
+      success: true,
+      data: {
+        users: [
+          {
+            id: 1,
+            studentId: '20240001',
+            phone: '13800138000',
+            role: 'USER',
+            enabled: true,
+            createdAt: '2026-12-21T09:00:00Z',
+            updatedAt: '2026-12-21T09:00:00Z',
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+      },
+    },
+  },
+];
+
+for (const example of responseExamples) {
+  test(`response example for ${example.schema} satisfies OpenAPI`, () => {
+    const resolved = resolveRef(spec.components.schemas[example.schema], spec);
+    const validate = ajvOpenApi.compile(resolved);
+    assert.equal(validate(example.value), true, ajvOpenApi.errorsText(validate.errors));
+  });
+}
+
+test('Redis Stream event schema validates versioned jobs, optional traceparent, and rejects bad payloads', () => {
   const schema = JSON.parse(
     readFileSync(path.join(root, 'contracts/events/image-optimize.v1.schema.json'), 'utf8'),
   );
@@ -143,9 +317,18 @@ test('Redis Stream event schema validates versioned jobs and rejects bad payload
   const [validEvent] = schema.examples;
 
   assert.equal(validate(validEvent), true, ajv.errorsText(validate.errors));
+  assert.equal(
+    validate({
+      ...validEvent,
+      traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+    }),
+    true,
+    ajv.errorsText(validate.errors),
+  );
   assert.equal(validate({ ...validEvent, version: 2 }), false);
   assert.equal(validate({ ...validEvent, path: '../secret.jpg' }), false);
   assert.equal(validate({ ...validEvent, kind: 'unknown' }), false);
+  assert.equal(validate({ ...validEvent, traceparent: 'not-a-traceparent' }), false);
 });
 
 test('generated TS event validator enforces cross-field invariants', () => {
@@ -183,10 +366,11 @@ test('generated TypeScript and Go event types follow the JSON Schema', () => {
   assert.match(eventTs, /export interface ImageOptimizeEventV1/);
   assert.match(eventTs, /version: 1;/);
   assert.match(eventTs, /kind: "avatars" \| "products" \| "chat";/);
+  assert.match(eventTs, /traceparent\?: string;/);
 
   assert.match(eventGo, /type ImageOptimizeEventV1 struct/);
   assert.match(eventGo, /func \(e ImageOptimizeEventV1\) Validate\(\) error/);
   for (const property of Object.keys(schema.properties)) {
-    assert.match(eventGo, new RegExp(`json:"${property}"`));
+    assert.match(eventGo, new RegExp(`json:"${property}(,omitempty)?"`));
   }
 });
