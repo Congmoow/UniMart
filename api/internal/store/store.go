@@ -101,6 +101,53 @@ type Store interface {
 	ShipOrder(ctx context.Context, userID, orderID int64) (Order, error)
 	CompleteOrder(ctx context.Context, userID, orderID int64) (Order, error)
 	CancelOrder(ctx context.Context, userID, orderID int64) (Order, error)
+
+	StartChatSession(ctx context.Context, userID, productID int64) (ChatSession, error)
+	ListChatSessions(ctx context.Context, userID int64) ([]ChatSession, error)
+	ListChatMessages(ctx context.Context, userID, sessionID int64) ([]ChatMessage, error)
+	SendChatMessage(ctx context.Context, userID, sessionID int64, content string) (ChatMessage, error)
+	MarkChatRead(ctx context.Context, userID, sessionID int64) error
+	RecallChatMessage(ctx context.Context, userID, messageID int64) (ChatMessage, error)
+
+	AdminStatistics(ctx context.Context) (AdminStats, error)
+	AdminListUsers(ctx context.Context, keyword string, page, size int) ([]User, int64, error)
+	AdminToggleUser(ctx context.Context, userID int64) (User, error)
+	AdminListProducts(ctx context.Context, keyword string, page, size int) ([]Product, int64, error)
+	AdminDeleteProduct(ctx context.Context, productID int64) error
+	AdminListOrders(ctx context.Context, page, size int) ([]Order, int64, error)
+	AdminListCategories(ctx context.Context) ([]Category, error)
+	AdminCreateCategory(ctx context.Context, name string) (Category, error)
+	AdminDeleteCategory(ctx context.Context, categoryID int64) error
+}
+
+type ChatSession struct {
+	ID        int64
+	ProductID int64
+	BuyerID   int64
+	SellerID  int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type ChatMessage struct {
+	ID         int64
+	SessionID  int64
+	SenderID   int64
+	Content    string
+	Type       string
+	IsRecalled bool
+	IsRead     bool
+	CreatedAt  time.Time
+}
+
+type AdminStats struct {
+	TotalUsers    int64
+	TotalProducts int64
+	TotalOrders   int64
+	ActiveUsers   int64
+	TodayUsers    int64
+	TodayProducts int64
+	TodayOrders   int64
 }
 
 type Order struct {

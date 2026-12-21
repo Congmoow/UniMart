@@ -20,6 +20,7 @@ type Config struct {
 	CookieDomain   string
 	AuthRateMax    int
 	AuthRateWindow time.Duration
+	UploadDir      string
 }
 
 func envOrDefault(key, fallback string) string {
@@ -65,5 +66,6 @@ func Load() Config {
 		CookieDomain:   strings.TrimSpace(os.Getenv("AUTH_COOKIE_DOMAIN")),
 		AuthRateMax:    rateMax,
 		AuthRateWindow: rateWindow,
+		UploadDir:      envOrDefault("UPLOAD_DIR", "uploads"),
 	}
 }

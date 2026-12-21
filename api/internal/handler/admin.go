@@ -1,0 +1,181 @@
+package handler
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/Congmoow/UniMart/api/internal/store"
+)
+
+type AdminHandler struct {
+	store store.Store
+}
+
+func NewAdminHandler(s store.Store) *AdminHandler {
+	return &AdminHandler{store: s}
+}
+
+func pagination(r *http.Request) (int, int, string) {
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	size, _ := strconv.Atoi(r.URL.Query().Get("pageSize"))
+	if page < 1 {
+		page = 1
+	}
+	if size <= 0 || size > 100 {
+		size = 20
+	}
+	keyword := r.URL.Query().Get("keyword")
+	return page, size, keyword
+}
+
+func pageMap(content interface{}, total int64, page, size int) map[string]interface{} {
+	totalPages := 0
+	if size > 0 {
+		totalPages = int((total + int64(size) - 1) / int64(size))
+	}
+	return map[string]interface{}{
+		"content": content, "total": total, "page": page, "pageSize": size, "totalPages": totalPages,
+	}
+}
+
+func writeAdminError(w http.ResponseWriter, err error) {
+	var domainErr *store.DomainError
+	if errors.As(err, &domainErr) {
+		writeError(w, domainErr.Status, domainErr.Message)
+		return
+	}
+	writeError(w, http.StatusInternalServerError, "管理操作失败")
+}
+
+func (h *AdminHandler) Statistics(w http.ResponseWriter, r *http.Request) {
+	stats, err := h.store.AdminStatistics(r.Context())
+	if err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, "", map[string]interface{}{
+		"totalUsers": stats.TotalUsers, "totalProducts": stats.TotalProducts,
+		"totalOrders": stats.TotalOrders, "activeUsers": stats.ActiveUsers,
+		"todayUsers": stats.TodayUsers, "todayProducts": stats.TodayProducts, "todayOrders": stats.TodayOrders,
+	})
+}
+
+func (h *AdminHandler) Users(w http.ResponseWriter, r *http.Request) {
+	page, size, keyword := pagination(r)
+	users, total, err := h.store.AdminListUsers(r.Context(), keyword, page, size)
+	if err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	content := make([]map[string]interface{}, 0, len(users))
+	for _, user := range users {
+		content = append(content, map[string]interface{}{
+			"id": user.ID, "studentId": user.StudentID, "phone": user.Phone,
+			"role": user.Role, "enabled": user.Enabled,
+		})
+	}
+	writeJSON(w, http.StatusOK, "", pageMap(content, total, page, size))
+}
+
+func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
+	userID, ok := pathInt64(r, "userId")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "无效的 userId")
+		return
+	}
+	user, err := h.store.AdminToggleUser(r.Context(), userID)
+	if err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, "状态已更新", map[string]interface{}{
+		"id": user.ID, "studentId": user.StudentID, "enabled": user.Enabled,
+	})
+}
+
+func (h *AdminHandler) Products(w http.ResponseWriter, r *http.Request) {
+	page, size, keyword := pagination(r)
+	products, total, err := h.store.AdminListProducts(r.Context(), keyword, page, size)
+	if err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	content := make([]map[string]interface{}, 0, len(products))
+	for _, product := range products {
+		content = append(content, map[string]interface{}{
+			"id": product.ID, "sellerId": product.SellerID, "title": product.Title,
+			"price": product.Price, "status": product.Status, "categoryId": product.CategoryID,
+			"createdAt": product.CreatedAt, "images": product.Images,
+		})
+	}
+	writeJSON(w, http.StatusOK, "", pageMap(content, total, page, size))
+}
+
+func (h *AdminHandler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
+	productID, ok := pathInt64(r, "productId")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "无效的商品编号")
+		return
+	}
+	if err := h.store.AdminDeleteProduct(r.Context(), productID); err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, "删除成功", map[string]bool{"success": true})
+}
+
+func (h *AdminHandler) Orders(w http.ResponseWriter, r *http.Request) {
+	page, size, _ := pagination(r)
+	orders, total, err := h.store.AdminListOrders(r.Context(), page, size)
+	if err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	content := make([]map[string]interface{}, 0, len(orders))
+	for _, order := range orders {
+		content = append(content, orderMap(order))
+	}
+	writeJSON(w, http.StatusOK, "", pageMap(content, total, page, size))
+}
+
+func (h *AdminHandler) Categories(w http.ResponseWriter, r *http.Request) {
+	categories, err := h.store.AdminListCategories(r.Context())
+	if err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, "", categories)
+}
+
+func (h *AdminHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	if body.Name == "" {
+		writeError(w, http.StatusBadRequest, "分类名称不能为空")
+		return
+	}
+	category, err := h.store.AdminCreateCategory(r.Context(), body.Name)
+	if err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, "分类创建成功", category)
+}
+
+func (h *AdminHandler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
+	categoryID, ok := pathInt64(r, "categoryId")
+	if !ok {
+		writeError(w, http.StatusBadRequest, "无效的分类编号")
+		return
+	}
+	if err := h.store.AdminDeleteCategory(r.Context(), categoryID); err != nil {
+		writeAdminError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, "分类删除成功", nil)
+}

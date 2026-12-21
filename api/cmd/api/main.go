@@ -107,6 +107,23 @@ func optionalAuthMiddleware(manager *auth.Manager) func(http.Handler) http.Handl
 	}
 }
 
+func requireAdminMiddleware() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			claims := handler.ClaimsFromContext(r.Context())
+			if claims == nil {
+				writeError(w, http.StatusUnauthorized, "未提供认证令牌")
+				return
+			}
+			if claims.Role != "ADMIN" {
+				writeError(w, http.StatusForbidden, "需要管理员权限")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client) http.Handler {
 	manager := auth.NewManager(cfg.JWTSecret, cfg.AccessExpiry, redisClient)
 	storeLayer := store.NewPgxStore(pool)
@@ -116,6 +133,9 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	userHandler := handler.NewUserHandler(storeLayer)
 	favoriteHandler := handler.NewFavoriteHandler(storeLayer)
 	orderHandler := handler.NewOrderHandler(storeLayer)
+	chatHandler := handler.NewChatHandler(storeLayer)
+	adminHandler := handler.NewAdminHandler(storeLayer)
+	uploadHandler := handler.NewUploadHandler(cfg.UploadDir, redisClient)
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
@@ -169,6 +189,39 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 		r.Post("/{id}/complete", orderHandler.Complete)
 		r.Post("/{id}/cancel", orderHandler.Cancel)
 	})
+
+	r.Route("/api/chat", func(r chi.Router) {
+		r.Use(requireAuthMiddleware(manager))
+		r.Post("/start", chatHandler.Start)
+		r.Get("/sessions", chatHandler.Sessions)
+		r.Get("/sessions/{sessionId}/messages", chatHandler.Messages)
+		r.Post("/messages", chatHandler.Send)
+		r.Post("/sessions/{sessionId}/read", chatHandler.MarkRead)
+		r.Post("/messages/{messageId}/recall", chatHandler.Recall)
+	})
+
+	r.Route("/api/admin", func(r chi.Router) {
+		r.Use(requireAuthMiddleware(manager))
+		r.Use(requireAdminMiddleware())
+		r.Get("/statistics", adminHandler.Statistics)
+		r.Get("/users", adminHandler.Users)
+		r.Put("/users/{userId}/toggle-status", adminHandler.ToggleUser)
+		r.Get("/products", adminHandler.Products)
+		r.Delete("/products/{productId}", adminHandler.DeleteProduct)
+		r.Get("/orders", adminHandler.Orders)
+		r.Get("/categories", adminHandler.Categories)
+		r.Post("/categories", adminHandler.CreateCategory)
+		r.Delete("/categories/{categoryId}", adminHandler.DeleteCategory)
+	})
+
+	r.Route("/api/upload", func(r chi.Router) {
+		r.Use(requireAuthMiddleware(manager))
+		r.Post("/avatar", uploadHandler.Avatar)
+		r.Post("/product", uploadHandler.ProductImage)
+		r.Post("/products", uploadHandler.ProductImages)
+		r.Post("/chat", uploadHandler.ChatImage)
+	})
+	r.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir))))
 
 	r.Route("/api/favorites", func(r chi.Router) {
 		r.Use(requireAuthMiddleware(manager))
