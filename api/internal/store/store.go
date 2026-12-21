@@ -85,4 +85,20 @@ type Store interface {
 	UpdateProductStatus(ctx context.Context, id, sellerID int64, status string) error
 	IncreaseView(ctx context.Context, id int64) error
 	ListCategories(ctx context.Context) ([]Category, error)
+
+	UpdateUserProfile(ctx context.Context, userID int64, name, studentID, phone, campus, major, grade, bio, avatarURL *string, studentIDFallback string) error
+	CountUserProducts(ctx context.Context, userID int64) (int64, int64, error)
+	ListUserProducts(ctx context.Context, userID int64, status string) ([]Product, error)
+	ListFavorites(ctx context.Context, userID int64) ([]FavoriteItem, error)
+	AddFavorite(ctx context.Context, userID, productID int64) (FavoriteItem, error)
+	RemoveFavorite(ctx context.Context, userID, productID int64) error
+	IsFavorited(ctx context.Context, userID, productID int64) (bool, error)
+}
+
+type FavoriteItem struct {
+	ID        int64
+	UserID    int64
+	ProductID int64
+	CreatedAt time.Time
+	Product   Product
 }

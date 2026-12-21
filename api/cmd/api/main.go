@@ -113,6 +113,8 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	authHandler := handler.NewAuthHandler(storeLayer, manager, cfg)
 	productHandler := handler.NewProductHandler(storeLayer)
 	categoryHandler := handler.NewCategoryHandler(storeLayer)
+	userHandler := handler.NewUserHandler(storeLayer)
+	favoriteHandler := handler.NewFavoriteHandler(storeLayer)
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
@@ -146,6 +148,21 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 
 	r.Route("/api/categories", func(r chi.Router) {
 		r.Get("/", categoryHandler.List)
+	})
+
+	r.Route("/api/users", func(r chi.Router) {
+		r.With(requireAuthMiddleware(manager)).Get("/me/products", userHandler.GetMyProducts)
+		r.With(requireAuthMiddleware(manager)).Put("/me", userHandler.UpdateProfile)
+		r.Get("/{userId}", userHandler.GetProfile)
+		r.Get("/{userId}/products", userHandler.GetUserProducts)
+	})
+
+	r.Route("/api/favorites", func(r chi.Router) {
+		r.Use(requireAuthMiddleware(manager))
+		r.Get("/", favoriteHandler.List)
+		r.Get("/check/{productId}", favoriteHandler.Check)
+		r.Post("/{productId}", favoriteHandler.Add)
+		r.Delete("/{productId}", favoriteHandler.Remove)
 	})
 
 	return r

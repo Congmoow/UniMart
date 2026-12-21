@@ -12,6 +12,7 @@ import (
 	"github.com/Congmoow/UniMart/api/internal/auth"
 	"github.com/Congmoow/UniMart/api/internal/config"
 	"github.com/Congmoow/UniMart/api/internal/store"
+	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -158,5 +159,64 @@ func TestProductListResponseShape(t *testing.T) {
 		if _, ok = data[field]; !ok {
 			t.Fatalf("missing field %s in product page response", field)
 		}
+	}
+}
+
+func (m *mockStore) CountUserProducts(ctx context.Context, userID int64) (int64, int64, error) {
+	return 3, 1, nil
+}
+
+func (m *mockStore) ListUserProducts(ctx context.Context, userID int64, status string) ([]store.Product, error) {
+	return m.products, nil
+}
+
+func (m *mockStore) IsFavorited(ctx context.Context, userID, productID int64) (bool, error) {
+	return true, nil
+}
+
+func TestUserProfileIncludesCounts(t *testing.T) {
+	s := &mockStore{
+		user:    store.User{ID: 7, StudentID: "20240001", Phone: "13800138000", Role: "USER", Enabled: true},
+		profile: store.Profile{ID: 7, UserID: 7, Name: "Ada", StudentID: "20240001", Credit: 720},
+	}
+	h := NewUserHandler(s)
+	request := httptest.NewRequest(http.MethodGet, "/api/users/7", nil)
+	routeCtx := chi.NewRouteContext()
+	routeCtx.URLParams.Add("userId", "7")
+	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeCtx))
+	response := httptest.NewRecorder()
+	h.GetProfile(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	envelope := decodeEnvelope(t, response)
+	data, ok := envelope.Data.(map[string]interface{})
+	if !ok {
+		t.Fatalf("unexpected profile data: %T", envelope.Data)
+	}
+	if data["studentId"] != "20240001" || data["name"] != "Ada" {
+		t.Fatalf("unexpected profile fields: %+v", data)
+	}
+}
+
+func TestFavoriteCheckReturnsBoolean(t *testing.T) {
+	s := &mockStore{}
+	h := NewFavoriteHandler(s)
+	request := httptest.NewRequest(http.MethodGet, "/api/favorites/check/12", nil)
+	routeCtx := chi.NewRouteContext()
+	routeCtx.URLParams.Add("productId", "12")
+	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeCtx))
+	request = request.WithContext(context.WithValue(request.Context(), ClaimsKey, &auth.Claims{ID: 7, StudentID: "20240001"}))
+	response := httptest.NewRecorder()
+	h.Check(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	envelope := decodeEnvelope(t, response)
+	data, ok := envelope.Data.(map[string]interface{})
+	if !ok || data["isFavorited"] != true {
+		t.Fatalf("expected isFavorited=true, got %+v", envelope.Data)
 	}
 }

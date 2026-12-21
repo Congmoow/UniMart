@@ -484,6 +484,41 @@ paths:
         '200':
           $ref: '#/components/responses/Success'
 
+  /users/{userId}/products:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    get:
+      summary: List products published by a user
+      tags: [users]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ALL, ON_SALE, SOLD]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /favorites/check/{productId}:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    get:
+      summary: Check whether a product is favorited by current user
+      tags: [favorites]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+
   /categories:
     get:
       summary: List product categories

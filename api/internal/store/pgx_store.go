@@ -396,3 +396,154 @@ func (s *PgxStore) ListCategories(ctx context.Context) ([]Category, error) {
 	}
 	return categories, rows.Err()
 }
+
+func (s *PgxStore) UpdateUserProfile(ctx context.Context, userID int64, name, studentID, phone, campus, major, grade, bio, avatarURL *string, studentIDFallback string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	now := time.Now()
+	if phone != nil {
+		if _, err = tx.Exec(ctx, `UPDATE user SET phone = $1, updated_at = $2 WHERE id = $3`, nullableString(*phone), now, userID); err != nil {
+			return err
+		}
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO user_profile (user_id, name, student_id, campus, major, grade, bio, avatar_url, credit, created_at, updated_at)
+		VALUES ($1, $2, COALESCE($3, $4), $5, $6, $7, $8, $9, 700, $10, $10)
+		ON CONFLICT (user_id) DO UPDATE SET
+			name = COALESCE($2, user_profile.name),
+			student_id = COALESCE($3, user_profile.student_id),
+			campus = COALESCE($5, user_profile.campus),
+			major = COALESCE($6, user_profile.major),
+			grade = COALESCE($7, user_profile.grade),
+			bio = COALESCE($8, user_profile.bio),
+			avatar_url = COALESCE($9, user_profile.avatar_url),
+			updated_at = $10`,
+		userID, name, studentID, studentIDFallback, campus, major, grade, bio, avatarURL, now,
+	)
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *PgxStore) CountUserProducts(ctx context.Context, userID int64) (int64, int64, error) {
+	var selling, sold int64
+	err := s.pool.QueryRow(ctx, `
+		SELECT
+			COUNT(*) FILTER (WHERE status = 'ON_SALE'),
+			COUNT(*) FILTER (WHERE status = 'SOLD')
+		FROM product WHERE seller_id = $1`, userID,
+	).Scan(&selling, &sold)
+	return selling, sold, err
+}
+
+func (s *PgxStore) ListUserProducts(ctx context.Context, userID int64, status string) ([]Product, error) {
+	args := []interface{}{userID}
+	query := "SELECT " + productColumns + " FROM product WHERE seller_id = $1 AND status <> 'DELETED'"
+	if status != "" && status != "ALL" {
+		args = append(args, status)
+		query += " AND status = $2"
+	}
+	query += " ORDER BY created_at DESC"
+	rows, err := s.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	products := []Product{}
+	for rows.Next() {
+		product, err := scanProduct(rows)
+		if err != nil {
+			return nil, err
+		}
+		products = append(products, product)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if err = s.loadImages(ctx, products); err != nil {
+		return nil, err
+	}
+	return products, nil
+}
+
+func (s *PgxStore) ListFavorites(ctx context.Context, userID int64) ([]FavoriteItem, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT f.id, f.user_id, f.product_id, f.created_at,
+			p.id, p.seller_id, p.title, p.description, p.category_id, p.price::float8,
+			p.original_price::float8, p.status, COALESCE(p.location, ''), p.view_count, p.created_at, p.updated_at
+		FROM favorite f JOIN product p ON p.id = f.product_id
+		WHERE f.user_id = $1 ORDER BY f.created_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FavoriteItem{}
+	products := []Product{}
+	for rows.Next() {
+		var item FavoriteItem
+		var product Product
+		if err = rows.Scan(
+			&item.ID, &item.UserID, &item.ProductID, &item.CreatedAt,
+			&product.ID, &product.SellerID, &product.Title, &product.Description, &product.CategoryID,
+			&product.Price, &product.OriginalPrice, &product.Status, &product.Location, &product.ViewCount,
+			&product.CreatedAt, &product.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		item.Product = product
+		items = append(items, item)
+		products = append(products, product)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if err = s.loadImages(ctx, products); err != nil {
+		return nil, err
+	}
+	for index := range items {
+		items[index].Product.Images = products[index].Images
+	}
+	return items, nil
+}
+
+func (s *PgxStore) AddFavorite(ctx context.Context, userID, productID int64) (FavoriteItem, error) {
+	now := time.Now()
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO favorite (user_id, product_id, created_at) VALUES ($1, $2, $3)
+		ON CONFLICT (user_id, product_id) DO NOTHING`, userID, productID, now)
+	if err != nil {
+		return FavoriteItem{}, err
+	}
+	product, err := s.GetProduct(ctx, productID)
+	if err != nil {
+		return FavoriteItem{}, err
+	}
+	var item FavoriteItem
+	if err = s.pool.QueryRow(ctx, `
+		SELECT id, user_id, product_id, created_at FROM favorite WHERE user_id = $1 AND product_id = $2`,
+		userID, productID,
+	).Scan(&item.ID, &item.UserID, &item.ProductID, &item.CreatedAt); err != nil {
+		return FavoriteItem{}, err
+	}
+	item.Product = product
+	return item, nil
+}
+
+func (s *PgxStore) RemoveFavorite(ctx context.Context, userID, productID int64) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM favorite WHERE user_id = $1 AND product_id = $2`, userID, productID)
+	return err
+}
+
+func (s *PgxStore) IsFavorited(ctx context.Context, userID, productID int64) (bool, error) {
+	var exists bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM favorite WHERE user_id = $1 AND product_id = $2)`, userID, productID,
+	).Scan(&exists)
+	return exists, err
+}

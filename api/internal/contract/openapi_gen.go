@@ -19,11 +19,11 @@ const (
 
 // Defines values for GetOrdersParamsStatus.
 const (
-	ALL       GetOrdersParamsStatus = "ALL"
-	CANCELLED GetOrdersParamsStatus = "CANCELLED"
-	COMPLETED GetOrdersParamsStatus = "COMPLETED"
-	PENDING   GetOrdersParamsStatus = "PENDING"
-	SHIPPED   GetOrdersParamsStatus = "SHIPPED"
+	GetOrdersParamsStatusALL       GetOrdersParamsStatus = "ALL"
+	GetOrdersParamsStatusCANCELLED GetOrdersParamsStatus = "CANCELLED"
+	GetOrdersParamsStatusCOMPLETED GetOrdersParamsStatus = "COMPLETED"
+	GetOrdersParamsStatusPENDING   GetOrdersParamsStatus = "PENDING"
+	GetOrdersParamsStatusSHIPPED   GetOrdersParamsStatus = "SHIPPED"
 )
 
 // Defines values for GetUsersMeProductsParamsStatus.
@@ -31,6 +31,13 @@ const (
 	GetUsersMeProductsParamsStatusALL    GetUsersMeProductsParamsStatus = "ALL"
 	GetUsersMeProductsParamsStatusONSALE GetUsersMeProductsParamsStatus = "ON_SALE"
 	GetUsersMeProductsParamsStatusSOLD   GetUsersMeProductsParamsStatus = "SOLD"
+)
+
+// Defines values for GetUsersUserIdProductsParamsStatus.
+const (
+	GetUsersUserIdProductsParamsStatusALL    GetUsersUserIdProductsParamsStatus = "ALL"
+	GetUsersUserIdProductsParamsStatusONSALE GetUsersUserIdProductsParamsStatus = "ON_SALE"
+	GetUsersUserIdProductsParamsStatusSOLD   GetUsersUserIdProductsParamsStatus = "SOLD"
 )
 
 // ApiResponse defines model for ApiResponse.
@@ -177,6 +184,14 @@ type GetUsersMeProductsParams struct {
 
 // GetUsersMeProductsParamsStatus defines parameters for GetUsersMeProducts.
 type GetUsersMeProductsParamsStatus string
+
+// GetUsersUserIdProductsParams defines parameters for GetUsersUserIdProducts.
+type GetUsersUserIdProductsParams struct {
+	Status *GetUsersUserIdProductsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+}
+
+// GetUsersUserIdProductsParamsStatus defines parameters for GetUsersUserIdProducts.
+type GetUsersUserIdProductsParamsStatus string
 
 // PostAuthLoginJSONRequestBody defines body for PostAuthLogin for application/json ContentType.
 type PostAuthLoginJSONRequestBody = LoginRequest
