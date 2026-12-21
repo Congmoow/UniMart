@@ -1,0 +1,1200 @@
+package handler
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Congmoow/UniMart/api/internal/auth"
+	"github.com/Congmoow/UniMart/api/internal/contract"
+	"github.com/Congmoow/UniMart/api/internal/store"
+	"github.com/go-chi/chi/v5"
+	"golang.org/x/crypto/bcrypt"
+)
+
+// emptyStore implements store.Store with "not found" defaults so each test only
+// overrides the methods its scenario touches.
+type emptyStore struct{}
+
+func (emptyStore) CreateUser(context.Context, string, string, string, string) (store.User, error) {
+	return store.User{}, nil
+}
+
+func (emptyStore) FindUserByStudentIDOrPhone(context.Context, string) (store.User, error) {
+	return store.User{}, store.ErrNotFound
+}
+
+func (emptyStore) FindUserByID(context.Context, int64) (store.User, error) {
+	return store.User{}, store.ErrNotFound
+}
+
+func (emptyStore) UpdatePassword(context.Context, int64, string, time.Time) error { return nil }
+
+func (emptyStore) FindProfile(context.Context, int64) (store.Profile, error) {
+	return store.Profile{}, store.ErrNotFound
+}
+
+func (emptyStore) CreateRefreshSession(context.Context, int64, string, string, string, time.Time) error {
+	return nil
+}
+
+func (emptyStore) FindRefreshSession(context.Context, string) (store.RefreshSession, error) {
+	return store.RefreshSession{}, store.ErrNotFound
+}
+
+func (emptyStore) RotateRefreshSession(context.Context, string, string, string, string, time.Time, time.Time) error {
+	return nil
+}
+
+func (emptyStore) RevokeRefreshSession(context.Context, string, time.Time) error { return nil }
+
+func (emptyStore) RevokeAllRefreshSessions(context.Context, int64, time.Time) error { return nil }
+
+func (emptyStore) ListProducts(context.Context, store.ProductFilter) ([]store.Product, int64, error) {
+	return nil, 0, nil
+}
+
+func (emptyStore) ListProductsByIDs(context.Context, []int64) ([]store.Product, error) {
+	return nil, nil
+}
+
+func (emptyStore) GetProduct(context.Context, int64) (store.Product, error) {
+	return store.Product{}, store.ErrNotFound
+}
+
+func (emptyStore) CreateProduct(context.Context, int64, contract.CreateProductRequest) (int64, error) {
+	return 0, nil
+}
+
+func (emptyStore) UpdateProduct(context.Context, int64, int64, contract.UpdateProductRequest) error {
+	return nil
+}
+
+func (emptyStore) DeleteProduct(context.Context, int64, int64) error { return nil }
+
+func (emptyStore) UpdateProductStatus(context.Context, int64, int64, string) error { return nil }
+
+func (emptyStore) IncreaseView(context.Context, int64) error { return nil }
+
+func (emptyStore) ListCategories(context.Context) ([]store.Category, error) { return nil, nil }
+
+func (emptyStore) UpdateUserProfile(context.Context, int64, *string, *string, *string, *string, *string, *string, *string, *string, string) error {
+	return nil
+}
+
+func (emptyStore) CountUserProducts(context.Context, int64) (int64, int64, error) { return 0, 0, nil }
+
+func (emptyStore) ListUserProducts(context.Context, int64, string) ([]store.Product, error) {
+	return nil, nil
+}
+
+func (emptyStore) ListFavorites(context.Context, int64) ([]store.FavoriteItem, error) {
+	return nil, nil
+}
+
+func (emptyStore) AddFavorite(context.Context, int64, int64) (store.FavoriteItem, error) {
+	return store.FavoriteItem{}, nil
+}
+
+func (emptyStore) RemoveFavorite(context.Context, int64, int64) error { return nil }
+
+func (emptyStore) IsFavorited(context.Context, int64, int64) (bool, error) { return false, nil }
+
+func (emptyStore) CreateOrder(context.Context, int64, contract.CreateOrderRequest) (store.Order, error) {
+	return store.Order{}, nil
+}
+
+func (emptyStore) GetOrder(context.Context, int64) (store.Order, error) {
+	return store.Order{}, store.ErrNotFound
+}
+
+func (emptyStore) ListOrdersByBuyer(context.Context, int64) ([]store.Order, error) { return nil, nil }
+
+func (emptyStore) ListOrdersBySeller(context.Context, int64) ([]store.Order, error) {
+	return nil, nil
+}
+
+func (emptyStore) ShipOrder(context.Context, int64, int64) (store.Order, error) {
+	return store.Order{}, nil
+}
+
+func (emptyStore) CompleteOrder(context.Context, int64, int64) (store.Order, error) {
+	return store.Order{}, nil
+}
+
+func (emptyStore) CancelOrder(context.Context, int64, int64) (store.Order, error) {
+	return store.Order{}, nil
+}
+
+func (emptyStore) StartChatSession(context.Context, int64, int64) (store.ChatSession, error) {
+	return store.ChatSession{}, nil
+}
+
+func (emptyStore) ListChatSessions(context.Context, int64) ([]store.ChatSession, error) {
+	return nil, nil
+}
+
+func (emptyStore) ListChatMessages(context.Context, int64, int64) ([]store.ChatMessage, error) {
+	return nil, nil
+}
+
+func (emptyStore) SendChatMessage(context.Context, int64, int64, string) (store.ChatMessage, error) {
+	return store.ChatMessage{}, nil
+}
+
+func (emptyStore) MarkChatRead(context.Context, int64, int64) error { return nil }
+
+func (emptyStore) RecallChatMessage(context.Context, int64, int64) (store.ChatMessage, error) {
+	return store.ChatMessage{}, nil
+}
+
+func (emptyStore) AdminStatistics(context.Context) (store.AdminStats, error) {
+	return store.AdminStats{}, nil
+}
+
+func (emptyStore) AdminListUsers(context.Context, string, int, int) ([]store.User, int64, error) {
+	return nil, 0, nil
+}
+
+func (emptyStore) AdminToggleUser(context.Context, int64) (store.User, error) {
+	return store.User{}, nil
+}
+
+func (emptyStore) AdminListProducts(context.Context, string, int, int) ([]store.Product, int64, error) {
+	return nil, 0, nil
+}
+
+func (emptyStore) AdminDeleteProduct(context.Context, int64) error { return nil }
+
+func (emptyStore) AdminListOrders(context.Context, int, int) ([]store.Order, int64, error) {
+	return nil, 0, nil
+}
+
+func (emptyStore) AdminListCategories(context.Context) ([]store.Category, error) { return nil, nil }
+
+func (emptyStore) AdminCreateCategory(context.Context, string) (store.Category, error) {
+	return store.Category{}, nil
+}
+
+func (emptyStore) AdminDeleteCategory(context.Context, int64) error { return nil }
+
+func jsonRequest(method, target, body string) *http.Request {
+	return httptest.NewRequest(method, target, strings.NewReader(body))
+}
+
+func withClaims(request *http.Request, id int64) *http.Request {
+	claims := &auth.Claims{ID: id, StudentID: "20240001", Role: "USER"}
+	return request.WithContext(context.WithValue(request.Context(), ClaimsKey, claims))
+}
+
+func withParams(request *http.Request, params map[string]string) *http.Request {
+	routeCtx := chi.NewRouteContext()
+	for key, value := range params {
+		routeCtx.URLParams.Add(key, value)
+	}
+	return request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeCtx))
+}
+
+func errorEnvelopeOf(t *testing.T, response *httptest.ResponseRecorder) map[string]interface{} {
+	t.Helper()
+	var payload map[string]interface{}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode error envelope: %v", err)
+	}
+	return payload
+}
+
+func dataMap(t *testing.T, response *httptest.ResponseRecorder) map[string]interface{} {
+	t.Helper()
+	envelope := decodeEnvelope(t, response)
+	data, ok := envelope.Data.(map[string]interface{})
+	if !ok {
+		t.Fatalf("expected object data, got %T", envelope.Data)
+	}
+	return data
+}
+
+type registerStore struct {
+	emptyStore
+	createErr error
+	user      store.User
+}
+
+func (s *registerStore) CreateUser(context.Context, string, string, string, string) (store.User, error) {
+	if s.createErr != nil {
+		return store.User{}, s.createErr
+	}
+	return s.user, nil
+}
+
+func (s *registerStore) FindProfile(_ context.Context, userID int64) (store.Profile, error) {
+	return store.Profile{ID: 1, UserID: userID, Name: "Ada", Credit: 700}, nil
+}
+
+func TestRegisterCreatesSessionAndCookie(t *testing.T) {
+	s := &registerStore{user: store.User{ID: 5, StudentID: "20240001", Role: "USER", Enabled: true}}
+	h := NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	request := jsonRequest(http.MethodPost, "/api/auth/register",
+		`{"studentId":"20240001","password":"secret123","name":"Ada"}`)
+	response := httptest.NewRecorder()
+	h.Register(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	envelope := decodeEnvelope(t, response)
+	if !envelope.Success || envelope.Message != "注册成功" {
+		t.Fatalf("unexpected envelope: %+v", envelope)
+	}
+	if token, _ := dataMap(t, response)["token"].(string); token == "" {
+		t.Fatal("expected an access token in the register response")
+	}
+	found := false
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == "refreshToken" && cookie.Value != "" && cookie.HttpOnly {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("expected a refreshToken cookie")
+	}
+}
+
+func TestRegisterValidatesPayload(t *testing.T) {
+	h := NewAuthHandler(&registerStore{}, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	cases := map[string]string{
+		"short password": `{"studentId":"20240001","password":"123"}`,
+		"short student":  `{"studentId":"2024","password":"secret123"}`,
+		"bad phone":      `{"studentId":"20240001","password":"secret123","phone":"12345"}`,
+		"invalid json":   `{`,
+	}
+	for name, body := range cases {
+		response := httptest.NewRecorder()
+		h.Register(response, jsonRequest(http.MethodPost, "/api/auth/register", body))
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("%s: expected 400, got %d", name, response.Code)
+		}
+	}
+}
+
+func TestRegisterMapsDuplicateAccountToBadRequest(t *testing.T) {
+	s := &registerStore{createErr: store.ErrNotFound}
+	h := NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+	response := httptest.NewRecorder()
+	h.Register(response, jsonRequest(http.MethodPost, "/api/auth/register",
+		`{"studentId":"20240001","password":"secret123"}`))
+
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+}
+
+type loginStore struct {
+	emptyStore
+	user store.User
+}
+
+func (s *loginStore) FindUserByStudentIDOrPhone(context.Context, string) (store.User, error) {
+	return s.user, nil
+}
+
+func (s *loginStore) FindProfile(_ context.Context, userID int64) (store.Profile, error) {
+	return store.Profile{ID: userID, UserID: userID, Credit: 700}, nil
+}
+
+func TestLoginRejectsDisabledAccount(t *testing.T) {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("secret123"), bcrypt.MinCost)
+	s := &loginStore{user: store.User{ID: 7, StudentID: "20240001", PasswordHash: string(hash), Enabled: false}}
+	h := NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	response := httptest.NewRecorder()
+	h.Login(response, jsonRequest(http.MethodPost, "/api/auth/login",
+		`{"studentId":"20240001","password":"secret123"}`))
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for disabled account, got %d", response.Code)
+	}
+}
+
+type refreshStore struct {
+	emptyStore
+	session  store.RefreshSession
+	user     store.User
+	rotated  bool
+	fromHash string
+	toHash   string
+}
+
+func (s *refreshStore) FindRefreshSession(context.Context, string) (store.RefreshSession, error) {
+	return s.session, nil
+}
+
+func (s *refreshStore) FindUserByID(context.Context, int64) (store.User, error) {
+	return s.user, nil
+}
+
+func (s *refreshStore) RotateRefreshSession(_ context.Context, currentHash, nextHash, _, _ string, _, _ time.Time) error {
+	s.rotated = true
+	s.fromHash = currentHash
+	s.toHash = nextHash
+	return nil
+}
+
+func refreshRequest(token string) *http.Request {
+	request := httptest.NewRequest(http.MethodPost, "/api/auth/refresh", nil)
+	request.AddCookie(&http.Cookie{Name: "refreshToken", Value: token})
+	return request
+}
+
+func TestRefreshRotatesTheSessionToken(t *testing.T) {
+	s := &refreshStore{
+		session: store.RefreshSession{UserID: 7, ExpiresAt: time.Now().Add(time.Hour)},
+		user:    store.User{ID: 7, StudentID: "20240001", Enabled: true},
+	}
+	h := NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	response := httptest.NewRecorder()
+	h.Refresh(response, refreshRequest("old-token"))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if !s.rotated {
+		t.Fatal("expected the refresh session to be rotated")
+	}
+	if s.fromHash == s.toHash {
+		t.Fatal("expected the rotated session hash to change")
+	}
+	var refreshed bool
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == "refreshToken" && cookie.Value != "" && cookie.Value != "old-token" {
+			refreshed = true
+		}
+	}
+	if !refreshed {
+		t.Fatal("expected a new refreshToken cookie")
+	}
+}
+
+func TestRefreshRejectsMissingAndRevokedTokens(t *testing.T) {
+	h := NewAuthHandler(&refreshStore{}, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	response := httptest.NewRecorder()
+	h.Refresh(response, httptest.NewRequest(http.MethodPost, "/api/auth/refresh", nil))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without cookie, got %d", response.Code)
+	}
+
+	revokedAt := time.Now()
+	s := &refreshStore{session: store.RefreshSession{
+		UserID: 7, ExpiresAt: time.Now().Add(time.Hour), RevokedAt: &revokedAt,
+	}}
+	h = NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+	response = httptest.NewRecorder()
+	h.Refresh(response, refreshRequest("revoked-token"))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for revoked session, got %d", response.Code)
+	}
+}
+
+type logoutStore struct {
+	emptyStore
+	revokedHash string
+}
+
+func (s *logoutStore) RevokeRefreshSession(_ context.Context, tokenHash string, _ time.Time) error {
+	s.revokedHash = tokenHash
+	return nil
+}
+
+func TestLogoutRevokesRefreshSessionAndClearsCookie(t *testing.T) {
+	s := &logoutStore{}
+	h := NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	request := withClaims(refreshRequest("live-token"), 7)
+	response := httptest.NewRecorder()
+	h.Logout(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	if s.revokedHash == "" || s.revokedHash == "live-token" {
+		t.Fatalf("expected the refresh token hash to be revoked, got %q", s.revokedHash)
+	}
+	cleared := false
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == "refreshToken" && cookie.MaxAge < 0 {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Fatal("expected the refreshToken cookie to be cleared")
+	}
+}
+
+type meStore struct {
+	emptyStore
+	user store.User
+}
+
+func (s *meStore) FindUserByID(context.Context, int64) (store.User, error) { return s.user, nil }
+
+func TestMeFallsBackToDefaultProfile(t *testing.T) {
+	s := &meStore{user: store.User{ID: 7, StudentID: "20240001", Role: "USER"}}
+	h := NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	response := httptest.NewRecorder()
+	h.Me(response, withClaims(httptest.NewRequest(http.MethodGet, "/api/auth/me", nil), 7))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	profile, ok := dataMap(t, response)["profile"].(map[string]interface{})
+	if !ok {
+		t.Fatal("expected a profile object in the response")
+	}
+	if profile["credit"].(float64) != 700 || profile["name"] != "20240001" {
+		t.Fatalf("unexpected fallback profile: %+v", profile)
+	}
+}
+
+func TestMeRequiresClaims(t *testing.T) {
+	h := NewAuthHandler(&meStore{}, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+	response := httptest.NewRecorder()
+	h.Me(response, httptest.NewRequest(http.MethodGet, "/api/auth/me", nil))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", response.Code)
+	}
+}
+
+type resetStore struct {
+	emptyStore
+	user        store.User
+	updatedHash string
+	revokedAll  bool
+}
+
+func (s *resetStore) FindUserByID(context.Context, int64) (store.User, error) { return s.user, nil }
+
+func (s *resetStore) UpdatePassword(_ context.Context, _ int64, passwordHash string, _ time.Time) error {
+	s.updatedHash = passwordHash
+	return nil
+}
+
+func (s *resetStore) RevokeAllRefreshSessions(context.Context, int64, time.Time) error {
+	s.revokedAll = true
+	return nil
+}
+
+func TestResetPasswordRejectsWrongOldPassword(t *testing.T) {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("secret123"), bcrypt.MinCost)
+	s := &resetStore{user: store.User{ID: 7, PasswordHash: string(hash)}}
+	h := NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	response := httptest.NewRecorder()
+	h.ResetPassword(response, withClaims(jsonRequest(http.MethodPost, "/api/auth/reset-password",
+		`{"oldPassword":"wrong-one","newPassword":"newsecret"}`), 7))
+
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+	if s.updatedHash != "" || s.revokedAll {
+		t.Fatal("password must not be updated when the old password is wrong")
+	}
+}
+
+func TestResetPasswordUpdatesHashAndRevokesSessions(t *testing.T) {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("secret123"), bcrypt.MinCost)
+	s := &resetStore{user: store.User{ID: 7, PasswordHash: string(hash)}}
+	h := NewAuthHandler(s, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+
+	response := httptest.NewRecorder()
+	h.ResetPassword(response, withClaims(jsonRequest(http.MethodPost, "/api/auth/reset-password",
+		`{"oldPassword":"secret123","newPassword":"newsecret"}`), 7))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if bcrypt.CompareHashAndPassword([]byte(s.updatedHash), []byte("newsecret")) != nil {
+		t.Fatal("expected the new password to be stored as a bcrypt hash")
+	}
+	if !s.revokedAll {
+		t.Fatal("expected all refresh sessions to be revoked")
+	}
+}
+
+type productStore struct {
+	emptyStore
+	product    store.Product
+	getErr     error
+	createdFor int64
+	createCall int
+	viewed     int64
+	listFilter store.ProductFilter
+	total      int64
+}
+
+func (s *productStore) ListProducts(_ context.Context, filter store.ProductFilter) ([]store.Product, int64, error) {
+	s.listFilter = filter
+	return []store.Product{s.product}, s.total, nil
+}
+
+func (s *productStore) GetProduct(context.Context, int64) (store.Product, error) {
+	if s.getErr != nil {
+		return store.Product{}, s.getErr
+	}
+	return s.product, nil
+}
+
+func (s *productStore) CreateProduct(_ context.Context, sellerID int64, _ contract.CreateProductRequest) (int64, error) {
+	s.createdFor = sellerID
+	s.createCall++
+	return 42, nil
+}
+
+func (s *productStore) IncreaseView(_ context.Context, id int64) error {
+	s.viewed = id
+	return nil
+}
+
+func TestProductListComputesTotalPages(t *testing.T) {
+	s := &productStore{
+		product: store.Product{ID: 1, Title: "Bicycle", Price: 320, Status: "ON_SALE"},
+		total:   21,
+	}
+	h := NewProductHandler(s, nil)
+
+	response := httptest.NewRecorder()
+	h.List(response, httptest.NewRequest(http.MethodGet, "/api/products?page=0&size=20&categoryId=3&minPrice=10", nil))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	data := dataMap(t, response)
+	if data["totalPages"].(float64) != 2 || data["totalElements"].(float64) != 21 {
+		t.Fatalf("unexpected pagination: %+v", data)
+	}
+	if s.listFilter.CategoryID != 3 || s.listFilter.MinPrice != 10 {
+		t.Fatalf("expected filters to be forwarded, got %+v", s.listFilter)
+	}
+}
+
+func TestProductListRejectsInvalidPagination(t *testing.T) {
+	h := NewProductHandler(&productStore{}, nil)
+	for _, target := range []string{"/api/products?size=0", "/api/products?size=101", "/api/products?page=-1"} {
+		response := httptest.NewRecorder()
+		h.List(response, httptest.NewRequest(http.MethodGet, target, nil))
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("%s: expected 400, got %d", target, response.Code)
+		}
+	}
+}
+
+func TestProductGetMapsMissingProductToNotFound(t *testing.T) {
+	h := NewProductHandler(&productStore{getErr: store.ErrNotFound}, nil)
+
+	response := httptest.NewRecorder()
+	h.Get(response, withParams(httptest.NewRequest(http.MethodGet, "/api/products/9", nil), map[string]string{"id": "9"}))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	h.Get(response, withParams(httptest.NewRequest(http.MethodGet, "/api/products/abc", nil), map[string]string{"id": "abc"}))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid id, got %d", response.Code)
+	}
+}
+
+func TestProductCreateValidatesAndUsesClaimedSeller(t *testing.T) {
+	s := &productStore{}
+	h := NewProductHandler(s, nil)
+
+	response := httptest.NewRecorder()
+	h.Create(response, withClaims(jsonRequest(http.MethodPost, "/api/products",
+		`{"title":"","description":"","price":0}`), 7))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for incomplete payload, got %d", response.Code)
+	}
+	if s.createCall != 0 {
+		t.Fatal("store must not be called for an invalid payload")
+	}
+
+	response = httptest.NewRecorder()
+	h.Create(response, withClaims(jsonRequest(http.MethodPost, "/api/products",
+		`{"title":"Bicycle","description":"Almost new","price":320,"location":"North gate"}`), 7))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if s.createdFor != 7 {
+		t.Fatalf("expected the product to be created for the claimed seller, got %d", s.createdFor)
+	}
+	if dataMap(t, response)["id"].(float64) != 42 {
+		t.Fatal("expected the created product id in the response")
+	}
+}
+
+func TestProductMutationsRequireClaims(t *testing.T) {
+	h := NewProductHandler(&productStore{}, nil)
+	handlers := map[string]http.HandlerFunc{
+		"create": h.Create,
+		"update": h.Update,
+		"delete": h.Delete,
+		"status": h.UpdateStatus,
+	}
+	for name, handler := range handlers {
+		response := httptest.NewRecorder()
+		handler(response, withParams(jsonRequest(http.MethodPost, "/api/products/1", `{}`), map[string]string{"id": "1"}))
+		if response.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: expected 401, got %d", name, response.Code)
+		}
+	}
+}
+
+func TestProductIncreaseViewForwardsProductID(t *testing.T) {
+	s := &productStore{}
+	h := NewProductHandler(s, nil)
+
+	response := httptest.NewRecorder()
+	h.IncreaseView(response, withParams(httptest.NewRequest(http.MethodPost, "/api/products/11/view", nil), map[string]string{"id": "11"}))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	if s.viewed != 11 {
+		t.Fatalf("expected product 11 to be counted, got %d", s.viewed)
+	}
+}
+
+type orderStore struct {
+	emptyStore
+	order     store.Order
+	createErr error
+	buyerID   int64
+	completed bool
+	listBuyer bool
+	listSel   bool
+}
+
+func (s *orderStore) CreateOrder(_ context.Context, buyerID int64, _ contract.CreateOrderRequest) (store.Order, error) {
+	s.buyerID = buyerID
+	if s.createErr != nil {
+		return store.Order{}, s.createErr
+	}
+	return s.order, nil
+}
+
+func (s *orderStore) GetOrder(context.Context, int64) (store.Order, error) { return s.order, nil }
+
+func (s *orderStore) ListOrdersByBuyer(context.Context, int64) ([]store.Order, error) {
+	s.listBuyer = true
+	return []store.Order{s.order}, nil
+}
+
+func (s *orderStore) ListOrdersBySeller(context.Context, int64) ([]store.Order, error) {
+	s.listSel = true
+	return []store.Order{s.order}, nil
+}
+
+func (s *orderStore) CompleteOrder(context.Context, int64, int64) (store.Order, error) {
+	s.completed = true
+	completedOrder := s.order
+	completedOrder.Status = "COMPLETED"
+	return completedOrder, nil
+}
+
+func TestOrderCreateValidatesPhoneAndMapsDomainErrors(t *testing.T) {
+	s := &orderStore{}
+	h := NewOrderHandler(s)
+
+	response := httptest.NewRecorder()
+	h.Create(response, withClaims(jsonRequest(http.MethodPost, "/api/orders",
+		`{"productId":3,"meetLocation":"Gate","contactName":"Ada","contactPhone":"123"}`), 7))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid phone, got %d", response.Code)
+	}
+
+	s.createErr = &store.DomainError{Status: http.StatusConflict, Message: "商品已售出"}
+	response = httptest.NewRecorder()
+	h.Create(response, withClaims(jsonRequest(http.MethodPost, "/api/orders",
+		`{"productId":3,"meetLocation":"Gate","contactName":"Ada","contactPhone":"13900000000"}`), 7))
+	if response.Code != http.StatusConflict {
+		t.Fatalf("expected the domain status to be used, got %d", response.Code)
+	}
+	if errorEnvelopeOf(t, response)["message"] != "商品已售出" {
+		t.Fatal("expected the domain message to be returned")
+	}
+	if s.buyerID != 7 {
+		t.Fatalf("expected buyer 7, got %d", s.buyerID)
+	}
+}
+
+func TestOrderDetailForbidsUnrelatedUsers(t *testing.T) {
+	s := &orderStore{order: store.Order{ID: 9, BuyerID: 7, SellerID: 8, Status: "PENDING"}}
+	h := NewOrderHandler(s)
+
+	response := httptest.NewRecorder()
+	h.GetDetail(response, withClaims(withParams(httptest.NewRequest(http.MethodGet, "/api/orders/9", nil),
+		map[string]string{"id": "9"}), 99))
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	h.GetDetail(response, withClaims(withParams(httptest.NewRequest(http.MethodGet, "/api/orders/9", nil),
+		map[string]string{"id": "9"}), 8))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected the seller to read the order, got %d", response.Code)
+	}
+}
+
+func TestOrderCompleteReturnsTransitionedStatus(t *testing.T) {
+	s := &orderStore{order: store.Order{ID: 9, BuyerID: 7, SellerID: 8, Status: "SHIPPED"}}
+	h := NewOrderHandler(s)
+
+	response := httptest.NewRecorder()
+	h.Complete(response, withClaims(withParams(httptest.NewRequest(http.MethodPost, "/api/orders/9/complete", nil),
+		map[string]string{"id": "9"}), 7))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	if !s.completed {
+		t.Fatal("expected the store transition to run")
+	}
+	if dataMap(t, response)["status"] != "COMPLETED" {
+		t.Fatalf("unexpected status payload: %+v", dataMap(t, response))
+	}
+}
+
+func TestOrderListFiltersByStatusAndRole(t *testing.T) {
+	s := &orderStore{order: store.Order{ID: 1, Status: "PENDING"}}
+	h := NewOrderHandler(s)
+
+	response := httptest.NewRecorder()
+	h.ListMine(response, withClaims(httptest.NewRequest(http.MethodGet, "/api/orders/me?status=SHIPPED", nil), 7))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	if !s.listBuyer {
+		t.Fatal("expected buyer orders to be queried by default")
+	}
+	if items, ok := decodeEnvelope(t, response).Data.([]interface{}); !ok || len(items) != 0 {
+		t.Fatalf("expected the status filter to drop pending orders, got %+v", decodeEnvelope(t, response).Data)
+	}
+
+	response = httptest.NewRecorder()
+	h.ListMine(response, withClaims(httptest.NewRequest(http.MethodGet, "/api/orders/me?role=SELL", nil), 7))
+	if !s.listSel {
+		t.Fatal("expected seller orders to be queried when role=SELL")
+	}
+}
+
+type chatStore struct {
+	emptyStore
+	session     store.ChatSession
+	message     store.ChatMessage
+	startErr    error
+	recallErr   error
+	sentContent string
+	readSession int64
+}
+
+func (s *chatStore) StartChatSession(context.Context, int64, int64) (store.ChatSession, error) {
+	if s.startErr != nil {
+		return store.ChatSession{}, s.startErr
+	}
+	return s.session, nil
+}
+
+func (s *chatStore) ListChatSessions(context.Context, int64) ([]store.ChatSession, error) {
+	return []store.ChatSession{s.session}, nil
+}
+
+func (s *chatStore) ListChatMessages(context.Context, int64, int64) ([]store.ChatMessage, error) {
+	return []store.ChatMessage{s.message}, nil
+}
+
+func (s *chatStore) SendChatMessage(_ context.Context, _ int64, _ int64, content string) (store.ChatMessage, error) {
+	s.sentContent = content
+	return s.message, nil
+}
+
+func (s *chatStore) MarkChatRead(_ context.Context, _ int64, sessionID int64) error {
+	s.readSession = sessionID
+	return nil
+}
+
+func (s *chatStore) RecallChatMessage(context.Context, int64, int64) (store.ChatMessage, error) {
+	if s.recallErr != nil {
+		return store.ChatMessage{}, s.recallErr
+	}
+	recalled := s.message
+	recalled.IsRecalled = true
+	return recalled, nil
+}
+
+func TestChatStartMapsDomainError(t *testing.T) {
+	s := &chatStore{startErr: &store.DomainError{Status: http.StatusBadRequest, Message: "不能和自己聊天"}}
+	h := NewChatHandler(s, nil)
+
+	response := httptest.NewRecorder()
+	h.Start(response, withClaims(jsonRequest(http.MethodPost, "/api/chat/start", `{"productId":3}`), 7))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+	if errorEnvelopeOf(t, response)["message"] != "不能和自己聊天" {
+		t.Fatal("expected the domain message to be returned")
+	}
+}
+
+func TestChatSendRejectsEmptyContent(t *testing.T) {
+	s := &chatStore{}
+	h := NewChatHandler(s, nil)
+
+	response := httptest.NewRecorder()
+	h.Send(response, withClaims(jsonRequest(http.MethodPost, "/api/chat/messages", `{"sessionId":3,"content":""}`), 7))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+	if s.sentContent != "" {
+		t.Fatal("store must not be called for an empty message")
+	}
+}
+
+func TestChatSendReturnsPersistedMessage(t *testing.T) {
+	s := &chatStore{message: store.ChatMessage{ID: 11, SessionID: 3, SenderID: 7, Content: "hi", Type: "TEXT"}}
+	h := NewChatHandler(s, nil)
+
+	response := httptest.NewRecorder()
+	h.Send(response, withClaims(jsonRequest(http.MethodPost, "/api/chat/messages", `{"sessionId":3,"content":"hi"}`), 7))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	data := dataMap(t, response)
+	if data["content"] != "hi" || data["sessionId"].(float64) != 3 {
+		t.Fatalf("unexpected message payload: %+v", data)
+	}
+	if s.sentContent != "hi" {
+		t.Fatalf("expected the content to be persisted, got %q", s.sentContent)
+	}
+}
+
+func TestChatMessagesRejectInvalidSessionID(t *testing.T) {
+	h := NewChatHandler(&chatStore{}, nil)
+	response := httptest.NewRecorder()
+	h.Messages(response, withClaims(withParams(httptest.NewRequest(http.MethodGet, "/api/chat/sessions/x/messages", nil),
+		map[string]string{"sessionId": "x"}), 7))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+}
+
+func TestChatMarkReadAndRecall(t *testing.T) {
+	s := &chatStore{message: store.ChatMessage{ID: 11, SessionID: 3, SenderID: 7}}
+	h := NewChatHandler(s, nil)
+
+	response := httptest.NewRecorder()
+	h.MarkRead(response, withClaims(withParams(httptest.NewRequest(http.MethodPost, "/api/chat/sessions/3/read", nil),
+		map[string]string{"sessionId": "3"}), 7))
+	if response.Code != http.StatusOK || s.readSession != 3 {
+		t.Fatalf("expected session 3 to be marked read, got status %d and session %d", response.Code, s.readSession)
+	}
+
+	response = httptest.NewRecorder()
+	h.Recall(response, withClaims(withParams(httptest.NewRequest(http.MethodPost, "/api/chat/messages/11/recall", nil),
+		map[string]string{"messageId": "11"}), 7))
+	if response.Code != http.StatusOK || dataMap(t, response)["isRecalled"] != true {
+		t.Fatalf("expected the message to be recalled, got %d: %s", response.Code, response.Body.String())
+	}
+
+	s.recallErr = &store.DomainError{Status: http.StatusForbidden, Message: "只能撤回自己的消息"}
+	response = httptest.NewRecorder()
+	h.Recall(response, withClaims(withParams(httptest.NewRequest(http.MethodPost, "/api/chat/messages/11/recall", nil),
+		map[string]string{"messageId": "11"}), 7))
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", response.Code)
+	}
+}
+
+type favoriteStore struct {
+	emptyStore
+	product    store.Product
+	addCalls   int
+	removeCall int
+}
+
+func (s *favoriteStore) GetProduct(context.Context, int64) (store.Product, error) {
+	if s.product.ID == 0 {
+		return store.Product{}, store.ErrNotFound
+	}
+	return s.product, nil
+}
+
+func (s *favoriteStore) AddFavorite(context.Context, int64, int64) (store.FavoriteItem, error) {
+	s.addCalls++
+	return store.FavoriteItem{ID: 1, UserID: 7, ProductID: 3, Product: s.product}, nil
+}
+
+func (s *favoriteStore) RemoveFavorite(context.Context, int64, int64) error {
+	s.removeCall++
+	return nil
+}
+
+func (s *favoriteStore) ListFavorites(context.Context, int64) ([]store.FavoriteItem, error) {
+	return []store.FavoriteItem{{ID: 1, UserID: 7, ProductID: 3, Product: s.product}}, nil
+}
+
+func TestFavoriteAddRejectsUnknownProduct(t *testing.T) {
+	s := &favoriteStore{}
+	h := NewFavoriteHandler(s)
+
+	response := httptest.NewRecorder()
+	h.Add(response, withClaims(withParams(httptest.NewRequest(http.MethodPost, "/api/favorites/3", nil),
+		map[string]string{"productId": "3"}), 7))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", response.Code)
+	}
+	if s.addCalls != 0 {
+		t.Fatal("store must not add a favorite for a missing product")
+	}
+}
+
+func TestFavoriteAddRemoveAndList(t *testing.T) {
+	s := &favoriteStore{product: store.Product{ID: 3, Title: "Bicycle"}}
+	h := NewFavoriteHandler(s)
+
+	response := httptest.NewRecorder()
+	h.Add(response, withClaims(withParams(httptest.NewRequest(http.MethodPost, "/api/favorites/3", nil),
+		map[string]string{"productId": "3"}), 7))
+	if response.Code != http.StatusOK || s.addCalls != 1 {
+		t.Fatalf("expected the favorite to be added, got %d", response.Code)
+	}
+	if product, ok := dataMap(t, response)["product"].(map[string]interface{}); !ok || product["title"] != "Bicycle" {
+		t.Fatalf("unexpected favorite payload: %s", response.Body.String())
+	}
+
+	response = httptest.NewRecorder()
+	h.Remove(response, withClaims(withParams(httptest.NewRequest(http.MethodDelete, "/api/favorites/3", nil),
+		map[string]string{"productId": "3"}), 7))
+	if response.Code != http.StatusOK || s.removeCall != 1 {
+		t.Fatalf("expected the favorite to be removed, got %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	h.List(response, withClaims(httptest.NewRequest(http.MethodGet, "/api/favorites", nil), 7))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	if items, ok := decodeEnvelope(t, response).Data.([]interface{}); !ok || len(items) != 1 {
+		t.Fatalf("expected one favorite, got %+v", decodeEnvelope(t, response).Data)
+	}
+}
+
+type userStore struct {
+	emptyStore
+	user store.User
+}
+
+func (s *userStore) FindUserByID(context.Context, int64) (store.User, error) {
+	if s.user.ID == 0 {
+		return store.User{}, store.ErrNotFound
+	}
+	return s.user, nil
+}
+
+func TestUserProfileNotFound(t *testing.T) {
+	h := NewUserHandler(&userStore{})
+	response := httptest.NewRecorder()
+	h.GetProfile(response, withParams(httptest.NewRequest(http.MethodGet, "/api/users/5", nil), map[string]string{"userId": "5"}))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", response.Code)
+	}
+}
+
+func TestUserUpdateProfileValidatesPhone(t *testing.T) {
+	s := &userStore{user: store.User{ID: 7, StudentID: "20240001"}}
+	h := NewUserHandler(s)
+
+	response := httptest.NewRecorder()
+	h.UpdateProfile(response, withClaims(jsonRequest(http.MethodPut, "/api/users/me", `{"phone":"123"}`), 7))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	h.UpdateProfile(response, withClaims(jsonRequest(http.MethodPut, "/api/users/me", `{"phone":"13900000000","name":"Ada"}`), 7))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if dataMap(t, response)["studentId"] != "20240001" {
+		t.Fatal("expected the updated profile to be returned")
+	}
+}
+
+type adminStore struct {
+	emptyStore
+	stats     store.AdminStats
+	usersPage int
+	usersSize int
+	deleteErr error
+}
+
+func (s *adminStore) AdminStatistics(context.Context) (store.AdminStats, error) {
+	return s.stats, nil
+}
+
+func (s *adminStore) AdminListUsers(_ context.Context, _ string, page, size int) ([]store.User, int64, error) {
+	s.usersPage = page
+	s.usersSize = size
+	return []store.User{{ID: 7, StudentID: "20240001", Enabled: true}}, 1, nil
+}
+
+func (s *adminStore) AdminCreateCategory(_ context.Context, name string) (store.Category, error) {
+	return store.Category{ID: 1, Name: name}, nil
+}
+
+func (s *adminStore) AdminDeleteCategory(context.Context, int64) error { return s.deleteErr }
+
+func TestAdminStatisticsReturnsCounters(t *testing.T) {
+	s := &adminStore{stats: store.AdminStats{TotalUsers: 10, TotalProducts: 4, TotalOrders: 2, TodayUsers: 1}}
+	h := NewAdminHandler(s)
+
+	response := httptest.NewRecorder()
+	h.Statistics(response, httptest.NewRequest(http.MethodGet, "/api/admin/statistics", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	data := dataMap(t, response)
+	if data["totalUsers"].(float64) != 10 || data["totalOrders"].(float64) != 2 {
+		t.Fatalf("unexpected statistics: %+v", data)
+	}
+}
+
+func TestAdminUsersApplyPaginationDefaults(t *testing.T) {
+	s := &adminStore{}
+	h := NewAdminHandler(s)
+
+	response := httptest.NewRecorder()
+	h.Users(response, httptest.NewRequest(http.MethodGet, "/api/admin/users", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	if s.usersPage != 1 || s.usersSize != 20 {
+		t.Fatalf("expected page 1 / size 20 defaults, got %d / %d", s.usersPage, s.usersSize)
+	}
+	if dataMap(t, response)["pageSize"].(float64) != 20 {
+		t.Fatal("expected pageSize in the response")
+	}
+}
+
+func TestAdminMutationsValidateIDsAndNames(t *testing.T) {
+	h := NewAdminHandler(&adminStore{})
+
+	response := httptest.NewRecorder()
+	h.ToggleUser(response, withParams(httptest.NewRequest(http.MethodPut, "/api/admin/users/x/toggle-status", nil),
+		map[string]string{"userId": "x"}))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	h.CreateCategory(response, jsonRequest(http.MethodPost, "/api/admin/categories", `{"name":""}`))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	h.CreateCategory(response, jsonRequest(http.MethodPost, "/api/admin/categories", `{"name":"新分类"}`))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+
+	s := &adminStore{deleteErr: &store.DomainError{Status: http.StatusNotFound, Message: "分类不存在"}}
+	h = NewAdminHandler(s)
+	response = httptest.NewRecorder()
+	h.DeleteCategory(response, withParams(httptest.NewRequest(http.MethodDelete, "/api/admin/categories/5", nil),
+		map[string]string{"categoryId": "5"}))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("expected the domain status, got %d", response.Code)
+	}
+}
+
+func multipartUpload(t *testing.T, field, filename string, content []byte) *http.Request {
+	t.Helper()
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	part, err := writer.CreateFormFile(field, filename)
+	if err != nil {
+		t.Fatalf("create form file: %v", err)
+	}
+	if _, err = part.Write(content); err != nil {
+		t.Fatalf("write form file: %v", err)
+	}
+	if err = writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/upload/product", body)
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	return request
+}
+
+func TestUploadRejectsUnsupportedExtension(t *testing.T) {
+	h := NewUploadHandler(t.TempDir(), nil, nil)
+
+	response := httptest.NewRecorder()
+	h.ProductImage(response, multipartUpload(t, "image", "notes.txt", []byte("hello")))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+}
+
+func TestUploadPersistsFileAndReturnsURL(t *testing.T) {
+	uploadDir := t.TempDir()
+	h := NewUploadHandler(uploadDir, nil, nil)
+
+	response := httptest.NewRecorder()
+	h.ProductImage(response, multipartUpload(t, "image", "photo.jpg", []byte("jpeg-bytes")))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	url, _ := dataMap(t, response)["url"].(string)
+	if !strings.HasPrefix(url, "/uploads/products/") {
+		t.Fatalf("unexpected upload url %q", url)
+	}
+	stored := filepath.Join(uploadDir, "products", strings.TrimPrefix(url, "/uploads/products/"))
+	content, err := os.ReadFile(stored)
+	if err != nil {
+		t.Fatalf("expected the upload to be stored: %v", err)
+	}
+	if string(content) != "jpeg-bytes" {
+		t.Fatalf("unexpected stored content %q", string(content))
+	}
+}
+
+func TestUploadPresignRequiresObjectStorage(t *testing.T) {
+	h := NewUploadHandler(t.TempDir(), nil, nil)
+
+	response := httptest.NewRecorder()
+	h.Presign(response, httptest.NewRequest(http.MethodPost, "/api/upload/presign?kind=products&filename=a.jpg", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d", response.Code)
+	}
+}
+
+func TestServeObjectFallsBackToNotFoundWithoutObjectStorage(t *testing.T) {
+	h := NewUploadHandler(t.TempDir(), nil, nil)
+	response := httptest.NewRecorder()
+	h.ServeObject(response, httptest.NewRequest(http.MethodGet, "/uploads/products/a.jpg", nil))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", response.Code)
+	}
+}
