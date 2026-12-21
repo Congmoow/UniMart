@@ -1,7 +1,7 @@
-import { ProductStatus } from '@campus-market/shared';
 import { z } from 'zod';
+import { ProductStatus } from './constants';
 
-const phonePattern = /^1[3-9]\d{9}$/;
+export const phonePattern = /^1[3-9]\d{9}$/;
 
 const trimmedString = (label: string, max: number) =>
   z
@@ -14,13 +14,16 @@ const optionalText = (max: number) =>
   z.string().trim().max(max, `长度不能超过 ${max} 个字符`).optional();
 
 const optionalNullableText = (max: number) =>
-  z.union([z.string(), z.null(), z.undefined()]).transform((value) => {
-    if (typeof value !== 'string') {
-      return value ?? undefined;
-    }
+  z
+    .union([z.string(), z.null(), z.undefined()])
+    .transform((value) => {
+      if (typeof value !== 'string') {
+        return value ?? undefined;
+      }
 
-    return value.trim();
-  }).pipe(z.string().max(max, `长度不能超过 ${max} 个字符`).optional().nullable());
+      return value.trim();
+    })
+    .pipe(z.string().max(max, `长度不能超过 ${max} 个字符`).optional().nullable());
 
 export const registerSchema = z.object({
   studentId: trimmedString('学号', 20).min(8, '学号长度不能少于 8 个字符'),

@@ -11,7 +11,6 @@ const coreCoverageFrom = [
   'src/utils/auth-cookie.util.ts',
   'src/utils/password.util.ts',
   'src/utils/refresh-token.util.ts',
-  'src/validation/request-schemas.ts',
 ];
 
 module.exports = {

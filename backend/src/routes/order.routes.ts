@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createOrderSchema, myOrdersQuerySchema } from '@unimart/shared';
 import { OrderController } from '../controllers/order.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import {
@@ -7,10 +8,6 @@ import {
   validateParams,
   validateQuery,
 } from '../middlewares/validation.middleware';
-import {
-  createOrderSchema,
-  myOrdersQuerySchema,
-} from '../validation/request-schemas';
 
 const router = Router();
 const orderController = new OrderController();

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { User, Lock, Mail, ArrowRight, X, KeyRound, ArrowLeft, Phone } from 'lucide-react';
+import { loginSchema, registerSchema } from '@unimart/shared';
 import { authApi } from '../api';
 import { setAuthSession } from '../lib/auth';
 import happyStudent from '../assets/storyset-happy-student.svg';
@@ -65,19 +66,28 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
     e.preventDefault();
     setError('');
     setSuccess('');
-    setLoading(true);
 
-    try {
-      let res;
-      if (isForgot) {
-        setError('暂不支持未登录直接重置密码，请联系管理员，或先登录后在个人中心修改密码。');
+    if (isForgot) {
+      setError('暂不支持未登录直接重置密码，请联系管理员，或先登录后在个人中心修改密码。');
+      return;
+    }
+
+    // 与后端共用 @unimart/shared 中的同一份 Zod schema，保持校验规则一致
+    if (isLogin) {
+      const parsed = loginSchema.safeParse({
+        studentId: formData.studentId,
+        password: formData.password,
+      });
+      if (!parsed.success) {
+        setError(parsed.error.issues[0]?.message || '请检查表单填写');
         return;
       }
 
-      if (isLogin) {
-        res = await authApi.login({
-          studentId: formData.studentId,
-          password: formData.password,
+      setLoading(true);
+      try {
+        const res = await authApi.login({
+          studentId: parsed.data.studentId,
+          password: parsed.data.password,
         });
         if (res.success) {
           setAuthSession(res.data.token, res.data.user);
@@ -86,22 +96,49 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
         } else {
           setError('账号或密码错误');
         }
+      } catch (err: any) {
+        handleRequestError(err);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    const parsed = registerSchema.safeParse({
+      studentId: formData.studentId,
+      password: formData.password,
+      phone: formData.phone.trim() || undefined,
+      name: formData.name.trim() || undefined,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message || '请检查表单填写');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await authApi.register({
+        studentId: parsed.data.studentId,
+        password: parsed.data.password,
+        phone: parsed.data.phone,
+        name: parsed.data.name,
+      });
+      if (res.success) {
+        setAuthSession(res.data.token, res.data.user);
+        onLoginSuccess();
+        onClose();
       } else {
-        res = await authApi.register({
-          studentId: formData.studentId,
-          password: formData.password,
-          phone: formData.phone,
-          name: formData.name,
-        });
-        if (res.success) {
-          setAuthSession(res.data.token, res.data.user);
-          onLoginSuccess();
-          onClose();
-        } else {
-          setError('注册信息有误，学号或手机号可能已被注册');
-        }
+        setError('注册信息有误，学号或手机号可能已被注册');
       }
     } catch (err: any) {
+      handleRequestError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRequestError = (err: any) => {
+    try {
       const status = err.response?.status;
       const errorMessage = err.response?.data?.message || err.message;
 
@@ -118,8 +155,8 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
           setError(errorMessage || '注册失败，请稍后重试');
         }
       }
-    } finally {
-      setLoading(false);
+    } catch {
+      setError('请求失败，请稍后重试');
     }
   };
 

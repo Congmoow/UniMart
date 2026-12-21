@@ -68,3 +68,38 @@ describe('AuthModal forgot-password flow', () => {
     });
   });
 });
+
+describe('AuthModal register validation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('validates register form with the shared Zod schema before calling the API', async () => {
+    const { authApi } = await import('../../api');
+    const user = userEvent.setup();
+
+    render(
+      <AuthModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onLoginSuccess={vi.fn()}
+      />
+    );
+
+    await act(async () => {
+      await user.click(screen.getByRole('button', { name: '去注册' }));
+    });
+
+    await user.type(screen.getByPlaceholderText('如：2023b46037'), '2023b46037');
+    await user.type(screen.getByPlaceholderText('请输入密码'), '123');
+
+    await act(async () => {
+      await user.click(screen.getByRole('button', { name: '立即注册' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('密码长度不能少于 6 位')).toBeInTheDocument();
+      expect(authApi.register).not.toHaveBeenCalled();
+    });
+  });
+});

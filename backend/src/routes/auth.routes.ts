@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { AuthController } from '../controllers/auth.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import { validateBody } from '../middlewares/validation.middleware';
-import { loginSchema, registerSchema, resetPasswordSchema } from '../validation/request-schemas';
+import { loginSchema, registerSchema, resetPasswordSchema } from '@unimart/shared';
 
 const router = Router();
 const authController = new AuthController();

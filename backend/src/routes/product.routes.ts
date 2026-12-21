@@ -1,5 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import {
+  createProductSchema,
+  updateProductSchema,
+  updateProductStatusSchema,
+  userIdParamSchema,
+} from '@unimart/shared';
 import { ProductController } from '../controllers/product.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import {
@@ -8,12 +14,6 @@ import {
   validateParams,
   validateQuery,
 } from '../middlewares/validation.middleware';
-import {
-  createProductSchema,
-  updateProductSchema,
-  updateProductStatusSchema,
-  userIdParamSchema,
-} from '../validation/request-schemas';
 
 const router = Router();
 const productController = new ProductController();

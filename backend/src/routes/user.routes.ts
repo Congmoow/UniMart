@@ -1,4 +1,9 @@
 import { Router } from 'express';
+import {
+  updateProfileSchema,
+  userIdParamSchema,
+  userProductsQuerySchema,
+} from '@unimart/shared';
 import { UserController } from '../controllers/user.controller';
 import { authenticate } from '../middlewares/auth.middleware';
 import {
@@ -6,11 +11,6 @@ import {
   validateParams,
   validateQuery,
 } from '../middlewares/validation.middleware';
-import {
-  updateProfileSchema,
-  userIdParamSchema,
-  userProductsQuerySchema,
-} from '../validation/request-schemas';
 
 const router = Router();
 const userController = new UserController();
