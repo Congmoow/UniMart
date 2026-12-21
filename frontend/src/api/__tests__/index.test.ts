@@ -1,13 +1,5 @@
 ﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  authApi,
-  productApi,
-  userApi,
-  orderApi,
-  chatApi,
-  fileApi,
-  favoriteApi,
-} from '../index';
+import { authApi, productApi, userApi, orderApi, chatApi, fileApi, favoriteApi } from '../index';
 import request from '../axios';
 import type {
   LoginRequest,
@@ -102,6 +94,19 @@ describe('API Client Type Safety', () => {
       await productApi.getLatest();
 
       expect(request.get).toHaveBeenCalledWith('/products/latest');
+    });
+
+    it('should get search suggestions', async () => {
+      (request.get as any).mockResolvedValue({
+        success: true,
+        data: [{ id: 1, title: 'Bike' }],
+      });
+
+      await productApi.getSuggestions('bik', 5);
+
+      expect(request.get).toHaveBeenCalledWith('/products/suggestions', {
+        params: { q: 'bik', limit: 5 },
+      });
     });
 
     it('should get product list with params', async () => {
@@ -299,20 +304,63 @@ describe('API Client Type Safety', () => {
   });
 
   describe('fileApi', () => {
-    it('should upload image with correct type', async () => {
+    it('uploads directly via presigned PUT and notifies complete endpoint', async () => {
+      const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+      vi.stubGlobal('fetch', fetchMock);
+
+      (request.post as any)
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            uploadUrl: 'http://localhost/minio/unimart-uploads/products/123-test.jpg?sig=1',
+            url: '/uploads/products/123-test.jpg',
+            key: 'products/123-test.jpg',
+            filename: '123-test.jpg',
+            method: 'PUT',
+            expiresIn: 900,
+          },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { url: '/uploads/products/123-test.jpg', filename: '123-test.jpg' },
+        });
+
+      const result = await fileApi.uploadImage(file, 'product');
+
+      expect(request.post).toHaveBeenNthCalledWith(1, '/upload/presign', undefined, {
+        params: { kind: 'products', filename: 'test.jpg' },
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://localhost/minio/unimart-uploads/products/123-test.jpg?sig=1',
+        expect.objectContaining({ method: 'PUT', body: file }),
+      );
+      expect(request.post).toHaveBeenNthCalledWith(2, '/upload/complete', {
+        kind: 'products',
+        filename: '123-test.jpg',
+      });
+      expect(result.data.url).toBe('/uploads/products/123-test.jpg');
+      vi.unstubAllGlobals();
+    });
+
+    it('falls back to multipart upload when presign returns 503', async () => {
       const file = new File(['test'], 'test.jpg', { type: 'image/jpeg' });
 
-      (request.post as any).mockResolvedValue({
-        success: true,
-        data: { url: '/uploads/test.jpg' },
-      });
+      (request.post as any)
+        .mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { url: '/uploads/products/test.jpg', filename: 'test.jpg' },
+        });
 
       await fileApi.uploadImage(file, 'product');
 
-      expect(request.post).toHaveBeenCalled();
-      const callArgs = (request.post as any).mock.calls[0];
-      expect(callArgs[0]).toBe('/upload/product');
-      expect(callArgs[1]).toBeInstanceOf(FormData);
+      expect(request.post).toHaveBeenNthCalledWith(1, '/upload/presign', undefined, {
+        params: { kind: 'products', filename: 'test.jpg' },
+      });
+      const fallbackCall = (request.post as any).mock.calls[1];
+      expect(fallbackCall[0]).toBe('/upload/product');
+      expect(fallbackCall[1]).toBeInstanceOf(FormData);
     });
   });
 
@@ -351,4 +399,3 @@ describe('API Client Type Safety', () => {
     });
   });
 });
-

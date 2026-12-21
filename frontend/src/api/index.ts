@@ -1,4 +1,5 @@
-﻿import request from './axios';
+﻿import axios from 'axios';
+import request from './axios';
 import type {
   AdminCategoryListItem,
   AdminOrderListResponse,
@@ -18,17 +19,40 @@ import type {
   Order,
   OrderWithDetails,
   PageResponse,
+  PresignUploadResponse,
   Product,
   ProductListItem,
   ProductWithDetails,
   RegisterRequest,
   ResetPasswordRequest,
+  SearchSuggestion,
   SendMessageRequest,
   UpdateProductRequest,
   UpdateProfileRequest,
   UploadResponse,
   User,
 } from '@unimart/shared';
+
+function uploadKindForType(type: 'avatar' | 'product' | 'chat'): 'avatars' | 'products' | 'chat' {
+  if (type === 'avatar') return 'avatars';
+  if (type === 'product') return 'products';
+  return 'chat';
+}
+
+function uploadMultipartFallback(
+  file: File,
+  type: 'avatar' | 'product' | 'chat',
+): Promise<ApiResponse<UploadResponse>> {
+  const formData = new FormData();
+  const fieldName = type === 'avatar' ? 'avatar' : 'image';
+  formData.append(fieldName, file);
+
+  return request.post(`/upload/${type}`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+}
 
 export const authApi = {
   login: (data: LoginRequest): Promise<ApiResponse<AuthResponse>> =>
@@ -44,45 +68,43 @@ export const authApi = {
 };
 
 export const productApi = {
-  getLatest: (): Promise<ApiResponse<ProductListItem[]>> =>
-    request.get('/products/latest'),
+  getLatest: (): Promise<ApiResponse<ProductListItem[]>> => request.get('/products/latest'),
+
+  getSuggestions: (q: string, limit = 8): Promise<ApiResponse<SearchSuggestion[]>> =>
+    request.get('/products/suggestions', { params: { q, limit } }),
 
   getList: (params: {
     categoryId?: number;
     keyword?: string;
+    location?: string;
     minPrice?: number;
     maxPrice?: number;
     sort?: string;
     page?: number;
     size?: number;
-  }): Promise<ApiResponse<PageResponse<ProductListItem>>> =>
-    request.get('/products', { params }),
+  }): Promise<ApiResponse<PageResponse<ProductListItem>>> => request.get('/products', { params }),
 
   getDetail: (id: number): Promise<ApiResponse<ProductWithDetails>> =>
     request.get(`/products/${id}`),
 
-  increaseView: (id: number): Promise<ApiResponse<void>> =>
-    request.post(`/products/${id}/view`),
+  increaseView: (id: number): Promise<ApiResponse<void>> => request.post(`/products/${id}/view`),
 
-  create: (data: CreateProductRequest): Promise<ApiResponse<ProductWithDetails>> =>
+  create: (data: CreateProductRequest): Promise<ApiResponse<{ id: number }>> =>
     request.post('/products', data),
 
-  update: (id: number, data: UpdateProductRequest): Promise<ApiResponse<ProductWithDetails>> =>
+  update: (id: number, data: UpdateProductRequest): Promise<ApiResponse<void>> =>
     request.put(`/products/${id}`, data),
 
-  delete: (id: number): Promise<ApiResponse<void>> =>
-    request.delete(`/products/${id}`),
+  delete: (id: number): Promise<ApiResponse<void>> => request.delete(`/products/${id}`),
 
-  getCategories: (): Promise<ApiResponse<Category[]>> =>
-    request.get('/categories'),
+  getCategories: (): Promise<ApiResponse<Category[]>> => request.get('/categories'),
 
   updateStatus: (id: number, status: string): Promise<ApiResponse<Product>> =>
     request.patch(`/products/${id}/status`, { status }),
 };
 
 export const userApi = {
-  getProfile: (id: number): Promise<ApiResponse<User>> =>
-    request.get(`/users/${id}`),
+  getProfile: (id: number): Promise<ApiResponse<User>> => request.get(`/users/${id}`),
 
   getMyProducts: (status?: string): Promise<ApiResponse<ProductListItem[]>> =>
     request.get('/users/me/products', { params: { status } }),
@@ -98,35 +120,27 @@ export const orderApi = {
   create: (data: CreateOrderRequest): Promise<ApiResponse<OrderWithDetails>> =>
     request.post('/orders', data),
 
-  getDetail: (id: number): Promise<ApiResponse<OrderWithDetails>> =>
-    request.get(`/orders/${id}`),
+  getDetail: (id: number): Promise<ApiResponse<OrderWithDetails>> => request.get(`/orders/${id}`),
 
   getMyOrders: (role?: string, status?: string): Promise<ApiResponse<OrderWithDetails[]>> =>
     request.get('/orders/me', { params: { role, status } }),
 
-  confirm: (id: number): Promise<ApiResponse<Order>> =>
-    request.post(`/orders/${id}/confirm`),
+  ship: (id: number): Promise<ApiResponse<Order>> => request.post(`/orders/${id}/ship`),
 
-  ship: (id: number): Promise<ApiResponse<Order>> =>
-    request.post(`/orders/${id}/ship`),
+  complete: (id: number): Promise<ApiResponse<Order>> => request.post(`/orders/${id}/complete`),
 
-  complete: (id: number): Promise<ApiResponse<Order>> =>
-    request.post(`/orders/${id}/complete`),
-
-  cancel: (id: number): Promise<ApiResponse<Order>> =>
-    request.post(`/orders/${id}/cancel`),
+  cancel: (id: number): Promise<ApiResponse<Order>> => request.post(`/orders/${id}/cancel`),
 };
 
 export const chatApi = {
-  getList: (): Promise<ApiResponse<ChatSessionWithDetails[]>> =>
-    request.get('/chat/sessions'),
+  getList: (): Promise<ApiResponse<ChatSessionWithDetails[]>> => request.get('/chat/sessions'),
 
   getMessages: (sessionId: number): Promise<ApiResponse<ChatMessageWithSender[]>> =>
     request.get(`/chat/sessions/${sessionId}/messages`),
 
   sendMessage: (
     sessionId: number,
-    data: Omit<SendMessageRequest, 'sessionId'>
+    data: Omit<SendMessageRequest, 'sessionId'>,
   ): Promise<ApiResponse<ChatMessageWithSender>> =>
     request.post('/chat/messages', { ...data, sessionId }),
 
@@ -141,25 +155,51 @@ export const chatApi = {
 };
 
 export const fileApi = {
-  uploadImage: (
-    file: File,
-    type: 'avatar' | 'product' | 'chat' = 'product'
-  ): Promise<ApiResponse<UploadResponse>> => {
-    const formData = new FormData();
-    const fieldName = type === 'avatar' ? 'avatar' : 'image';
-    formData.append(fieldName, file);
+  presignUpload: (
+    kind: 'avatars' | 'products' | 'chat',
+    filename: string,
+  ): Promise<ApiResponse<PresignUploadResponse>> =>
+    request.post('/upload/presign', undefined, { params: { kind, filename } }),
 
-    return request.post(`/upload/${type}`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
+  completeUpload: (
+    kind: 'avatars' | 'products' | 'chat',
+    filename: string,
+  ): Promise<ApiResponse<UploadResponse>> => request.post('/upload/complete', { kind, filename }),
+
+  uploadImage: async (
+    file: File,
+    type: 'avatar' | 'product' | 'chat' = 'product',
+  ): Promise<ApiResponse<UploadResponse>> => {
+    const kind = uploadKindForType(type);
+    try {
+      const presign = await fileApi.presignUpload(kind, file.name);
+      if (!presign.success || !presign.data?.uploadUrl || !presign.data?.filename) {
+        return uploadMultipartFallback(file, type);
+      }
+
+      const putResponse = await fetch(presign.data.uploadUrl, {
+        method: 'PUT',
+        body: file,
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+        },
+      });
+      if (!putResponse.ok) {
+        throw new Error(`Direct upload failed with status ${putResponse.status}`);
+      }
+
+      return fileApi.completeUpload(kind, presign.data.filename);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 503) {
+        return uploadMultipartFallback(file, type);
+      }
+      throw error;
+    }
   },
 };
 
 export const favoriteApi = {
-  listMy: (): Promise<ApiResponse<FavoriteWithProduct[]>> =>
-    request.get('/favorites'),
+  listMy: (): Promise<ApiResponse<FavoriteWithProduct[]>> => request.get('/favorites'),
 
   add: (productId: number): Promise<ApiResponse<FavoriteWithProduct>> =>
     request.post(`/favorites/${productId}`),
@@ -169,15 +209,13 @@ export const favoriteApi = {
 };
 
 export const adminApi = {
-  getStatistics: (): Promise<ApiResponse<AdminStatistics>> =>
-    request.get('/admin/statistics'),
+  getStatistics: (): Promise<ApiResponse<AdminStatistics>> => request.get('/admin/statistics'),
 
   getAllUsers: (params: {
     page?: number;
     pageSize?: number;
     keyword?: string;
-  }): Promise<ApiResponse<AdminUserListResponse>> =>
-    request.get('/admin/users', { params }),
+  }): Promise<ApiResponse<AdminUserListResponse>> => request.get('/admin/users', { params }),
 
   toggleUserStatus: (userId: number): Promise<ApiResponse<AdminUserStatusUpdate>> =>
     request.put(`/admin/users/${userId}/toggle-status`),
@@ -186,8 +224,7 @@ export const adminApi = {
     page?: number;
     pageSize?: number;
     keyword?: string;
-  }): Promise<ApiResponse<AdminProductListResponse>> =>
-    request.get('/admin/products', { params }),
+  }): Promise<ApiResponse<AdminProductListResponse>> => request.get('/admin/products', { params }),
 
   deleteProduct: (productId: number): Promise<ApiResponse<void>> =>
     request.delete(`/admin/products/${productId}`),
@@ -196,13 +233,14 @@ export const adminApi = {
     page?: number;
     pageSize?: number;
     keyword?: string;
-  }): Promise<ApiResponse<AdminOrderListResponse>> =>
-    request.get('/admin/orders', { params }),
+  }): Promise<ApiResponse<AdminOrderListResponse>> => request.get('/admin/orders', { params }),
 
   getAllCategories: (): Promise<ApiResponse<AdminCategoryListItem[]>> =>
     request.get('/admin/categories'),
 
-  createCategory: (name: string): Promise<ApiResponse<Pick<AdminCategoryListItem, 'id' | 'name'>>> =>
+  createCategory: (
+    name: string,
+  ): Promise<ApiResponse<Pick<AdminCategoryListItem, 'id' | 'name'>>> =>
     request.post('/admin/categories', { name }),
 
   deleteCategory: (categoryId: number): Promise<ApiResponse<void>> =>

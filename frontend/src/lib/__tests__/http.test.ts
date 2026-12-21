@@ -21,6 +21,7 @@ describe('http client auth handling', () => {
       config.headers.Authorization ?? config.headers.get?.('Authorization');
 
     expect(authorizationHeader).toBe('Bearer token-123');
+    expect(config.headers.traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
     expect(config.withCredentials).toBe(true);
   });
 

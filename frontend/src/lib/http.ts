@@ -28,6 +28,22 @@ let httpClientAuthBridge: HttpClientAuthBridge = {
 
 type InternalHttpRequestConfig = InternalAxiosRequestConfig & HttpRequestConfig;
 
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let index = 0; index < byteLength; index += 1) {
+      bytes[index] = Math.floor(Math.random() * 256);
+    }
+  }
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+export function createTraceparent(): string {
+  return `00-${randomHex(16)}-${randomHex(8)}-01`;
+}
+
 const instance = axios.create({
   baseURL: (import.meta.env.VITE_API_URL?.trim() || '/api').replace(/\/+$/, ''),
   timeout: 10000,
@@ -67,6 +83,14 @@ async function retryRequest<T = unknown>(config: HttpRequestConfig): Promise<T> 
 instance.interceptors.request.use(
   (config: InternalHttpRequestConfig) => {
     config.withCredentials = config.withCredentials ?? true;
+    config.headers = config.headers ?? {};
+    const headers = config.headers as Record<string, string> & {
+      get?: (name: string) => string | undefined;
+    };
+
+    if (!headers.traceparent && !headers.get?.('traceparent')) {
+      headers.traceparent = createTraceparent();
+    }
 
     if (config.skipAuthToken) {
       return config;
@@ -76,11 +100,6 @@ instance.interceptors.request.use(
     if (!token) {
       return config;
     }
-
-    config.headers = config.headers ?? {};
-    const headers = config.headers as Record<string, string> & {
-      get?: (name: string) => string | undefined;
-    };
 
     if (!headers.Authorization && !headers.get?.('Authorization')) {
       headers.Authorization = `Bearer ${token}`;
@@ -95,6 +114,15 @@ instance.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const config = (error.config ?? {}) as HttpRequestConfig;
+
+    if ((error.response?.status ?? 0) >= 500) {
+      const requestId = error.response?.headers?.['x-request-id'];
+      console.error('[http] server error', {
+        status: error.response?.status,
+        url: config.url,
+        traceId: requestId,
+      });
+    }
 
     if (error.response?.status !== 401 || config.skipAuthFailureHandler) {
       return Promise.reject(error);

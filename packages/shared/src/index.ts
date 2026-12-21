@@ -5,14 +5,16 @@ export * from './constants';
 export * from './generated';
 
 /**
- * Request payloads are derived from the generated OpenAPI types so the contract
- * stays the single source of truth; `npm run check:contracts` catches drift.
+ * Request payloads and core API DTOs are derived from the generated OpenAPI
+ * types so the contract stays the single source of truth;
+ * `npm run check:contracts` catches drift.
  */
 type ApiSchemas = ApiComponents['schemas'];
 
-export interface UserProfile {
-  id: number;
-  userId: number;
+export interface UserProfile extends Omit<
+  ApiSchemas['UserProfile'],
+  'name' | 'studentId' | 'phone' | 'campus' | 'avatarUrl' | 'major' | 'grade' | 'bio'
+> {
   name?: string;
   studentId?: string;
   phone?: string | null;
@@ -23,12 +25,7 @@ export interface UserProfile {
   bio?: string;
 }
 
-export interface User {
-  id: number;
-  studentId: string;
-  phone?: string | null;
-  role?: string;
-  avatar?: string;
+export interface User extends Omit<ApiSchemas['User'], 'createdAt' | 'updatedAt' | 'profile'> {
   createdAt: Date | string;
   updatedAt: Date | string;
   profile?: UserProfile;
@@ -54,37 +51,26 @@ export interface AuthResponse {
   user: User;
 }
 
-export interface AccessTokenResponse {
-  token: string;
-}
+export type AccessTokenResponse = ApiSchemas['AccessTokenData'];
 
 export type UpdateProfileRequest = ApiSchemas['UpdateProfileRequest'];
 
 export type ResetPasswordRequest = ApiSchemas['ResetPasswordRequest'];
 
-export interface Category {
-  id: number;
-  name: string;
-  icon?: string;
-}
+export type Category = ApiSchemas['Category'];
 
-export interface ProductImage {
-  id: number;
-  productId: number;
-  url: string;
-}
+export type ProductImage = ApiSchemas['ProductImage'];
 
-export interface Product {
-  id: number;
-  title: string;
-  description: string;
-  price: number;
-  originalPrice?: number | null;
+export type ProductFacets = ApiSchemas['ProductFacets'];
+
+export type SearchSuggestion = ApiSchemas['SearchSuggestion'];
+
+export interface Product extends Omit<
+  ApiSchemas['Product'],
+  'images' | 'seller' | 'category' | 'categoryId' | 'status' | 'createdAt' | 'updatedAt'
+> {
   categoryId?: number;
-  location?: string;
   status: ProductStatus | string;
-  viewCount: number;
-  sellerId: number;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -108,17 +94,12 @@ export interface UpdateProductStatusRequest {
   status: ProductStatus | string;
 }
 
-export interface Order {
-  id: number;
-  orderNo: string;
-  productId: number;
-  buyerId: number;
-  sellerId: number;
-  priceSnapshot: number;
+export interface Order extends Omit<
+  ApiSchemas['Order'],
+  'status' | 'createdAt' | 'updatedAt' | 'meetTime'
+> {
   status: OrderStatus | string;
-  meetLocation?: string | null;
   meetTime?: Date | string | null;
-  remark?: string;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -138,23 +119,19 @@ export interface OrderWithDetails extends Order {
 
 export type CreateOrderRequest = ApiSchemas['CreateOrderRequest'];
 
-export interface ChatSession {
-  id: number;
-  productId: number;
-  buyerId: number;
-  sellerId: number;
+export interface ChatSession extends Omit<ApiSchemas['ChatSession'], 'createdAt' | 'updatedAt'> {
   createdAt: Date | string;
   updatedAt: Date | string;
 }
 
-export interface ChatMessage {
-  id: number;
-  sessionId: number;
-  senderId: number;
-  content: string;
+export interface ChatMessage extends Omit<
+  ApiSchemas['ChatMessage'],
+  'type' | 'isRead' | 'createdAt' | 'recalledAt'
+> {
   type: MessageType;
-  isRecalled: boolean;
+  isRead?: boolean;
   createdAt: Date | string;
+  recalledAt?: Date | string;
 }
 
 export interface ChatSessionWithDetails extends ChatSession {
@@ -203,112 +180,56 @@ export interface PageResponse<T> {
   totalPages: number;
   size: number;
   number: number;
+  facets?: ProductFacets;
 }
 
-export interface UploadResponse {
-  url: string;
-  filename: string;
-}
+export type UploadResponse = ApiSchemas['UploadResult'];
 
-export interface AdminOrderStatusDistributionItem {
-  status: OrderStatus | string;
-  count: number;
-}
+export type PresignUploadResponse = ApiSchemas['PresignUploadResult'];
 
-export interface AdminSalesTrendPoint {
-  date: string;
-  amount: number;
-}
+export type CompleteUploadRequest = ApiSchemas['CompleteUploadRequest'];
 
-export interface AdminUserGrowthTrendPoint {
-  month: string;
-  users: number;
-  newUsers: number;
-}
+export type AdminOrderStatusDistributionItem = ApiSchemas['AdminOrderStatusDistributionItem'];
 
-export interface AdminStatistics {
-  totalUsers: number;
-  totalProducts: number;
-  totalOrders: number;
-  activeUsers: number;
-  todayUsers: number;
-  todayProducts: number;
-  todayOrders: number;
-  orderStatusDistribution: AdminOrderStatusDistributionItem[];
-  salesTrend: AdminSalesTrendPoint[];
-  userGrowthTrend: AdminUserGrowthTrendPoint[];
-}
+export type AdminSalesTrendPoint = ApiSchemas['AdminSalesTrendPoint'];
 
-export interface AdminUserListItem {
-  id: number;
-  studentId: string;
-  phone: string | null;
-  role: string;
-  enabled: boolean;
+export type AdminUserGrowthTrendPoint = ApiSchemas['AdminUserGrowthTrendPoint'];
+
+export type AdminStatistics = ApiSchemas['AdminStatistics'];
+
+export interface AdminUserListItem extends Omit<
+  ApiSchemas['AdminUserItem'],
+  'createdAt' | 'updatedAt'
+> {
   createdAt: Date | string;
   updatedAt: Date | string;
 }
 
-export interface AdminUserStatusUpdate {
-  id: number;
-  studentId: string;
-  enabled: boolean;
-}
+export type AdminUserStatusUpdate = ApiSchemas['AdminUserStatusUpdate'];
 
-export interface AdminUserListResponse {
+export interface AdminUserListResponse extends Omit<ApiSchemas['AdminUserList'], 'users'> {
   users: AdminUserListItem[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
 }
 
-export interface AdminProductListItem {
-  id: number;
-  sellerId: number;
-  title: string;
-  description: string;
-  price: number;
+export interface AdminProductListItem extends Omit<
+  ApiSchemas['AdminProductItem'],
+  'status' | 'createdAt' | 'categoryId'
+> {
   status: ProductStatus | string;
-  viewCount: number;
-  imageUrl?: string;
+  categoryId?: number | null;
   createdAt: Date | string;
 }
 
-export interface AdminProductListResponse {
+export interface AdminProductListResponse extends Omit<ApiSchemas['AdminProductList'], 'products'> {
   products: AdminProductListItem[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
 }
 
-export interface AdminOrderListItem {
-  id: number;
-  orderNo: string;
-  buyerId: number;
-  sellerId: number;
-  productId: number;
-  status: OrderStatus | string;
-  priceSnapshot: number;
-  meetLocation?: string | null;
-  meetTime?: Date | string | null;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-}
+export type AdminOrderListItem = Order;
 
-export interface AdminOrderListResponse {
+export interface AdminOrderListResponse extends Omit<ApiSchemas['AdminOrderList'], 'orders'> {
   orders: AdminOrderListItem[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
 }
 
-export interface AdminCategoryListItem {
-  id: number;
-  name: string;
-  productCount: number;
-}
+export type AdminCategoryListItem = ApiSchemas['AdminCategoryItem'];
 
 export * from './schemas';
