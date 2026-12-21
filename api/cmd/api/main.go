@@ -115,6 +115,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	categoryHandler := handler.NewCategoryHandler(storeLayer)
 	userHandler := handler.NewUserHandler(storeLayer)
 	favoriteHandler := handler.NewFavoriteHandler(storeLayer)
+	orderHandler := handler.NewOrderHandler(storeLayer)
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
@@ -155,6 +156,18 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 		r.With(requireAuthMiddleware(manager)).Put("/me", userHandler.UpdateProfile)
 		r.Get("/{userId}", userHandler.GetProfile)
 		r.Get("/{userId}/products", userHandler.GetUserProducts)
+	})
+
+	r.Route("/api/orders", func(r chi.Router) {
+		r.Use(requireAuthMiddleware(manager))
+		r.Post("/", orderHandler.Create)
+		r.Get("/me", orderHandler.ListMine)
+		r.Get("/my/purchases", orderHandler.ListMine)
+		r.Get("/my/sales", orderHandler.ListSales)
+		r.Get("/{id}", orderHandler.GetDetail)
+		r.Post("/{id}/ship", orderHandler.Ship)
+		r.Post("/{id}/complete", orderHandler.Complete)
+		r.Post("/{id}/cancel", orderHandler.Cancel)
 	})
 
 	r.Route("/api/favorites", func(r chi.Router) {

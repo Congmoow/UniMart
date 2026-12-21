@@ -24,6 +24,8 @@ type mockStore struct {
 	total       int64
 	createdHash string
 	revokedAll  bool
+	orders      []store.Order
+	shipErr     error
 }
 
 func (m *mockStore) FindUserByStudentIDOrPhone(ctx context.Context, identifier string) (store.User, error) {
@@ -218,5 +220,56 @@ func TestFavoriteCheckReturnsBoolean(t *testing.T) {
 	data, ok := envelope.Data.(map[string]interface{})
 	if !ok || data["isFavorited"] != true {
 		t.Fatalf("expected isFavorited=true, got %+v", envelope.Data)
+	}
+}
+
+func (m *mockStore) ListOrdersByBuyer(ctx context.Context, buyerID int64) ([]store.Order, error) {
+	return m.orders, nil
+}
+
+func (m *mockStore) ListOrdersBySeller(ctx context.Context, sellerID int64) ([]store.Order, error) {
+	return m.orders, nil
+}
+
+func (m *mockStore) ShipOrder(ctx context.Context, userID, orderID int64) (store.Order, error) {
+	if m.shipErr != nil {
+		return store.Order{}, m.shipErr
+	}
+	return store.Order{ID: orderID, Status: "SHIPPED"}, nil
+}
+
+func TestOrderListEnvelope(t *testing.T) {
+	s := &mockStore{orders: []store.Order{{ID: 9, OrderNo: "ORD9", ProductID: 2, BuyerID: 7, SellerID: 8, PriceSnapshot: 320, Status: "PENDING"}}}
+	h := NewOrderHandler(s)
+	request := httptest.NewRequest(http.MethodGet, "/api/orders/me", nil)
+	request = request.WithContext(context.WithValue(request.Context(), ClaimsKey, &auth.Claims{ID: 7, StudentID: "20240001"}))
+	response := httptest.NewRecorder()
+	h.ListMine(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	envelope := decodeEnvelope(t, response)
+	items, ok := envelope.Data.([]interface{})
+	if !ok || len(items) != 1 {
+		t.Fatalf("expected one order, got %+v", envelope.Data)
+	}
+	first, _ := items[0].(map[string]interface{})
+	if first["orderNo"] != "ORD9" || first["status"] != "PENDING" {
+		t.Fatalf("unexpected order payload: %+v", first)
+	}
+}
+
+func TestOrderShipMapsDomainError(t *testing.T) {
+	s := &mockStore{shipErr: &store.DomainError{Status: 403, Message: "无权操作此订单"}}
+	h := NewOrderHandler(s)
+	request := httptest.NewRequest(http.MethodPost, "/api/orders/9/ship", nil)
+	routeCtx := chi.NewRouteContext()
+	routeCtx.URLParams.Add("id", "9")
+	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeCtx))
+	request = request.WithContext(context.WithValue(request.Context(), ClaimsKey, &auth.Claims{ID: 7, StudentID: "20240001"}))
+	response := httptest.NewRecorder()
+	h.Ship(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", response.Code)
 	}
 }

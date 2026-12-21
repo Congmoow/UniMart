@@ -93,7 +93,36 @@ type Store interface {
 	AddFavorite(ctx context.Context, userID, productID int64) (FavoriteItem, error)
 	RemoveFavorite(ctx context.Context, userID, productID int64) error
 	IsFavorited(ctx context.Context, userID, productID int64) (bool, error)
+
+	CreateOrder(ctx context.Context, buyerID int64, req contract.CreateOrderRequest) (Order, error)
+	GetOrder(ctx context.Context, orderID int64) (Order, error)
+	ListOrdersByBuyer(ctx context.Context, buyerID int64) ([]Order, error)
+	ListOrdersBySeller(ctx context.Context, sellerID int64) ([]Order, error)
+	ShipOrder(ctx context.Context, userID, orderID int64) (Order, error)
+	CompleteOrder(ctx context.Context, userID, orderID int64) (Order, error)
+	CancelOrder(ctx context.Context, userID, orderID int64) (Order, error)
 }
+
+type Order struct {
+	ID            int64
+	OrderNo       string
+	ProductID     int64
+	BuyerID       int64
+	SellerID      int64
+	PriceSnapshot float64
+	Status        string
+	MeetLocation  string
+	MeetTime      *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type DomainError struct {
+	Status  int
+	Message string
+}
+
+func (e *DomainError) Error() string { return e.Message }
 
 type FavoriteItem struct {
 	ID        int64

@@ -127,7 +127,7 @@ Browser
   ▼
 nginx (port 80)
   ├── /* → frontend/dist/ (static files)
-  ├── /api/auth/*, /api/products/*, /api/categories/*, /api/users/*, /api/favorites/* → api:8080
+  ├── /api/auth/*, /api/products/*, /api/categories/*, /api/users/*, /api/favorites/*, /api/orders/* → api:8080
   ├── /api/* → backend:3000 (remaining domains)
   └── /uploads/* → backend:3000
         │
