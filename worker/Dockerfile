@@ -1,8 +1,10 @@
-FROM rust:1.83-alpine AS codec-builder
+FROM rust:1.100-alpine AS codec-builder
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY codec-rust/Cargo.toml codec-rust/Cargo.lock ./
-RUN cargo fetch --locked
+# cargo refuses to resolve a manifest without a target, so a stub keeps the
+# dependency layer cacheable before the real sources are copied in.
+RUN mkdir -p src && echo 'fn main() {}' > src/main.rs && cargo fetch --locked
 COPY codec-rust/src ./src
 RUN cargo build --release --locked
 
