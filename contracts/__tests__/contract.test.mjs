@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 
+import Ajv from 'ajv';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import YAML from 'yaml';
@@ -16,8 +17,12 @@ const shared = require('../../packages/shared/dist/index.js');
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
 
+// OpenAPI 3.0 component schemas use draft-07 semantics for exclusiveMinimum.
+const ajvOpenApi = new Ajv({ allErrors: true, strict: false });
+addFormats(ajvOpenApi);
+
 test('OpenAPI spec exposes the core REST contract surface', () => {
-  assert.equal(spec.openapi, '3.1.0');
+  assert.equal(spec.openapi, '3.0.3');
 
   for (const pathName of [
     '/auth/register',
@@ -125,8 +130,8 @@ for (const example of payloadExamples) {
       );
     }
 
-    const validate = ajv.compile(spec.components.schemas[example.schema]);
-    assert.equal(validate(example.value), true, ajv.errorsText(validate.errors));
+    const validate = ajvOpenApi.compile(spec.components.schemas[example.schema]);
+    assert.equal(validate(example.value), true, ajvOpenApi.errorsText(validate.errors));
   });
 }
 

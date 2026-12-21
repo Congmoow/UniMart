@@ -10,12 +10,20 @@ const eventSchemaPath = path.join(
 );
 const generatedDir = path.join(root, 'packages/shared/src/generated');
 const goContractDir = path.join(root, 'worker/internal/contract');
+const apiContractDir = path.join(root, 'api/internal/contract');
 
 mkdirSync(generatedDir, { recursive: true });
 mkdirSync(goContractDir, { recursive: true });
+mkdirSync(apiContractDir, { recursive: true });
 
 execSync(
   `npx openapi-typescript "${specPath}" -o "${path.join(generatedDir, 'api.ts')}"`,
+  { cwd: root, stdio: 'inherit' },
+);
+
+const goBin = process.env.GO_BIN || 'go';
+execSync(
+  `"${goBin}" run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.5.0 -generate types -package contract -o "${path.join(root, 'api/internal/contract/openapi_gen.go')}" "${specPath}"`,
   { cwd: root, stdio: 'inherit' },
 );
 

@@ -1,4 +1,4 @@
-openapi: 3.1.0
+openapi: 3.0.3
 info:
   title: UniMart REST API
   version: 1.0.0
@@ -68,7 +68,7 @@ components:
       required: [success, message, statusCode]
       properties:
         success:
-          const: false
+          enum: [false]
         message:
           type: string
         error:
@@ -131,15 +131,17 @@ components:
           maxLength: 5000
         price:
           type: number
-          exclusiveMinimum: 0
+          minimum: 0.01
         originalPrice:
-          type: [number, 'null']
-          exclusiveMinimum: 0
+          type: number
+          nullable: true
+          minimum: 0.01
         categoryId:
           type: integer
           minimum: 1
         categoryName:
-          type: [string, 'null']
+          type: string
+          nullable: true
           maxLength: 50
         location:
           type: string
@@ -161,15 +163,17 @@ components:
           maxLength: 5000
         price:
           type: number
-          exclusiveMinimum: 0
+          minimum: 0.01
         originalPrice:
-          type: [number, 'null']
-          exclusiveMinimum: 0
+          type: number
+          nullable: true
+          minimum: 0.01
         categoryId:
           type: integer
           minimum: 1
         categoryName:
-          type: [string, 'null']
+          type: string
+          nullable: true
           maxLength: 50
         location:
           type: string
@@ -218,7 +222,8 @@ components:
           minLength: 1
           maxLength: 20
         phone:
-          type: [string, 'null']
+          type: string
+          nullable: true
           maxLength: 20
         campus:
           type: string

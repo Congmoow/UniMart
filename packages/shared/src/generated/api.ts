@@ -1090,7 +1090,7 @@ export interface components {
             data?: unknown;
         };
         ErrorResponse: {
-            /** @constant */
+            /** @enum {unknown} */
             success: false;
             message: string;
             error?: string;
