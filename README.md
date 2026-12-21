@@ -98,7 +98,7 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | **Dual-token auth** | XSS token theft vs. seamless refresh | Access token lives only in memory; refresh token is stored in an `httpOnly` cookie, hashed in the DB, and supports rotation and revocation |
 | **Redis-backed rate limiting & token revocation** | Brute-force login attempts and still-valid access tokens after logout | Auth routes use fixed-window limiters (per-IP, `RateLimit-*` + `Retry-After` headers, 429 on excess); logout writes the access token's `jti` to a Redis denylist with TTL = remaining lifetime; password reset revokes all refresh sessions. Redis calls fail open to an in-memory store when `REDIS_URL` is unset or Redis is unreachable, and `TRUST_PROXY` keeps client IPs correct behind nginx |
 | **Go API + Redis Streams** | Large uploads block the API and waste bandwidth/storage | Upload endpoints persist the file and `XADD` a job (best-effort, never fails the upload); a Go consumer group resizes JPEG/PNG wider than 1600px and re-encodes them, writes to a temp file and only swaps if bytes shrink; failures go to a dead-letter stream. File paths from the queue are validated against directory traversal |
-| **Go API strangler** | Move the public API to Go without breaking existing clients | `api/` serves auth, products, categories, users, favorites and orders with pgx and OpenAPI-generated types; nginx routes matching paths to Go while Node keeps the remaining domains. Frontend continues to call `/api` unchanged |
+| **Go API strangler** | Move the public API to Go without breaking existing clients | `api/` serves auth, products, categories, users, favorites, orders, chat, admin and uploads with pgx and OpenAPI-generated types; nginx routes matching paths to Go while Node keeps the remaining domains. Frontend continues to call `/api` unchanged |
 | **Order state machine + transactions** | Overselling under concurrent orders, illegal transitions | All transitions run in `prisma.$transaction` via guarded `updateMany` (old status must match); price is written to a snapshot for historical accuracy |
 | **Layered architecture** | Business logic coupled to HTTP/ORM, hard to unit test | Router → Controller → Service → Prisma; services throw `BusinessException` subclasses and a global error handler maps them to HTTP statuses |
 | **Database modeling & indexes** | List filtering/sorting slows as data grows | Composite indexes on `status + createdAt`, `sellerId + createdAt`, `status + price`; `ProductImage` keeps `sort_order` |
@@ -201,7 +201,7 @@ flowchart LR
   end
 
   SPA -->|"HTTP /api/* (JWT / Cookie)"| Nginx
-  Nginx -->|"/api/auth, /api/products, /api/categories, /api/users, /api/favorites, /api/orders"| GoAPI
+  Nginx -->|"all /api/* REST + /ws realtime"| GoAPI
   Nginx -->|"other /api/*"| API
   GoAPI -->|"pgx"| DB
   GoAPI -->|"INCR / SETEX / GET / XADD"| Redis
@@ -223,6 +223,7 @@ UniMart/
 ├─ frontend/              # React + Vite SPA (Tailwind, Vitest, Dockerfile)
 ├─ backend/               # Express REST API (Prisma, Jest, Dockerfile)
 ├─ api/                   # Go public API (auth, products, categories; pgx + chi)
+├─ realtime/              # Go WebSocket gateway (Redis Pub/Sub)
 ├─ worker/                # Go image compression worker (Redis Streams consumer, Dockerfile)
 ├─ contracts/             # OpenAPI + event JSON Schema (contract source of truth)
 ├─ packages/

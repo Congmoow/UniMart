@@ -133,7 +133,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	userHandler := handler.NewUserHandler(storeLayer)
 	favoriteHandler := handler.NewFavoriteHandler(storeLayer)
 	orderHandler := handler.NewOrderHandler(storeLayer)
-	chatHandler := handler.NewChatHandler(storeLayer)
+	chatHandler := handler.NewChatHandler(storeLayer, redisClient)
 	adminHandler := handler.NewAdminHandler(storeLayer)
 	uploadHandler := handler.NewUploadHandler(cfg.UploadDir, redisClient)
 

@@ -98,7 +98,7 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | **双 Token 认证** | XSS 窃取令牌与无感刷新的权衡 | 访问令牌只存内存；刷新令牌放 `httpOnly` Cookie，哈希落库并支持轮转（rotation）与吊销 |
 | **Redis 限流与访问令牌吊销** | 登录接口被暴力尝试、登出后 access token 在有效期内仍可用 | 认证路由使用基于 Redis 的固定窗口限流（按 IP，返回 `RateLimit-*` / `Retry-After` 响应头，超限返回 429）；登出时把 access token 的 `jti` 写入 Redis 黑名单（TTL = 剩余有效期），改密码时吊销全部 refresh session。未配置 `REDIS_URL` 或 Redis 不可达时自动降级进程内存储保证可用性；`TRUST_PROXY` 保证反向代理后仍按真实客户端 IP 限流 |
 | **Go API + Redis Stream** | 大图上传阻塞接口、浪费带宽与存储 | 上传接口落盘后向 Redis Stream `XADD` 任务（best-effort，不影响上传成功）；Go 消费组异步将宽度超过 1600px 的 JPEG/PNG 缩放并重新压缩，先写临时文件且仅在体积变小时原子替换；失败任务写入死信流。队列中的路径会校验目录穿越 |
-| **Go API 绞杀者迁移** | 平滑把公共 API 迁到 Go 而不破坏客户端 | `api/` 用 pgx 与 OpenAPI 生成类型提供认证、商品、分类、用户、收藏与订单接口；nginx 按路径把流量切到 Go，其余域仍由 Node 承载，前端继续调用 `/api` 无需改动 |
+| **Go API 绞杀者迁移** | 平滑把公共 API 迁到 Go 而不破坏客户端 | `api/` 用 pgx 与 OpenAPI 生成类型提供认证、商品、分类、用户、收藏、订单、聊天、后台与上传接口；nginx 按路径把流量切到 Go，其余域仍由 Node 承载，前端继续调用 `/api` 无需改动 |
 | **订单状态机 + 事务保护** | 并发下单超卖、非法状态流转 | 状态迁移全部在 `prisma.$transaction` 内用带条件的 `updateMany` 完成（匹配旧状态才更新）；价格写入 `snapshot` 保证历史准确 |
 | **分层架构** | 业务逻辑与 HTTP / ORM 耦合，难以单测 | Router → Controller → Service → Prisma；Service 抛 `BusinessException` 子类，由全局 errorHandler 统一映射 HTTP 状态码 |
 | **数据库建模与索引** | 列表筛选/排序在数据量增大后变慢 | 针对 `status + createdAt`、`sellerId + createdAt`、`status + price` 等查询路径建复合索引；`ProductImage` 带 `sort_order` |
@@ -201,7 +201,7 @@ flowchart LR
   end
 
   SPA -->|"HTTP /api/* (JWT / Cookie)"| Nginx
-  Nginx -->|"/api/auth、/api/products、/api/categories、/api/users、/api/favorites、/api/orders"| GoAPI
+  Nginx -->|"全部 /api/* REST + /ws 实时网关"| GoAPI
   Nginx -->|"其余 /api/*"| API
   GoAPI -->|"pgx"| DB
   GoAPI -->|"INCR / SETEX / GET / XADD"| Redis
@@ -223,6 +223,7 @@ UniMart/
 ├─ frontend/              # React + Vite SPA（含 Tailwind、Vitest、Dockerfile）
 ├─ backend/               # Express REST API（含 Prisma、Jest、Dockerfile）
 ├─ api/                   # Go 公共 API（认证、商品、分类；pgx + chi）
+├─ realtime/              # Go WebSocket 网关（Redis Pub/Sub）
 ├─ worker/                # Go 图片压缩 Worker（Redis Streams 消费者、Dockerfile）
 ├─ contracts/             # OpenAPI + 事件 JSON Schema（契约源）
 ├─ packages/

@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -9,14 +11,16 @@ import (
 	"github.com/Congmoow/UniMart/api/internal/contract"
 	"github.com/Congmoow/UniMart/api/internal/store"
 	"github.com/go-chi/chi/v5"
+	"github.com/redis/go-redis/v9"
 )
 
 type ChatHandler struct {
 	store store.Store
+	redis *redis.Client
 }
 
-func NewChatHandler(s store.Store) *ChatHandler {
-	return &ChatHandler{store: s}
+func NewChatHandler(s store.Store, redisClient *redis.Client) *ChatHandler {
+	return &ChatHandler{store: s, redis: redisClient}
 }
 
 func sessionMap(session store.ChatSession) map[string]interface{} {
@@ -127,7 +131,15 @@ func (h *ChatHandler) Send(w http.ResponseWriter, r *http.Request) {
 		writeChatError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, "", messageMap(message))
+	payload := messageMap(message)
+	if h.redis != nil {
+		if encoded, err := json.Marshal(map[string]interface{}{
+			"type": "message", "sessionId": req.SessionId, "message": payload,
+		}); err == nil {
+			_ = h.redis.Publish(r.Context(), fmt.Sprintf("unimart:chat:session:%d", req.SessionId), encoded).Err()
+		}
+	}
+	writeJSON(w, http.StatusOK, "", payload)
 }
 
 func (h *ChatHandler) MarkRead(w http.ResponseWriter, r *http.Request) {

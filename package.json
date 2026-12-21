@@ -39,6 +39,7 @@
     "test:frontend": "cd frontend && npm test",
     "test:worker": "cd worker && go test ./...",
     "test:api": "cd api && go test ./...",
+    "test:realtime": "cd realtime && go test ./...",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "postinstall": "npm run prepare:backend-artifacts",
