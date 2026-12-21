@@ -258,6 +258,10 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+        type:
+          type: string
+          enum: [TEXT, IMAGE, SYSTEM]
+          default: TEXT
 
 paths:
   /auth/register:

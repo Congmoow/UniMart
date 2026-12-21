@@ -1223,6 +1223,11 @@ export interface components {
         SendMessageRequest: {
             sessionId: number;
             content: string;
+            /**
+             * @default TEXT
+             * @enum {string}
+             */
+            type: "TEXT" | "IMAGE" | "SYSTEM";
         };
     };
     responses: {
