@@ -1,0 +1,69 @@
+package config
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	Port           string
+	DatabaseURL    string
+	JWTSecret      string
+	RedisURL       string
+	AccessExpiry   time.Duration
+	RefreshExpiry  time.Duration
+	CookieSecure   bool
+	CookieSameSite string
+	CookiePath     string
+	CookieDomain   string
+	AuthRateMax    int
+	AuthRateWindow time.Duration
+}
+
+func envOrDefault(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func parseDuration(value string, fallback time.Duration) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback
+	}
+	if strings.HasSuffix(value, "d") {
+		days, err := strconv.Atoi(strings.TrimSuffix(value, "d"))
+		if err == nil && days > 0 {
+			return time.Duration(days) * 24 * time.Hour
+		}
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func Load() Config {
+	secure, _ := strconv.ParseBool(envOrDefault("AUTH_COOKIE_SECURE", "false"))
+	rateMax, _ := strconv.Atoi(envOrDefault("AUTH_RATE_LIMIT_MAX_REQUESTS", "20"))
+	rateWindow := parseDuration(envOrDefault("AUTH_RATE_LIMIT_WINDOW_MS", "900000"), 15*time.Minute)
+
+	return Config{
+		Port:           envOrDefault("PORT", "8080"),
+		DatabaseURL:    os.Getenv("DATABASE_URL"),
+		JWTSecret:      os.Getenv("JWT_SECRET"),
+		RedisURL:       envOrDefault("REDIS_URL", "redis://redis:6379"),
+		AccessExpiry:   parseDuration(envOrDefault("JWT_ACCESS_EXPIRATION", "15m"), 15*time.Minute),
+		RefreshExpiry:  parseDuration(envOrDefault("JWT_REFRESH_EXPIRATION", "7d"), 7*24*time.Hour),
+		CookieSecure:   secure,
+		CookieSameSite: envOrDefault("AUTH_COOKIE_SAME_SITE", "lax"),
+		CookiePath:     envOrDefault("AUTH_COOKIE_PATH", "/api/auth"),
+		CookieDomain:   strings.TrimSpace(os.Getenv("AUTH_COOKIE_DOMAIN")),
+		AuthRateMax:    rateMax,
+		AuthRateWindow: rateWindow,
+	}
+}

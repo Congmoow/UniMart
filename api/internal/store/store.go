@@ -1,0 +1,88 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/Congmoow/UniMart/api/internal/contract"
+)
+
+type User struct {
+	ID           int64
+	StudentID    string
+	Phone        string
+	PasswordHash string
+	Role         string
+	Enabled      bool
+}
+
+type Profile struct {
+	ID        int64
+	UserID    int64
+	Name      string
+	StudentID string
+	AvatarURL string
+	Credit    int
+}
+
+type RefreshSession struct {
+	ID        int64
+	UserID    int64
+	TokenHash string
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+}
+
+type Product struct {
+	ID            int64
+	SellerID      int64
+	Title         string
+	Description   string
+	CategoryID    *int64
+	Price         float64
+	OriginalPrice *float64
+	Status        string
+	Location      string
+	ViewCount     int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	Images        []string
+}
+
+type Category struct {
+	ID   int64
+	Name string
+}
+
+type ProductFilter struct {
+	Keyword    string
+	CategoryID int64
+	MinPrice   float64
+	MaxPrice   float64
+	Sort       string
+	Page       int
+	Size       int
+}
+
+type Store interface {
+	CreateUser(ctx context.Context, studentID, phone, passwordHash, name string) (User, error)
+	FindUserByStudentIDOrPhone(ctx context.Context, identifier string) (User, error)
+	FindUserByID(ctx context.Context, id int64) (User, error)
+	UpdatePassword(ctx context.Context, userID int64, passwordHash string, at time.Time) error
+	FindProfile(ctx context.Context, userID int64) (Profile, error)
+
+	CreateRefreshSession(ctx context.Context, userID int64, tokenHash, userAgent, ip string, expiresAt time.Time) error
+	FindRefreshSession(ctx context.Context, tokenHash string) (RefreshSession, error)
+	RotateRefreshSession(ctx context.Context, currentHash, nextHash, userAgent, ip string, expiresAt, now time.Time) error
+	RevokeRefreshSession(ctx context.Context, tokenHash string, at time.Time) error
+	RevokeAllRefreshSessions(ctx context.Context, userID int64, at time.Time) error
+
+	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, int64, error)
+	GetProduct(ctx context.Context, id int64) (Product, error)
+	CreateProduct(ctx context.Context, sellerID int64, req contract.CreateProductRequest) (int64, error)
+	UpdateProduct(ctx context.Context, id, sellerID int64, req contract.UpdateProductRequest) error
+	DeleteProduct(ctx context.Context, id, sellerID int64) error
+	UpdateProductStatus(ctx context.Context, id, sellerID int64, status string) error
+	IncreaseView(ctx context.Context, id int64) error
+	ListCategories(ctx context.Context) ([]Category, error)
+}

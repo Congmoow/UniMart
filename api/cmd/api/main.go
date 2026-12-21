@@ -1,0 +1,199 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Congmoow/UniMart/api/internal/auth"
+	"github.com/Congmoow/UniMart/api/internal/config"
+	"github.com/Congmoow/UniMart/api/internal/handler"
+	"github.com/Congmoow/UniMart/api/internal/store"
+	"github.com/go-chi/chi/v5"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+func requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		buffer := make([]byte, 8)
+		_, _ = rand.Read(buffer)
+		w.Header().Set("X-Request-ID", hex.EncodeToString(buffer))
+		next.ServeHTTP(w, r)
+	})
+}
+
+func clientIP(r *http.Request) string {
+	forwarded := r.Header.Get("X-Forwarded-For")
+	if forwarded != "" {
+		return strings.TrimSpace(strings.Split(forwarded, ",")[0])
+	}
+	return r.RemoteAddr
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"success":    false,
+		"message":    message,
+		"statusCode": status,
+	})
+}
+
+func rateLimitMiddleware(redisClient *redis.Client, max int, window time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if redisClient != nil && max > 0 {
+				key := "ratelimit:api:" + clientIP(r)
+				ctx := r.Context()
+				count, err := redisClient.Incr(ctx, key).Result()
+				if err == nil {
+					if count == 1 {
+						_ = redisClient.Expire(ctx, key, window).Err()
+					}
+					w.Header().Set("RateLimit-Limit", strconv.Itoa(max))
+					w.Header().Set("RateLimit-Remaining", strconv.Itoa(max-int(count)))
+					if count > int64(max) {
+						w.Header().Set("Retry-After", "60")
+						writeError(w, http.StatusTooManyRequests, "请求过于频繁，请稍后再试")
+						return
+					}
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func requireAuthMiddleware(manager *auth.Manager) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token, err := auth.BearerToken(r.Header.Get("Authorization"))
+			if err != nil {
+				writeError(w, http.StatusUnauthorized, "认证令牌格式错误")
+				return
+			}
+			claims, err := manager.VerifyAccessToken(token)
+			if err != nil || manager.IsRevoked(r.Context(), claims) {
+				writeError(w, http.StatusUnauthorized, "认证令牌无效或已过期")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), handler.ClaimsKey, claims)))
+		})
+	}
+}
+
+func optionalAuthMiddleware(manager *auth.Manager) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if token, err := auth.BearerToken(r.Header.Get("Authorization")); err == nil {
+				if claims, err := manager.VerifyAccessToken(token); err == nil && !manager.IsRevoked(r.Context(), claims) {
+					r = r.WithContext(context.WithValue(r.Context(), handler.ClaimsKey, claims))
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client) http.Handler {
+	manager := auth.NewManager(cfg.JWTSecret, cfg.AccessExpiry, redisClient)
+	storeLayer := store.NewPgxStore(pool)
+	authHandler := handler.NewAuthHandler(storeLayer, manager, cfg)
+	productHandler := handler.NewProductHandler(storeLayer)
+	categoryHandler := handler.NewCategoryHandler(storeLayer)
+
+	r := chi.NewRouter()
+	r.Use(chimiddleware.Recoverer)
+	r.Use(requestID)
+
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","message":"UniMart Go API is running"}` + "\n"))
+	})
+
+	r.Route("/api/auth", func(r chi.Router) {
+		r.Use(rateLimitMiddleware(redisClient, cfg.AuthRateMax, cfg.AuthRateWindow))
+		r.Post("/register", authHandler.Register)
+		r.Post("/login", authHandler.Login)
+		r.Post("/refresh", authHandler.Refresh)
+		r.With(optionalAuthMiddleware(manager)).Post("/logout", authHandler.Logout)
+		r.With(requireAuthMiddleware(manager)).Get("/me", authHandler.Me)
+		r.With(requireAuthMiddleware(manager)).Post("/reset-password", authHandler.ResetPassword)
+	})
+
+	r.Route("/api/products", func(r chi.Router) {
+		r.Get("/", productHandler.List)
+		r.Get("/latest", productHandler.List)
+		r.Get("/{id}", productHandler.Get)
+		r.Post("/{id}/view", productHandler.IncreaseView)
+		r.With(requireAuthMiddleware(manager)).Post("/", productHandler.Create)
+		r.With(requireAuthMiddleware(manager)).Put("/{id}", productHandler.Update)
+		r.With(requireAuthMiddleware(manager)).Delete("/{id}", productHandler.Delete)
+		r.With(requireAuthMiddleware(manager)).Patch("/{id}/status", productHandler.UpdateStatus)
+	})
+
+	r.Route("/api/categories", func(r chi.Router) {
+		r.Get("/", categoryHandler.List)
+	})
+
+	return r
+}
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.LUTC)
+	cfg := config.Load()
+	if cfg.DatabaseURL == "" || cfg.JWTSecret == "" {
+		log.Fatal("DATABASE_URL and JWT_SECRET must be configured")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("create database pool: %v", err)
+	}
+	defer pool.Close()
+
+	redisOptions, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		log.Fatalf("parse REDIS_URL: %v", err)
+	}
+	redisClient := redis.NewClient(redisOptions)
+	defer redisClient.Close()
+
+	server := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           newRouter(cfg, pool, redisClient),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	go func() {
+		log.Printf("UniMart Go API listening on :%s", cfg.Port)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("server stopped: %v", err)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	<-stop
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+	if err = server.Shutdown(shutdownCtx); err != nil {
+		log.Printf("graceful shutdown failed: %v", err)
+	}
+}
