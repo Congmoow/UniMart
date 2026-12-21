@@ -3,3 +3,4 @@ export * from './password.util';
 export * from './response.util';
 export * from './error.util';
 export * from './prisma.util';
+export * from './redis.util';

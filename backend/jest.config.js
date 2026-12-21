@@ -1,6 +1,7 @@
 const coreCoverageFrom = [
   'src/constants/product-categories.ts',
   'src/mappers/shared.mapper.ts',
+  'src/middlewares/rate-limit.middleware.ts',
   'src/middlewares/validation.middleware.ts',
   'src/services/auth.service.ts',
   'src/services/product-category.service.ts',

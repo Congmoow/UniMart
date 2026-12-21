@@ -53,7 +53,34 @@ export function buildCorsOptions(
   };
 }
 
+export function configureTrustProxy(app: Application, env: NodeJS.ProcessEnv = process.env): void {
+  const raw = env.TRUST_PROXY?.trim();
+  if (!raw) {
+    return;
+  }
+
+  if (raw === 'true') {
+    app.set('trust proxy', 1);
+    return;
+  }
+
+  if (raw === 'false') {
+    app.set('trust proxy', false);
+    return;
+  }
+
+  const hopCount = Number(raw);
+  app.set(
+    'trust proxy',
+    Number.isInteger(hopCount) && hopCount >= 0 ? hopCount : raw,
+  );
+}
+
 const app: Application = express();
+
+// 部署在 nginx 反向代理之后时，通过 TRUST_PROXY 让 req.ip 读取 X-Forwarded-For，
+// 否则限流会把所有用户识别为代理 IP。默认不信任代理，避免直连时伪造来源 IP。
+configureTrustProxy(app);
 
 // Middleware
 app.use(cors(buildCorsOptions()));
