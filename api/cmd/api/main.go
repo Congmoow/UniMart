@@ -5,12 +5,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -24,6 +26,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
+
+var requestCount int64
+var inFlight int64
+
+func metricsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&inFlight, 1)
+		atomic.AddInt64(&requestCount, 1)
+		defer atomic.AddInt64(&inFlight, -1)
+		next.ServeHTTP(w, r)
+	})
+}
 
 func requestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,6 +155,15 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
 	r.Use(requestID)
+	r.Use(metricsMiddleware)
+
+	r.Get("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		_, _ = w.Write([]byte(fmt.Sprintf(
+			"# HELP unimart_http_requests_total Total HTTP requests handled by Go API.\n# TYPE unimart_http_requests_total counter\nunimart_http_requests_total %d\n# HELP unimart_http_requests_in_flight Current in-flight requests.\n# TYPE unimart_http_requests_in_flight gauge\nunimart_http_requests_in_flight %d\n",
+			atomic.LoadInt64(&requestCount), atomic.LoadInt64(&inFlight),
+		)))
+	})
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

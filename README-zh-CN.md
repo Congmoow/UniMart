@@ -140,7 +140,7 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | 测试     | Jest 29、Supertest、Vitest 1、@testing-library/react                                  |
 | 工程化   | ESLint 8、Prettier 3、Husky 9、lint-staged 15                                         |
 | 容器化   | Docker、Docker Compose、nginx                                                         |
-| CI/CD    | GitHub Actions                                                                        |
+| CI/CD    | GitHub Actions、CodeQL、Trivy、govulncheck                                            |
 
 ---
 

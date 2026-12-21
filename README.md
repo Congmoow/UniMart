@@ -140,7 +140,7 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Testing         | Jest 29, Supertest, Vitest 1, @testing-library/react                                  |
 | Tooling         | ESLint 8, Prettier 3, Husky 9, lint-staged 15                                         |
 | Containers      | Docker, Docker Compose, nginx                                                         |
-| CI/CD           | GitHub Actions                                                                        |
+| CI/CD           | GitHub Actions, CodeQL, Trivy, govulncheck                                            |
 
 ---
 
