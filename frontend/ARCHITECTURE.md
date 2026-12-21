@@ -301,10 +301,10 @@ Global base styles are in `src/index.css`.
 
 **Tool:** Vite 5
 
-- **Development**: Vite dev server at `localhost:5173`, proxies `/api/*` to `localhost:3000` (configured in `vite.config.ts`)
+- **Development**: Vite dev server at `localhost:5173`, proxies `/api/*` to `localhost:8080` (configured in `vite.config.ts`)
 - **Production**: `vite build` emits static assets to `dist/`; all pages are lazy-split into separate JS chunks
 - **Type checking**: `tsc --noEmit` runs separately (not blocking the Vite build pipeline)
-- **Docker**: The production image serves `dist/` via nginx; `/api` and `/uploads` are reverse-proxied to the backend container
+- **Docker**: The production image serves `dist/` via nginx; `/api`, `/uploads` and `/ws` are reverse-proxied to the Go API and realtime gateway containers
 
 ---
 
