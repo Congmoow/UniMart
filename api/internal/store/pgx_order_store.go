@@ -60,7 +60,7 @@ func (s *PgxStore) CreateOrder(ctx context.Context, buyerID int64, req contract.
 	var order Order
 	err = tx.QueryRow(ctx, `
 		INSERT INTO orders (order_no, product_id, buyer_id, seller_id, price_snapshot, status, meet_location, meet_time, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, 'PENDING', $6, $7, $5, $5)
+		VALUES ($1, $2, $3, $4, $5, 'PENDING', $6, $7, $7, $7)
 		RETURNING `+orderColumns,
 		orderNo, req.ProductId, buyerID, sellerID, price, req.MeetLocation, now,
 	).Scan(
