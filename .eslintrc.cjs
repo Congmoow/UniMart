@@ -3,7 +3,7 @@ module.exports = {
   ignorePatterns: ['**/dist/**', '**/coverage/**', '**/node_modules/**', '**/.husky/**'],
   overrides: [
     {
-      files: ['backend/**/*.ts', 'packages/shared/**/*.ts'],
+      files: ['packages/shared/**/*.ts'],
       parser: '@typescript-eslint/parser',
       parserOptions: {
         ecmaVersion: 'latest',
@@ -25,30 +25,6 @@ module.exports = {
       },
     },
     {
-      files: ['backend/jest.config.js'],
-      parserOptions: {
-        ecmaVersion: 'latest',
-        sourceType: 'script',
-      },
-      env: {
-        node: true,
-        es2021: true,
-      },
-      extends: ['eslint:recommended'],
-    },
-    {
-      files: ['backend/scripts/**/*.js'],
-      parserOptions: {
-        ecmaVersion: 'latest',
-        sourceType: 'script',
-      },
-      env: {
-        node: true,
-        es2021: true,
-      },
-      extends: ['eslint:recommended'],
-    },
-    {
       files: ['scripts/**/*.mjs'],
       parserOptions: {
         ecmaVersion: 'latest',
@@ -61,12 +37,6 @@ module.exports = {
       extends: ['eslint:recommended'],
       rules: {
         'no-undef': 'off',
-      },
-    },
-    {
-      files: ['backend/src/**/*.test.ts', 'backend/src/**/__tests__/**/*.ts'],
-      rules: {
-        '@typescript-eslint/no-var-requires': 'off',
       },
     },
     {

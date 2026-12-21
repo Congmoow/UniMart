@@ -32,11 +32,7 @@ out/
 frontend/dist/
 frontend/build/
 
-# Backend specific
-backend/dist/
-backend/build/
-
-# Go worker binaries
+# Go service binaries
 worker/image-worker
 worker/image-worker.exe
 api/api.exe
@@ -54,12 +50,6 @@ realtime/realtime.exe
 .env.production
 .env.production.local
 .env.*.local
-
-# Backend environment
-backend/.env
-backend/.env.local
-backend/.env.development
-backend/.env.production
 
 # Frontend environment
 frontend/.env
@@ -99,9 +89,7 @@ htmlcov/
 test-results/
 junit.xml
 reports/
-reports/backend/
 reports/frontend/
-backend/reports/
 frontend/reports/
 
 # ==========================================
@@ -200,15 +188,10 @@ $RECYCLE.BIN/
 *.dump
 *.sql.gz
 
-# Prisma
-prisma/dev.db
-prisma/dev.db-journal
-
 # ==========================================
 # Uploads & Media
 # ==========================================
 uploads/
-backend/uploads/
 frontend/public/uploads/
 
 # Temporary upload files
@@ -305,11 +288,7 @@ docker-compose.override.yml
 # ==========================================
 # Project Specific
 # ==========================================
-# Prisma migrations (uncomment if you want to ignore)
-# backend/prisma/migrations/
-
 # Generated files
-backend/src/generated/
 frontend/src/generated/
 
 # Documentation builds
@@ -323,5 +302,4 @@ docs/.vitepress/cache/
 !.gitkeep
 !.env.example
 !.dockerignore
-!backend/.env.example
 !frontend/.env.example

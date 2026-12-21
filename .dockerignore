@@ -24,11 +24,9 @@ pnpm-debug.log*
 .env.*
 !.env.example
 !.env.docker.example
-!backend/.env.example
 !frontend/.env.example
 
 uploads
-backend/uploads
 frontend/dist
 
 .DS_Store
