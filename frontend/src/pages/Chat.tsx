@@ -4,7 +4,7 @@ import Navbar from '../components/Navbar';
 import { Link, useLocation } from 'react-router-dom';
 import { Send, Image as ImageIcon, Smile, ChevronDown, MessageCircle } from 'lucide-react';
 import { chatApi } from '../api';
-import { getCurrentUser } from '../lib/auth';
+import { getAccessToken, getCurrentUser } from '../lib/auth';
 import type {
   ChatMessage,
   ChatMessageWithSender,
@@ -122,6 +122,50 @@ const Chat: React.FC = () => {
     const sessionId = params.get('sessionId');
     return sessionId ? Number(sessionId) : null;
   }, [location.search]);
+
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!currentSessionId || !token || typeof WebSocket === 'undefined') {
+      return;
+    }
+
+    const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const socket = new WebSocket(
+      `${protocol}://${window.location.host}/ws?token=${encodeURIComponent(token)}&sessionId=${currentSessionId}`,
+    );
+
+    socket.onmessage = (event) => {
+      try {
+        const payload = JSON.parse(event.data) as {
+          type?: string;
+          sessionId?: number;
+          message?: ChatMessageWithSender;
+        };
+        if (payload.type !== 'message' || !payload.message || Number(payload.sessionId) !== currentSessionId) {
+          return;
+        }
+        const incoming = payload.message;
+        setMessages((prev) => (prev.some((item) => item.id === incoming.id) ? prev : [...prev, incoming]));
+        setSessions((prev) =>
+          prev.map((session) =>
+            session.id === currentSessionId
+              ? {
+                  ...session,
+                  lastMessage: incoming.type === 'IMAGE' ? '[图片]' : incoming.content,
+                  lastTime: incoming.createdAt,
+                }
+              : session,
+          ),
+        );
+      } catch (caughtError) {
+        console.error('解析实时消息失败', caughtError);
+      }
+    };
+
+    return () => {
+      socket.close();
+    };
+  }, [currentSessionId]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -245,7 +289,7 @@ const Chat: React.FC = () => {
         content: message.trim(),
       });
       if (res.success) {
-        setMessages((prev) => [...prev, res.data]);
+        setMessages((prev) => (prev.some((item) => item.id === res.data.id) ? prev : [...prev, res.data]));
         setMessage('');
         setSessions((prev) =>
           prev.map((session) =>
@@ -319,7 +363,7 @@ const Chat: React.FC = () => {
       });
 
       if (sendRes.success) {
-        setMessages((prev) => [...prev, sendRes.data]);
+        setMessages((prev) => (prev.some((item) => item.id === sendRes.data.id) ? prev : [...prev, sendRes.data]));
         setSessions((prev) =>
           prev.map((session) =>
             session.id === currentSessionId

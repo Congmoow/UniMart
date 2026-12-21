@@ -35,7 +35,7 @@ function setSessionState(nextState: AuthSessionState): void {
   emitSessionChange();
 }
 
-function getAccessToken(): string | null {
+export function getAccessToken(): string | null {
   return accessToken;
 }
 
