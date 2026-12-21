@@ -31,10 +31,11 @@ services:
       - redis-data:/data
 
   minio:
-    # MinIO stopped publishing images to Docker Hub; the project is archived and
-    # only quay.io keeps the release tags. This is the last release that still
-    # ships the embedded console on :9001 (removed from RELEASE.2025-05-24 onwards).
-    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
+    # Upstream MinIO archived the project and stopped publishing images (the
+    # Docker Hub repo is gone and quay.io no longer serves anonymous pulls).
+    # pgsty/minio is the maintained community fork: same env vars, same `server`
+    # command, same /data layout, and it keeps the embedded console upstream removed.
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:

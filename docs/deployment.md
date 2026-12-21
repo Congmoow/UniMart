@@ -164,6 +164,7 @@ nginx (port 80)
 
 - The frontend container only serves static assets and proxies API calls — it does **not** run the Vite dev server in production
 - Uploads go to MinIO through presigned PUT URLs (`/api/upload/presign`); the API keeps a local `UPLOAD_DIR` fallback and serves `/uploads/*` from MinIO when object storage is configured
+- The `minio` service runs the maintained community fork `pgsty/minio`: upstream MinIO archived the project, removed its Docker Hub repository and stopped serving anonymous quay.io pulls. The fork keeps the same env vars, `server` command, `/data` layout and web console, so the API and worker talk to it unchanged
 - On successful upload the API adds a job (`version`, `path`, `kind`, `filename`) to the Redis Stream; the Go worker resizes JPEG/PNG wider than `IMAGE_MAX_WIDTH`, re-encodes via the Rust codec when available, and atomically replaces the object only when it gets smaller. Failed jobs are copied to `unimart:image:optimize:dead` and acked so one bad file cannot block the queue
 - GIF/WebP uploads are passed through untouched (animation-safe); Redis or MinIO failures never fail an upload
 - `search-sync` periodically snapshots non-deleted products into Meilisearch; keyword queries fall back to PostgreSQL `contains` when Meilisearch is unavailable
