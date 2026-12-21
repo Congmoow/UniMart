@@ -2,6 +2,8 @@
 
 > Execution plan for the polyglot end state. Cost is not the constraint; final system quality is.
 > Contract layer (`contracts/`) is complete and is the prerequisite for every phase below.
+>
+> **Implementation status:** Phases 1–6 have been implemented on branch `refactor/unimart-rebrand` (Go API, realtime gateway, Meilisearch sync, MinIO + Rust codec sidecar, Prometheus/Grafana/Loki, Playwright/k6/Turborepo, Node fallback removed from Compose).
 
 ## Target architecture
 
