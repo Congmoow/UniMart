@@ -3,6 +3,7 @@ import { prisma } from '../../utils/prisma.util';
 import { hashPassword, comparePassword } from '../../utils/password.util';
 import { generateToken } from '../../utils/jwt.util';
 import * as refreshTokenUtil from '../../utils/refresh-token.util';
+import * as tokenRevocationUtil from '../../utils/token-revocation.util';
 import {
   BusinessException,
   UnauthorizedException,
@@ -22,6 +23,7 @@ jest.mock('../../utils/prisma.util', () => ({
       create: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     userProfile: {
       findUnique: jest.fn(),
@@ -347,7 +349,7 @@ describe('AuthService', () => {
         name: 'Test User',
         studentId: '20240001',
       });
-      (prisma.$transaction as jest.Mock).mockImplementation(async (callback: any) =>
+      (prisma.$transaction as jest.Mock).mockImplementationOnce(async (callback: any) =>
         callback({
           refreshSession: {
             update: jest.fn().mockResolvedValue({}),
@@ -400,6 +402,48 @@ describe('AuthService', () => {
         }),
       });
     });
+
+    it('adds the access token jti to the denylist on logout even without a refresh cookie', async () => {
+      const revokeSpy = jest
+        .spyOn(tokenRevocationUtil, 'revokeAccessToken')
+        .mockResolvedValue(undefined);
+      const payload = { jti: 'access-jti-1', exp: 1_900_000_000 };
+
+      await authService.logout(null, payload);
+
+      expect(revokeSpy).toHaveBeenCalledWith(payload);
+      expect(prisma.refreshSession.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('revokes every active refresh session when the password is reset', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+        id: BigInt(1),
+        studentId: '20240001',
+        passwordHash: 'oldhashedpassword',
+      });
+      (comparePassword as jest.Mock).mockResolvedValue(true);
+      (hashPassword as jest.Mock).mockResolvedValue('newhashedpassword');
+      (prisma.user.update as jest.Mock).mockResolvedValue({});
+      (prisma.refreshSession.updateMany as jest.Mock).mockResolvedValue({ count: 2 });
+      (prisma.$transaction as jest.Mock).mockImplementation(async (operations: unknown[]) =>
+        Promise.all(operations),
+      );
+
+      await authService.resetPassword(1, {
+        oldPassword: 'oldpassword',
+        newPassword: 'newpassword123',
+      });
+
+      expect(prisma.refreshSession.updateMany).toHaveBeenCalledWith({
+        where: {
+          userId: BigInt(1),
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: expect.any(Date),
+        },
+      });
+    });
   });
 
   describe('getCurrentUser', () => {
@@ -446,6 +490,10 @@ describe('AuthService', () => {
       (comparePassword as jest.Mock).mockResolvedValue(true);
       (hashPassword as jest.Mock).mockResolvedValue('newhashedpassword');
       (prisma.user.update as jest.Mock).mockResolvedValue({});
+      (prisma.refreshSession.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+      (prisma.$transaction as jest.Mock).mockImplementation(async (operations: unknown[]) =>
+        Promise.all(operations),
+      );
 
       await authService.resetPassword(1, {
         oldPassword: 'oldpassword',
@@ -457,6 +505,10 @@ describe('AuthService', () => {
         data: expect.objectContaining({
           passwordHash: 'newhashedpassword',
         }),
+      });
+      expect(prisma.refreshSession.updateMany).toHaveBeenCalledWith({
+        where: { userId: BigInt(1), revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
       });
     });
 

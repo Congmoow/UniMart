@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { loginSchema, registerSchema, resetPasswordSchema } from '@unimart/shared';
 import { AuthController } from '../controllers/auth.controller';
-import { authenticate } from '../middlewares/auth.middleware';
+import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware';
 import {
   createRateLimiter,
   readPositiveInt,
@@ -50,7 +50,7 @@ const resetPasswordRateLimiter = createRateLimiter({
 router.post('/register', registerRateLimiter, validateBody(registerSchema), authController.register);
 router.post('/login', loginRateLimiter, validateBody(loginSchema), authController.login);
 router.post('/refresh', refreshRateLimiter, authController.refresh);
-router.post('/logout', authController.logout);
+router.post('/logout', optionalAuthenticate, authController.logout);
 router.get('/me', authenticate, authController.getCurrentUser);
 router.post(
   '/reset-password',

@@ -1,6 +1,7 @@
 const coreCoverageFrom = [
   'src/constants/product-categories.ts',
   'src/mappers/shared.mapper.ts',
+  'src/middlewares/auth.middleware.ts',
   'src/middlewares/rate-limit.middleware.ts',
   'src/middlewares/validation.middleware.ts',
   'src/services/auth.service.ts',
@@ -12,6 +13,7 @@ const coreCoverageFrom = [
   'src/utils/auth-cookie.util.ts',
   'src/utils/password.util.ts',
   'src/utils/refresh-token.util.ts',
+  'src/utils/token-revocation.util.ts',
 ];
 
 module.exports = {

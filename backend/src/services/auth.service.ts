@@ -1,5 +1,6 @@
 import type { User as PrismaUser, UserProfile as PrismaUserProfile } from '@prisma/client';
 import type {
+  AuthTokenPayload,
   LoginRequest,
   RegisterRequest,
   ResetPasswordRequest,
@@ -11,6 +12,7 @@ import { hashPassword, comparePassword } from '../utils/password.util';
 import { generateToken } from '../utils/jwt.util';
 import { durationToMs } from '../utils/duration.util';
 import { generateRefreshToken, hashRefreshToken } from '../utils/refresh-token.util';
+import { revokeAccessToken } from '../utils/token-revocation.util';
 import { getJwtConfig } from '../config/jwt.config';
 import { BusinessException, UnauthorizedException, ValidationException } from '../utils/error.util';
 
@@ -191,7 +193,13 @@ export class AuthService {
     };
   }
 
-  async logout(refreshToken: string | null | undefined): Promise<void> {
+  async logout(
+    refreshToken: string | null | undefined,
+    accessTokenPayload?: Pick<AuthTokenPayload, 'jti' | 'exp'> | null,
+  ): Promise<void> {
+    // access token 是无状态的：登出时把 jti 写入黑名单直到其自然过期
+    await revokeAccessToken(accessTokenPayload ?? null);
+
     if (!refreshToken?.trim()) {
       return;
     }
@@ -253,14 +261,27 @@ export class AuthService {
     }
 
     const hashedPassword = await hashPassword(data.newPassword);
+    const now = new Date();
 
-    await prisma.user.update({
-      where: { id: BigInt(userId) },
-      data: {
-        passwordHash: hashedPassword,
-        updatedAt: new Date(),
-      },
-    });
+    // 修改密码后：同时失效该用户所有已签发的 refresh session，旧 refresh token 不能再换取 access token
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: BigInt(userId) },
+        data: {
+          passwordHash: hashedPassword,
+          updatedAt: now,
+        },
+      }),
+      prisma.refreshSession.updateMany({
+        where: {
+          userId: BigInt(userId),
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: now,
+        },
+      }),
+    ]);
   }
 
   private validateRegisterData(data: RegisterRequest): void {

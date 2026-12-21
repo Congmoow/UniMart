@@ -84,7 +84,7 @@ export class AuthController {
 
   logout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      await this.authService.logout(getRefreshTokenFromRequest(req));
+      await this.authService.logout(getRefreshTokenFromRequest(req), req.user ?? null);
       clearRefreshTokenCookie(res);
       res.json(successResponse(null, '退出成功'));
     } catch (error) {

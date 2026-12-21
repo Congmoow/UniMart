@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import type { AuthTokenPayload } from '@unimart/shared';
 import { getJwtConfig } from '../config/jwt.config';
@@ -7,6 +8,7 @@ export function generateToken(payload: AuthTokenPayload): string {
 
   return jwt.sign(payload, secret, {
     expiresIn: accessTokenExpiresIn,
+    jwtid: payload.jti ?? randomUUID(),
   } as jwt.SignOptions);
 }
 

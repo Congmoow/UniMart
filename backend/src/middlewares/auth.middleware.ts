@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import type { AuthTokenPayload } from '@unimart/shared';
 import { verifyToken } from '../utils/jwt.util';
+import { isAccessTokenRevoked } from '../utils/token-revocation.util';
 import { UnauthorizedException } from '../utils/error.util';
 
 declare global {
@@ -11,11 +12,11 @@ declare global {
   }
 }
 
-export const authenticate = (
+export const authenticate = async (
   req: Request,
   res: Response,
-  next: NextFunction
-) => {
+  next: NextFunction,
+): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
 
@@ -28,7 +29,13 @@ export const authenticate = (
       throw new UnauthorizedException('认证令牌格式错误');
     }
 
-    req.user = verifyToken(parts[1]);
+    const payload = verifyToken(parts[1]);
+
+    if (await isAccessTokenRevoked(payload)) {
+      throw new UnauthorizedException('认证令牌已失效，请重新登录');
+    }
+
+    req.user = payload;
     next();
   } catch (error) {
     if (error instanceof UnauthorizedException) {
@@ -40,18 +47,21 @@ export const authenticate = (
   }
 };
 
-export const optionalAuthenticate = (
+export const optionalAuthenticate = async (
   req: Request,
   res: Response,
-  next: NextFunction
-) => {
+  next: NextFunction,
+): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
 
     if (authHeader) {
       const parts = authHeader.split(' ');
       if (parts.length === 2 && parts[0] === 'Bearer') {
-        req.user = verifyToken(parts[1]);
+        const payload = verifyToken(parts[1]);
+        if (!(await isAccessTokenRevoked(payload))) {
+          req.user = payload;
+        }
       }
     }
 
@@ -64,7 +74,7 @@ export const optionalAuthenticate = (
 export const requireAdmin = (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ) => {
   try {
     if (!req.user) {

@@ -21,6 +21,12 @@ jest.mock('../../middlewares/auth.middleware', () => ({
     req.user = { id: 1 };
     next();
   },
+  optionalAuthenticate: (req: any, res: any, next: any) => {
+    if (req.headers.authorization) {
+      req.user = { id: 1, studentId: '20240001', role: 'USER' };
+    }
+    next();
+  },
 }));
 
 jest.mock('../../controllers/auth.controller', () => ({

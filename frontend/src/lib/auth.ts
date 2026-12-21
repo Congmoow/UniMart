@@ -205,10 +205,10 @@ export function isAuthenticated(): boolean {
 
 export async function logout(): Promise<void> {
   try {
+    // 携带 Authorization 头，让后端可以把当前 access token 加入黑名单立即吊销
     await request.post(AUTH_LOGOUT_ENDPOINT, undefined, {
       skipAuthFailureHandler: true,
       skipAuthRefresh: true,
-      skipAuthToken: true,
     });
   } finally {
     clearAuthState('logout');

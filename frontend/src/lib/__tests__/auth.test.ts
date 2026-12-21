@@ -165,4 +165,25 @@ describe('auth helpers', () => {
       token: 'memory-only-token',
     });
   });
+
+  it('calls logout with the access token attached so the backend can revoke it', async () => {
+    const post = vi.fn().mockResolvedValue({ success: true });
+    vi.doMock('../http', () => ({
+      configureHttpClientAuth: vi.fn(),
+      default: {
+        post,
+        get: vi.fn(),
+      },
+    }));
+
+    const { logout } = await import('../auth');
+
+    await logout();
+
+    expect(post).toHaveBeenCalledWith('/auth/logout', undefined, {
+      skipAuthFailureHandler: true,
+      skipAuthRefresh: true,
+    });
+    expect(post.mock.calls[0][2]?.skipAuthToken).toBeUndefined();
+  });
 });

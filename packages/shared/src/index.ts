@@ -43,6 +43,8 @@ export interface AuthTokenPayload {
   studentId: string;
   phone?: string | null;
   role: string;
+  /** JWT ID，用于登出时按令牌粒度加入黑名单 */
+  jti?: string;
   exp?: number;
   iat?: number;
 }

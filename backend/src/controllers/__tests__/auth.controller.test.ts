@@ -196,7 +196,7 @@ describe('AuthController', () => {
 
     await controller.logout(req as Request, res as Response, next);
 
-    expect(logout).toHaveBeenCalledWith('refresh-cookie-token');
+    expect(logout).toHaveBeenCalledWith('refresh-cookie-token', null);
     expect(res.clearCookie).toHaveBeenCalledWith(
       'refreshToken',
       expect.objectContaining({
@@ -209,5 +209,26 @@ describe('AuthController', () => {
         success: true,
       }),
     );
+  });
+
+  it('passes the authenticated access-token payload to logout for revocation', async () => {
+    const accessTokenPayload = {
+      id: 7,
+      studentId: '20240007',
+      role: 'USER',
+      jti: 'access-jti-7',
+      exp: 1_900_000_000,
+    };
+    req = {
+      headers: {
+        authorization: 'Bearer access-token',
+        cookie: 'refreshToken=refresh-cookie-token',
+      },
+      user: accessTokenPayload as any,
+    };
+
+    await controller.logout(req as Request, res as Response, next);
+
+    expect(logout).toHaveBeenCalledWith('refresh-cookie-token', accessTokenPayload);
   });
 });
