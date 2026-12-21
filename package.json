@@ -21,6 +21,9 @@
     "typecheck:frontend": "npm --workspace unimart-frontend run typecheck",
     "typecheck:shared": "npm --workspace @unimart/shared run typecheck",
     "build": "npm run build:shared && npm run build:backend && npm run build:frontend",
+    "build:turbo": "turbo run build",
+    "lint:turbo": "turbo run lint",
+    "typecheck:turbo": "turbo run typecheck",
     "build:shared": "npm --workspace @unimart/shared run build",
     "build:backend": "cd backend && npm run build",
     "build:frontend": "cd frontend && npm run build",
@@ -68,6 +71,7 @@
     "lint-staged": "^15.2.10",
     "openapi-typescript": "^7.13.0",
     "prettier": "^3.3.3",
+    "turbo": "^2.11.17",
     "yaml": "^2.9.1"
   }
 }

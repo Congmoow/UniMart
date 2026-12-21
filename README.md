@@ -138,7 +138,7 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Async Worker    | Go 1.23, `go-redis` v9, `golang.org/x/image` (CatmullRom resize), Redis Streams       |
 | Shared Contract | `packages/shared`, Zod 3, OpenAPI 3.1, JSON Schema 2020-12, generated TS/Go types |
 | Testing         | Jest 29, Supertest, Vitest 1, @testing-library/react                                  |
-| Tooling         | ESLint 8, Prettier 3, Husky 9, lint-staged 15                                         |
+| Tooling         | ESLint 8, Prettier 3, Husky 9, lint-staged 15, Turborepo                                         |
 | Containers      | Docker, Docker Compose, nginx                                                         |
 | CI/CD           | GitHub Actions, CodeQL, Trivy, govulncheck                                            |
 

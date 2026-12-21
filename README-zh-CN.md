@@ -138,7 +138,7 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | 异步 Worker | Go 1.23、`go-redis` v9、`golang.org/x/image`（CatmullRom 缩放）、Redis Streams      |
 | 共享契约 | `packages/shared`、Zod 3、OpenAPI 3.1、JSON Schema 2020-12、生成的 TS/Go 类型 |
 | 测试     | Jest 29、Supertest、Vitest 1、@testing-library/react                                  |
-| 工程化   | ESLint 8、Prettier 3、Husky 9、lint-staged 15                                         |
+| 工程化   | ESLint 8、Prettier 3、Husky 9、lint-staged 15、Turborepo                                         |
 | 容器化   | Docker、Docker Compose、nginx                                                         |
 | CI/CD    | GitHub Actions、CodeQL、Trivy、govulncheck                                            |
 
