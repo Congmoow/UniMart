@@ -24,6 +24,11 @@ type Config struct {
 	MeiliURL       string
 	MeiliKey       string
 	MeiliIndex     string
+	MinioEndpoint  string
+	MinioAccessKey string
+	MinioSecretKey string
+	MinioBucket    string
+	MinioUseSSL    bool
 }
 
 func envOrDefault(key, fallback string) string {
@@ -73,5 +78,10 @@ func Load() Config {
 		MeiliURL:       strings.TrimSpace(os.Getenv("MEILI_URL")),
 		MeiliKey:       os.Getenv("MEILI_MASTER_KEY"),
 		MeiliIndex:     envOrDefault("MEILI_INDEX", "products"),
+		MinioEndpoint:  strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")),
+		MinioAccessKey: envOrDefault("MINIO_ACCESS_KEY", "minioadmin"),
+		MinioSecretKey: envOrDefault("MINIO_SECRET_KEY", "minioadmin"),
+		MinioBucket:    envOrDefault("MINIO_BUCKET", "unimart-uploads"),
+		MinioUseSSL:    strings.EqualFold(envOrDefault("MINIO_USE_SSL", "false"), "true"),
 	}
 }

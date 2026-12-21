@@ -11,16 +11,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Congmoow/UniMart/api/internal/objectstore"
 	"github.com/redis/go-redis/v9"
 )
 
 type UploadHandler struct {
 	uploadDir string
 	redis     *redis.Client
+	objects   *objectstore.Store
 }
 
-func NewUploadHandler(uploadDir string, redisClient *redis.Client) *UploadHandler {
-	return &UploadHandler{uploadDir: uploadDir, redis: redisClient}
+func NewUploadHandler(uploadDir string, redisClient *redis.Client, objects *objectstore.Store) *UploadHandler {
+	return &UploadHandler{uploadDir: uploadDir, redis: redisClient, objects: objects}
 }
 
 var allowedUploadExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true}
@@ -46,22 +48,32 @@ func (h *UploadHandler) saveFile(r *http.Request, field, kind string) (map[strin
 		return nil, &uploadError{400, "文件大小超出限制"}
 	}
 
-	dir := filepath.Join(h.uploadDir, kind)
-	if err = os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
 	filename := fmt.Sprintf("%d-%s%s", time.Now().UnixMilli(), randomSuffix(), ext)
-	target := filepath.Join(dir, filename)
-	out, err := os.Create(target)
-	if err != nil {
-		return nil, err
-	}
-	if _, err = io.Copy(out, file); err != nil {
+	if h.objects != nil {
+		content, readErr := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
+		if readErr != nil || len(content) > 10*1024*1024 {
+			return nil, &uploadError{400, "文件读取失败或超出大小限制"}
+		}
+		if err = h.objects.Put(r.Context(), kind+"/"+filename, strings.NewReader(string(content)), int64(len(content)), header.Header.Get("Content-Type")); err != nil {
+			return nil, err
+		}
+	} else {
+		dir := filepath.Join(h.uploadDir, kind)
+		if err = os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+		target := filepath.Join(dir, filename)
+		out, err := os.Create(target)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = io.Copy(out, file); err != nil {
+			_ = out.Close()
+			_ = os.Remove(target)
+			return nil, err
+		}
 		_ = out.Close()
-		_ = os.Remove(target)
-		return nil, err
 	}
-	_ = out.Close()
 
 	if h.redis != nil {
 		_ = h.redis.XAdd(r.Context(), &redis.XAddArgs{
@@ -135,22 +147,35 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "不支持的文件类型")
 			return
 		}
-		dir := filepath.Join(h.uploadDir, "products")
-		_ = os.MkdirAll(dir, 0o755)
 		filename := fmt.Sprintf("%d-%s%s", time.Now().UnixNano(), randomSuffix(), ext)
-		target := filepath.Join(dir, filename)
-		out, err := os.Create(target)
-		if err != nil {
+		if h.objects != nil {
+			content, readErr := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
 			_ = file.Close()
-			writeError(w, http.StatusInternalServerError, "文件保存失败")
-			return
-		}
-		_, err = io.Copy(out, file)
-		_ = out.Close()
-		_ = file.Close()
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "文件保存失败")
-			return
+			if readErr != nil || len(content) > 10*1024*1024 {
+				writeError(w, http.StatusBadRequest, "文件读取失败或超出大小限制")
+				return
+			}
+			if putErr := h.objects.Put(r.Context(), "products/"+filename, strings.NewReader(string(content)), int64(len(content)), header.Header.Get("Content-Type")); putErr != nil {
+				writeError(w, http.StatusInternalServerError, "文件保存失败")
+				return
+			}
+		} else {
+			dir := filepath.Join(h.uploadDir, "products")
+			_ = os.MkdirAll(dir, 0o755)
+			target := filepath.Join(dir, filename)
+			out, err := os.Create(target)
+			if err != nil {
+				_ = file.Close()
+				writeError(w, http.StatusInternalServerError, "文件保存失败")
+				return
+			}
+			_, err = io.Copy(out, file)
+			_ = out.Close()
+			_ = file.Close()
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "文件保存失败")
+				return
+			}
 		}
 		if h.redis != nil {
 			_ = h.redis.XAdd(r.Context(), &redis.XAddArgs{
@@ -167,4 +192,57 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 func (h *UploadHandler) ChatImage(w http.ResponseWriter, r *http.Request) {
 	result, err := h.saveFile(r, "image", "chat")
 	writeUploadResult(w, result, err, "聊天图片上传成功")
+}
+
+func (h *UploadHandler) Presign(w http.ResponseWriter, r *http.Request) {
+	if h.objects == nil {
+		writeError(w, http.StatusServiceUnavailable, "对象存储未配置")
+		return
+	}
+	kind := r.URL.Query().Get("kind")
+	if kind != "avatars" && kind != "products" && kind != "chat" {
+		writeError(w, http.StatusBadRequest, "无效的上传类型")
+		return
+	}
+	ext := strings.ToLower(filepath.Ext(r.URL.Query().Get("filename")))
+	if ext == "" {
+		ext = ".jpg"
+	}
+	if !allowedUploadExt[ext] {
+		writeError(w, http.StatusBadRequest, "不支持的文件类型")
+		return
+	}
+	filename := fmt.Sprintf("%d-%s%s", time.Now().UnixMilli(), randomSuffix(), ext)
+	key := kind + "/" + filename
+	uploadURL, err := h.objects.PresignPut(r.Context(), key, 15*time.Minute)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "生成上传地址失败")
+		return
+	}
+	writeJSON(w, http.StatusOK, "", map[string]interface{}{
+		"uploadUrl": uploadURL, "url": "/uploads/" + key, "filename": filename,
+		"method": "PUT", "expiresIn": 900,
+	})
+}
+
+func (h *UploadHandler) ServeObject(w http.ResponseWriter, r *http.Request) {
+	if h.objects == nil {
+		http.NotFound(w, r)
+		return
+	}
+	key := strings.TrimPrefix(r.URL.Path, "/uploads/")
+	if strings.Contains(key, "..") {
+		http.Error(w, "invalid path", http.StatusBadRequest)
+		return
+	}
+	object, err := h.objects.Get(r.Context(), key)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer object.Close()
+	if info, statErr := object.Stat(); statErr == nil && info.ContentType != "" {
+		w.Header().Set("Content-Type", info.ContentType)
+	}
+	_, _ = io.Copy(w, object)
 }

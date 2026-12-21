@@ -134,6 +134,7 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Go API          | Go 1.23, chi, pgx, OpenAPI-generated types, JWT + bcrypt               |
 | Database        | PostgreSQL 16, Prisma 6 (`@prisma/adapter-pg`)                                        |
 | Cache & Security | Redis 7 (`ioredis`), fixed-window rate limiting, JWT `jti` denylist                   |
+| Object Storage  | MinIO (S3-compatible), presigned PUT uploads, worker read/write                     |
 | Auth            | JWT (`jsonwebtoken`), bcrypt, httpOnly Cookie                                         |
 | Async Worker    | Go 1.23, `go-redis` v9, `golang.org/x/image` (CatmullRom resize), Redis Streams       |
 | Shared Contract | `packages/shared`, Zod 3, OpenAPI 3.1, JSON Schema 2020-12, generated TS/Go types |

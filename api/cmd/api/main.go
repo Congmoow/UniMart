@@ -19,6 +19,7 @@ import (
 	"github.com/Congmoow/UniMart/api/internal/auth"
 	"github.com/Congmoow/UniMart/api/internal/config"
 	"github.com/Congmoow/UniMart/api/internal/handler"
+	"github.com/Congmoow/UniMart/api/internal/objectstore"
 	"github.com/Congmoow/UniMart/api/internal/search"
 	"github.com/Congmoow/UniMart/api/internal/store"
 	"github.com/go-chi/chi/v5"
@@ -150,7 +151,11 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	orderHandler := handler.NewOrderHandler(storeLayer)
 	chatHandler := handler.NewChatHandler(storeLayer, redisClient)
 	adminHandler := handler.NewAdminHandler(storeLayer)
-	uploadHandler := handler.NewUploadHandler(cfg.UploadDir, redisClient)
+	objects, err := objectstore.New(cfg.MinioEndpoint, cfg.MinioAccessKey, cfg.MinioSecretKey, cfg.MinioBucket, cfg.MinioUseSSL)
+	if err != nil {
+		log.Printf("object storage unavailable, using local uploads: %v", err)
+	}
+	uploadHandler := handler.NewUploadHandler(cfg.UploadDir, redisClient, objects)
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
@@ -244,8 +249,13 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 		r.Post("/product", uploadHandler.ProductImage)
 		r.Post("/products", uploadHandler.ProductImages)
 		r.Post("/chat", uploadHandler.ChatImage)
+		r.Post("/presign", uploadHandler.Presign)
 	})
-	r.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir))))
+	if objects != nil {
+		r.HandleFunc("/uploads/*", uploadHandler.ServeObject)
+	} else {
+		r.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir))))
+	}
 
 	r.Route("/api/favorites", func(r chi.Router) {
 		r.Use(requireAuthMiddleware(manager))

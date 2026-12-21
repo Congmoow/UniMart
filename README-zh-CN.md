@@ -134,6 +134,7 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 | Go API   | Go 1.23、chi、pgx、OpenAPI 生成类型、JWT + bcrypt                                  |
 | 数据库   | PostgreSQL 16、Prisma 6（`@prisma/adapter-pg`）                                       |
 | 缓存与安全 | Redis 7（`ioredis`）、固定窗口限流、JWT `jti` 黑名单                               |
+| 对象存储 | MinIO（S3 兼容）、预签名 PUT 上传、Worker 读写                                     |
 | 认证     | JWT（`jsonwebtoken`）、bcrypt、httpOnly Cookie                                        |
 | 异步 Worker | Go 1.23、`go-redis` v9、`golang.org/x/image`（CatmullRom 缩放）、Redis Streams      |
 | 共享契约 | `packages/shared`、Zod 3、OpenAPI 3.1、JSON Schema 2020-12、生成的 TS/Go 类型 |

@@ -30,6 +30,19 @@ services:
     volumes:
       - redis-data:/data
 
+  minio:
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - minio-data:/data
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+
   api:
     build:
       context: .
@@ -57,6 +70,10 @@ services:
       MEILI_URL: http://meilisearch:7700
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-unimart-dev-master-key}
       MEILI_INDEX: products
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-unimart-uploads}
     volumes:
       - backend-uploads:/app/uploads
     ports:
@@ -149,8 +166,22 @@ services:
       IMAGE_MAX_WIDTH: ${IMAGE_MAX_WIDTH:-1600}
       IMAGE_JPEG_QUALITY: ${IMAGE_JPEG_QUALITY:-82}
       CODEC_SIDECAR_BIN: /app/unimart-codec
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET: ${MINIO_BUCKET:-unimart-uploads}
     volumes:
       - backend-uploads:/app/uploads
+
+  loki:
+    image: grafana/loki:3.2.0
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./observability/loki/local-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - '3100:3100'
 
   prometheus:
     image: prom/prometheus:v2.55.1
@@ -195,6 +226,8 @@ volumes:
   postgres-data:
   redis-data:
   meili-data:
+  minio-data:
+  loki-data:
   prometheus-data:
   grafana-data:
   backend-uploads:

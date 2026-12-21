@@ -16,6 +16,7 @@ import (
 
 	"github.com/Congmoow/UniMart/worker/internal/contract"
 	"github.com/Congmoow/UniMart/worker/internal/imageproc"
+	"github.com/Congmoow/UniMart/worker/internal/objectstore"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -27,15 +28,20 @@ const (
 )
 
 type config struct {
-	RedisURL    string
-	Stream      string
-	Group       string
-	Consumer    string
-	UploadDir   string
-	MaxWidth    int
-	JPEGQuality int
-	Block       time.Duration
-	CodecBin    string
+	RedisURL       string
+	Stream         string
+	Group          string
+	Consumer       string
+	UploadDir      string
+	MaxWidth       int
+	JPEGQuality    int
+	Block          time.Duration
+	CodecBin       string
+	MinioEndpoint  string
+	MinioAccessKey string
+	MinioSecretKey string
+	MinioBucket    string
+	MinioUseSSL    bool
 }
 
 func envOrDefault(key, fallback string) string {
@@ -65,15 +71,20 @@ func loadConfig() config {
 	}
 
 	return config{
-		RedisURL:    envOrDefault("REDIS_URL", "redis://localhost:6379"),
-		Stream:      envOrDefault("IMAGE_OPTIMIZE_STREAM", defaultOptimizeStream),
-		Group:       envOrDefault("IMAGE_WORKER_GROUP", defaultConsumerGroup),
-		Consumer:    envOrDefault("IMAGE_WORKER_CONSUMER", hostname+"-"+strconv.Itoa(os.Getpid())),
-		UploadDir:   envOrDefault("UPLOAD_DIR", "uploads"),
-		MaxWidth:    positiveIntFromEnv("IMAGE_MAX_WIDTH", defaultMaxWidth),
-		JPEGQuality: positiveIntFromEnv("IMAGE_JPEG_QUALITY", defaultJPEGQuality),
-		Block:       5 * time.Second,
-		CodecBin:    strings.TrimSpace(os.Getenv("CODEC_SIDECAR_BIN")),
+		RedisURL:       envOrDefault("REDIS_URL", "redis://localhost:6379"),
+		Stream:         envOrDefault("IMAGE_OPTIMIZE_STREAM", defaultOptimizeStream),
+		Group:          envOrDefault("IMAGE_WORKER_GROUP", defaultConsumerGroup),
+		Consumer:       envOrDefault("IMAGE_WORKER_CONSUMER", hostname+"-"+strconv.Itoa(os.Getpid())),
+		UploadDir:      envOrDefault("UPLOAD_DIR", "uploads"),
+		MaxWidth:       positiveIntFromEnv("IMAGE_MAX_WIDTH", defaultMaxWidth),
+		JPEGQuality:    positiveIntFromEnv("IMAGE_JPEG_QUALITY", defaultJPEGQuality),
+		Block:          5 * time.Second,
+		CodecBin:       strings.TrimSpace(os.Getenv("CODEC_SIDECAR_BIN")),
+		MinioEndpoint:  strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")),
+		MinioAccessKey: envOrDefault("MINIO_ACCESS_KEY", "minioadmin"),
+		MinioSecretKey: envOrDefault("MINIO_SECRET_KEY", "minioadmin"),
+		MinioBucket:    envOrDefault("MINIO_BUCKET", "unimart-uploads"),
+		MinioUseSSL:    strings.EqualFold(envOrDefault("MINIO_USE_SSL", "false"), "true"),
 	}
 }
 
@@ -167,8 +178,8 @@ func parseImageEvent(values map[string]interface{}) (contract.ImageOptimizeEvent
 	return event, nil
 }
 
-func runCodecSidecar(ctx context.Context, cfg config, relativePath string, quality int) {
-	absolutePath, err := imageproc.ResolvePath(cfg.UploadDir, relativePath)
+func runCodecSidecar(ctx context.Context, cfg config, uploadRoot, relativePath string, quality int) {
+	absolutePath, err := imageproc.ResolvePath(uploadRoot, relativePath)
 	if err != nil {
 		log.Printf("codec sidecar skipped path=%s: %v", relativePath, err)
 		return
@@ -191,7 +202,32 @@ func handleMessage(ctx context.Context, client *redis.Client, cfg config, messag
 		return
 	}
 
-	result, err := imageproc.OptimizeFile(cfg.UploadDir, event.Path, imageproc.Options{
+	objects, err := objectstore.New(cfg.MinioEndpoint, cfg.MinioAccessKey, cfg.MinioSecretKey, cfg.MinioBucket, cfg.MinioUseSSL)
+	if err != nil {
+		log.Printf("object storage unavailable, using local uploads: %v", err)
+	}
+	uploadRoot := cfg.UploadDir
+	var tempDir string
+	if objects != nil {
+		tempDir, err = os.MkdirTemp("", "unimart-worker-*")
+		if err != nil {
+			log.Printf("job %s temp dir failed: %v", message.ID, err)
+			deadLetter(ctx, client, cfg, message, err)
+			ackMessage(ctx, client, cfg, message.ID)
+			return
+		}
+		defer os.RemoveAll(tempDir)
+		target := filepath.Join(tempDir, event.Path)
+		if err = objects.Download(ctx, event.Path, target); err != nil {
+			log.Printf("job %s download failed path=%q: %v", message.ID, event.Path, err)
+			deadLetter(ctx, client, cfg, message, err)
+			ackMessage(ctx, client, cfg, message.ID)
+			return
+		}
+		uploadRoot = tempDir
+	}
+
+	result, err := imageproc.OptimizeFile(uploadRoot, event.Path, imageproc.Options{
 		MaxWidth:    cfg.MaxWidth,
 		JPEGQuality: cfg.JPEGQuality,
 	})
@@ -220,7 +256,26 @@ func handleMessage(ctx context.Context, client *redis.Client, cfg config, messag
 	}
 
 	if cfg.CodecBin != "" && (result.Status == imageproc.StatusOptimized || result.Status == imageproc.StatusKeptOriginal) {
-		runCodecSidecar(ctx, cfg, event.Path, cfg.JPEGQuality)
+		runCodecSidecar(ctx, cfg, uploadRoot, event.Path, cfg.JPEGQuality)
+	}
+	if objects != nil {
+		absolutePath := filepath.Join(uploadRoot, event.Path)
+		if err = objects.Upload(ctx, event.Path, absolutePath, "image/jpeg"); err != nil {
+			log.Printf("job %s upload failed path=%q: %v", message.ID, event.Path, err)
+		}
+		ext := filepath.Ext(event.Path)
+		base := strings.TrimSuffix(absolutePath, ext)
+		for _, derivative := range []struct{ path, contentType string }{
+			{base + ".avif", "image/avif"},
+			{base + ".webp", "image/webp"},
+		} {
+			if _, statErr := os.Stat(derivative.path); statErr == nil {
+				key := strings.TrimSuffix(event.Path, ext) + filepath.Ext(derivative.path)
+				if err = objects.Upload(ctx, key, derivative.path, derivative.contentType); err != nil {
+					log.Printf("job %s derivative upload failed key=%s: %v", message.ID, key, err)
+				}
+			}
+		}
 	}
 	ackMessage(ctx, client, cfg, message.ID)
 }
