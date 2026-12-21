@@ -43,6 +43,7 @@
     "test:worker": "cd worker && go test ./...",
     "test:api": "cd api && go test ./...",
     "test:realtime": "cd realtime && go test ./...",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "postinstall": "npm run prepare:backend-artifacts",
@@ -58,6 +59,7 @@
     ]
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@typescript-eslint/eslint-plugin": "^7.18.0",
     "@typescript-eslint/parser": "^7.18.0",
     "ajv": "^8.20.0",
