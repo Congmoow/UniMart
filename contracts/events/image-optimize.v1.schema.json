@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unimart.local/contracts/events/image-optimize.v1.schema.json",
+  "title": "ImageOptimizeEventV1",
+  "description": "Job published to the Redis Stream when an uploaded image needs optimization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "path", "kind", "filename"],
+  "properties": {
+    "version": {
+      "description": "Contract version. Consumers must reject unknown versions.",
+      "const": 1,
+      "type": "integer"
+    },
+    "path": {
+      "description": "Path relative to the shared uploads directory.",
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._/-]+$",
+      "not": { "pattern": "\\.\\." }
+    },
+    "kind": {
+      "description": "Upload category, matching the directory name under uploads.",
+      "type": "string",
+      "enum": ["avatars", "products", "chat"]
+    },
+    "filename": {
+      "description": "Generated filename; must match the last segment of path.",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "examples": [
+    {
+      "version": 1,
+      "path": "products/1700000000-abc.jpg",
+      "kind": "products",
+      "filename": "1700000000-abc.jpg"
+    }
+  ]
+}

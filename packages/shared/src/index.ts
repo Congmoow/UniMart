@@ -1,6 +1,7 @@
 import type { MessageType, OrderStatus, ProductStatus } from './constants';
 
 export * from './constants';
+export * from './generated';
 
 export interface UserProfile {
   id: number;

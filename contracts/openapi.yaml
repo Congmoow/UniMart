@@ -1,0 +1,738 @@
+openapi: 3.1.0
+info:
+  title: UniMart REST API
+  version: 1.0.0
+  description: >-
+    Contract-first definition of the UniMart public HTTP API. This file is the
+    source of truth for REST contracts; TypeScript types are generated from it.
+servers:
+  - url: /api
+    description: Same-origin nginx proxy or local backend
+
+x-contract-note: >-
+  Runtime request validation is still performed by Zod in packages/shared.
+  contracts/__tests__/contract.test.mjs verifies that the Zod examples remain
+  compatible with these OpenAPI schemas.
+
+components:
+  responses:
+    Success:
+      description: Successful response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+    BadRequest:
+      description: Validation failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing, invalid or revoked credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Insufficient role
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Auth rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ApiResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data: {}
+    ErrorResponse:
+      type: object
+      required: [success, message, statusCode]
+      properties:
+        success:
+          const: false
+        message:
+          type: string
+        error:
+          type: string
+        statusCode:
+          type: integer
+    RegisterRequest:
+      type: object
+      required: [studentId, password]
+      properties:
+        studentId:
+          type: string
+          minLength: 8
+          maxLength: 20
+        password:
+          type: string
+          minLength: 6
+          maxLength: 100
+        phone:
+          type: string
+          pattern: '^1[3-9][0-9]{9}$'
+        name:
+          type: string
+          maxLength: 50
+    LoginRequest:
+      type: object
+      required: [studentId, password]
+      properties:
+        studentId:
+          type: string
+          minLength: 1
+          maxLength: 20
+        password:
+          type: string
+          minLength: 1
+          maxLength: 100
+    ResetPasswordRequest:
+      type: object
+      required: [oldPassword, newPassword]
+      properties:
+        oldPassword:
+          type: string
+          minLength: 1
+          maxLength: 100
+        newPassword:
+          type: string
+          minLength: 6
+          maxLength: 100
+    CreateProductRequest:
+      type: object
+      required: [title, description, price, location]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        price:
+          type: number
+          exclusiveMinimum: 0
+        originalPrice:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+        categoryId:
+          type: integer
+          minimum: 1
+        categoryName:
+          type: [string, 'null']
+          maxLength: 50
+        location:
+          type: string
+          minLength: 1
+          maxLength: 100
+        images:
+          type: array
+          items:
+            type: string
+            minLength: 1
+    UpdateProductRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        price:
+          type: number
+          exclusiveMinimum: 0
+        originalPrice:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+        categoryId:
+          type: integer
+          minimum: 1
+        categoryName:
+          type: [string, 'null']
+          maxLength: 50
+        location:
+          type: string
+          maxLength: 100
+        images:
+          type: array
+          items:
+            type: string
+            minLength: 1
+    UpdateProductStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ON_SALE, RESERVED, SOLD, DELETED]
+    CreateOrderRequest:
+      type: object
+      required: [productId, meetLocation, contactPhone, contactName]
+      properties:
+        productId:
+          type: integer
+          minimum: 1
+        meetLocation:
+          type: string
+          minLength: 1
+          maxLength: 100
+        contactPhone:
+          type: string
+          pattern: '^1[3-9][0-9]{9}$'
+        contactName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        remark:
+          type: string
+          maxLength: 500
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 50
+        studentId:
+          type: string
+          minLength: 1
+          maxLength: 20
+        phone:
+          type: [string, 'null']
+          maxLength: 20
+        campus:
+          type: string
+          maxLength: 100
+        major:
+          type: string
+          maxLength: 100
+        grade:
+          type: string
+          maxLength: 100
+        bio:
+          type: string
+          maxLength: 500
+        avatarUrl:
+          type: string
+          maxLength: 255
+    StartChatRequest:
+      type: object
+      required: [productId]
+      properties:
+        productId:
+          type: integer
+          minimum: 1
+    SendMessageRequest:
+      type: object
+      required: [sessionId, content]
+      properties:
+        sessionId:
+          type: integer
+          minimum: 1
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+paths:
+  /auth/register:
+    post:
+      summary: Register a new student account
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/login:
+    post:
+      summary: Log in with student id or phone
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/refresh:
+    post:
+      summary: Rotate the refresh cookie and issue a new access token
+      tags: [auth]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/logout:
+    post:
+      summary: Revoke access token and refresh session
+      tags: [auth]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /auth/me:
+    get:
+      summary: Get current user
+      tags: [auth]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/reset-password:
+    post:
+      summary: Change password and revoke all refresh sessions
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /products:
+    get:
+      summary: List products with filters
+      tags: [products]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: keyword
+          in: query
+          schema:
+            type: string
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+        - name: minPrice
+          in: query
+          schema:
+            type: string
+        - name: maxPrice
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: string
+        - name: pageSize
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+    post:
+      summary: Create a product listing
+      tags: [products]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /products/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    get:
+      summary: Get product detail
+      tags: [products]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Update a product listing
+      tags: [products]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      summary: Delete a product listing
+      tags: [products]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /products/{id}/status:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    patch:
+      summary: Update product status
+      tags: [products]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductStatusRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /products/latest:
+    get:
+      summary: Get latest products
+      tags: [products]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /products/my:
+    get:
+      summary: Get products published by current user
+      tags: [products]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /products/{id}/view:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    post:
+      summary: Increase product view count
+      tags: [products]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+
+  /categories:
+    get:
+      summary: List product categories
+      tags: [categories]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+
+  /users/me:
+    put:
+      summary: Update current user profile
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /users/me/products:
+    get:
+      summary: List current user products by status
+      tags: [users]
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ALL, ON_SALE, SOLD]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    get:
+      summary: Get a user profile
+      tags: [users]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /orders:
+    post:
+      summary: Create an order
+      tags: [orders]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      summary: List orders for current user
+      tags: [orders]
+      parameters:
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [BUY, SELL]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [ALL, PENDING, SHIPPED, COMPLETED, CANCELLED]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /orders/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    get:
+      summary: Get order detail
+      tags: [orders]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /orders/{id}/ship:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    post:
+      summary: Mark an order as shipped
+      tags: [orders]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /orders/{id}/complete:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    post:
+      summary: Complete an order
+      tags: [orders]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /orders/{id}/cancel:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    post:
+      summary: Cancel an order
+      tags: [orders]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+
+  /chat/start:
+    post:
+      summary: Start or reuse a chat session for a product
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartChatRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /chat/sessions:
+    get:
+      summary: List current user chat sessions
+      tags: [chat]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /chat/messages:
+    post:
+      summary: Send a chat message
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+
+  /favorites:
+    get:
+      summary: List current user favorites
+      tags: [favorites]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /favorites/{productId}:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9]+$'
+    post:
+      summary: Add a product to favorites
+      tags: [favorites]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+    delete:
+      summary: Remove a product from favorites
+      tags: [favorites]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+
+  /upload/avatar:
+    post:
+      summary: Upload a user avatar
+      tags: [upload]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /upload/product:
+    post:
+      summary: Upload one product image
+      tags: [upload]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /admin/statistics:
+    get:
+      summary: Get admin dashboard statistics
+      tags: [admin]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /admin/users:
+    get:
+      summary: List users
+      tags: [admin]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /admin/products:
+    get:
+      summary: List all products
+      tags: [admin]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
+  /admin/orders:
+    get:
+      summary: List all orders
+      tags: [admin]
+      responses:
+        '200':
+          $ref: '#/components/responses/Success'
