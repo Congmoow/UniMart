@@ -40,6 +40,35 @@ module.exports = {
       },
     },
     {
+      files: ['e2e/**/*.ts'],
+      parser: '@typescript-eslint/parser',
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+      env: {
+        browser: true,
+        node: true,
+        es2021: true,
+      },
+      plugins: ['@typescript-eslint'],
+      extends: ['eslint:recommended', 'plugin:@typescript-eslint/recommended'],
+      rules: {
+        '@typescript-eslint/no-explicit-any': 'off',
+      },
+    },
+    {
+      files: ['perf/**/*.js'],
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+      globals: {
+        __ENV: 'readonly',
+      },
+      extends: ['eslint:recommended'],
+    },
+    {
       files: ['frontend/**/*.ts', 'frontend/**/*.tsx'],
       parser: '@typescript-eslint/parser',
       parserOptions: {

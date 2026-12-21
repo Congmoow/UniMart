@@ -27,5 +27,5 @@ WORKDIR /app
 COPY --from=builder /out/image-worker /app/image-worker
 COPY --from=codec-builder /src/target/release/unimart-codec /app/unimart-codec
 
-# Shares the uploads volume with the backend container; run with the same user model as backend for write access.
+# Reads and writes optimized images and AVIF/WebP derivatives through MinIO/S3.
 ENTRYPOINT ["/app/image-worker"]

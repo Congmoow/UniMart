@@ -5,14 +5,31 @@ on:
     branches:
       - main
       - 'codex/**'
+      - 'refactor/**'
   pull_request:
 
 jobs:
   go-api-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: unimart_test
+          POSTGRES_USER: unimart
+          POSTGRES_PASSWORD: unimart_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -h 127.0.0.1 -U unimart -d unimart_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     defaults:
       run:
         working-directory: api
+    env:
+      TEST_DATABASE_URL: postgresql://unimart:unimart_test_password@127.0.0.1:5432/unimart_test?sslmode=disable
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -29,8 +46,8 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      - name: Test
-        run: go test -cover ./...
+      - name: Test (with pgx integration tests)
+        run: go test -race -cover ./...
 
   go-worker-tests:
     runs-on: ubuntu-latest
@@ -54,7 +71,7 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test -cover ./...
+        run: go test -race -cover ./...
 
   go-realtime-tests:
     runs-on: ubuntu-latest
@@ -78,7 +95,22 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test -cover ./...
+        run: go test -race -cover ./...
+
+  rust-codec-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: codec-rust
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Rust codec sidecar
+        run: cargo test --locked
 
   code-level-tests:
     runs-on: ubuntu-latest
@@ -94,11 +126,20 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Setup Go (for contract freshness check)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+
       - name: Make CI scripts executable
         run: chmod +x scripts/ci/setup-node20.sh scripts/ci/run-code-tests.sh
 
       - name: Run code-level tests
         run: bash scripts/ci/run-code-tests.sh
+
+      - name: Validate Docker Compose config
+        run: docker compose --env-file .env.docker.example config -q
 
       - name: Upload code-level test artifacts
         if: always()
@@ -111,7 +152,7 @@ jobs:
             reports/frontend
 
   customer-regression:
-    needs: code-level-tests
+    needs: [code-level-tests, go-api-tests, go-worker-tests, go-realtime-tests, rust-codec-tests]
     runs-on: ubuntu-latest
     env:
       CI: true
@@ -128,11 +169,31 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+
       - name: Make CI scripts executable
         run: chmod +x scripts/ci/setup-node20.sh scripts/ci/run-docker-acceptance.sh
 
       - name: Run customer regression
         run: bash scripts/ci/run-docker-acceptance.sh
+
+      - name: Run Playwright E2E and k6 smoke against Compose stack
+        run: |
+          docker compose --env-file .env.docker.example up -d --build
+          trap 'docker compose --env-file .env.docker.example down -v --remove-orphans' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost/healthz >/dev/null && curl -sf http://localhost:8080/health >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          npm run test:e2e
+          mkdir -p reports/perf
+          k6 run --summary-export reports/perf/k6-summary.json perf/k6-smoke.js
 
       - name: Upload customer regression artifacts
         if: always()
@@ -143,6 +204,7 @@ jobs:
           path: |
             reports/acceptance
             reports/docker
+            reports/perf
             reports/acceptance-report.json
             reports/acceptance-summary.md
             reports/docker-compose.log

@@ -1,24 +1,107 @@
 import { expect, test } from '@playwright/test';
 
+function uniqueStudentId(prefix: string): string {
+  return `${prefix}${String(Date.now()).slice(-6)}`;
+}
+
 test('home page renders marketplace shell', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/UniMart|校园|二手/i);
   await expect(page.locator('body')).toBeVisible();
 });
 
-test('product and category APIs respond through nginx', async ({ request }) => {
+test('product, suggestion, and category APIs respond with trace headers through nginx', async ({
+  request,
+}) => {
   const products = await request.get('/api/products?page=0&size=10');
   expect(products.ok()).toBeTruthy();
+  expect(products.headers()['x-request-id']).toBeTruthy();
   const body = await products.json();
   expect(body.success).toBe(true);
   expect(body.data).toHaveProperty('content');
+
+  const suggestions = await request.get('/api/products/suggestions?q=test&limit=5');
+  expect(suggestions.ok()).toBeTruthy();
+  const suggestionBody = await suggestions.json();
+  expect(suggestionBody.success).toBe(true);
+  expect(Array.isArray(suggestionBody.data)).toBe(true);
 
   const categories = await request.get('/api/categories');
   expect(categories.ok()).toBeTruthy();
 });
 
-test('login page or auth modal is reachable', async ({ page }) => {
-  await page.goto('/');
-  const bodyText = await page.locator('body').innerText();
-  expect(bodyText.length).toBeGreaterThan(0);
+test('two clients exchange realtime chat messages over WebSocket', async ({ request, browser }) => {
+  const sellerReg = await request.post('/api/auth/register', {
+    data: { studentId: uniqueStudentId('2091'), password: 'Password123', name: 'E2E Seller' },
+  });
+  expect(sellerReg.ok()).toBeTruthy();
+  const sellerToken = (await sellerReg.json()).data.token as string;
+
+  const buyerReg = await request.post('/api/auth/register', {
+    data: { studentId: uniqueStudentId('2092'), password: 'Password123', name: 'E2E Buyer' },
+  });
+  expect(buyerReg.ok()).toBeTruthy();
+  const buyerToken = (await buyerReg.json()).data.token as string;
+
+  const productResp = await request.post('/api/products', {
+    headers: { Authorization: `Bearer ${sellerToken}` },
+    data: {
+      title: 'E2E Realtime Item',
+      description: 'Verifies WebSocket push between two browsers',
+      price: 42,
+      location: '北门',
+      images: [],
+    },
+  });
+  expect(productResp.ok()).toBeTruthy();
+  const productId = (await productResp.json()).data.id as number;
+
+  const sessionResp = await request.post('/api/chat/start', {
+    headers: { Authorization: `Bearer ${buyerToken}` },
+    data: { productId },
+  });
+  expect(sessionResp.ok()).toBeTruthy();
+  const sessionId = (await sessionResp.json()).data.id as number;
+
+  const sellerContext = await browser.newContext();
+  const sellerPage = await sellerContext.newPage();
+  await sellerPage.goto('/');
+
+  const received = sellerPage.evaluate(
+    ({ token, id }) =>
+      new Promise<string>((resolve, reject) => {
+        const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        const socket = new WebSocket(
+          `${protocol}://${window.location.host}/ws?token=${encodeURIComponent(token)}&sessionId=${id}`,
+        );
+        const timer = window.setTimeout(() => {
+          socket.close();
+          reject(new Error('timed out waiting for realtime message'));
+        }, 8000);
+        socket.onmessage = (event) => {
+          window.clearTimeout(timer);
+          socket.close();
+          resolve(String(event.data));
+        };
+        socket.onerror = () => {
+          window.clearTimeout(timer);
+          reject(new Error('websocket error'));
+        };
+      }),
+    { token: sellerToken, id: sessionId },
+  );
+
+  // Brief wait so the seller WS handshake completes before publishing the message.
+  await sellerPage.waitForTimeout(400);
+
+  const marker = `e2e-live-${Date.now()}`;
+  const sendResp = await request.post('/api/chat/messages', {
+    headers: { Authorization: `Bearer ${buyerToken}` },
+    data: { sessionId, content: marker },
+  });
+  expect(sendResp.ok()).toBeTruthy();
+
+  const rawPayload = await received;
+  expect(rawPayload).toContain(marker);
+  await sellerContext.close();
 });

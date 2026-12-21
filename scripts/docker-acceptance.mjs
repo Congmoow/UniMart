@@ -314,19 +314,19 @@ async function main() {
     };
   });
 
-  // 测试用例：验证 Prisma 迁移没有遗留未完成状态。
-  await runCheck('prisma migration state', async () => {
-    const unfinishedMigrationsBefore = Number(
+  // 测试用例：验证 Go 迁移器已记录 schema_migrations 基线迁移。
+  await runCheck('schema migration state', async () => {
+    const appliedMigrationsBefore = Number(
       queryPostgresSingleValue(
-        `SELECT COUNT(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL`,
+        `SELECT COUNT(*) FROM "schema_migrations" WHERE version = '0001_baseline.sql'`,
       ),
     );
     assert(
-      unfinishedMigrationsBefore === 0,
-      `unfinished prisma migrations remain before acceptance flow: ${unfinishedMigrationsBefore}`,
+      appliedMigrationsBefore === 1,
+      `expected baseline migration 0001_baseline.sql in schema_migrations, got ${appliedMigrationsBefore}`,
     );
     return {
-      detail: `unfinished=${unfinishedMigrationsBefore}`,
+      detail: `baseline=${appliedMigrationsBefore}`,
     };
   });
 
@@ -568,19 +568,14 @@ async function main() {
     };
   });
 
-  // 测试用例：验证上传文件已写入后端容器挂载卷。
-  await runCheck('upload volume file', async () => {
-    const uploadCheck = runDockerCompose([
-      'exec',
-      '-T',
-      'api',
-      'sh',
-      '-lc',
-      `test -f /app/uploads/products/${uploadedImage.filename} && echo exists`,
-    ]);
-    assert(uploadCheck.includes('exists'), 'uploaded file missing inside api volume');
+  // 测试用例：验证上传文件可通过对象存储代理读回且携带 trace id。
+  await runCheck('upload object storage readback', async () => {
+    const objectResponse = await fetch(`${frontendBaseUrl}${uploadedImage.url}`);
+    assert(objectResponse.ok, `uploaded object missing via /uploads: ${objectResponse.status}`);
+    const requestId = objectResponse.headers.get('x-request-id') || '';
+    assert(requestId.length > 0, 'missing X-Request-ID trace header on upload response');
     return {
-      detail: uploadedImage.filename,
+      detail: `${uploadedImage.filename} (trace=${requestId})`,
       businessIds: {
         filename: uploadedImage.filename,
       },
@@ -1056,29 +1051,10 @@ async function main() {
     };
   });
 
-  // 测试用例：重启后已上传图片仍可通过前端访问。
-  await runCheck('upload persistence', async () => {
+  // 测试用例：重启后已上传图片仍可从 MinIO 对象存储读回。
+  await runCheck('upload object storage persistence', async () => {
     const persistedUpload = await fetch(`${frontendBaseUrl}${uploadedImage.url}`);
-    assert(persistedUpload.ok, `persisted upload failed: ${persistedUpload.status}`);
-    return {
-      detail: `HTTP ${persistedUpload.status}`,
-      businessIds: {
-        filename: uploadedImage.filename,
-      },
-    };
-  });
-
-  // 测试用例：重启后上传文件仍存在于后端挂载卷。
-  await runCheck('upload volume persistence', async () => {
-    const persistedUploadCheck = runDockerCompose([
-      'exec',
-      '-T',
-      'api',
-      'sh',
-      '-lc',
-      `test -f /app/uploads/products/${uploadedImage.filename} && echo exists`,
-    ]);
-    assert(persistedUploadCheck.includes('exists'), 'uploaded file missing after restart');
+    assert(persistedUpload.ok, `uploaded object missing after restart: ${persistedUpload.status}`);
     return {
       detail: uploadedImage.filename,
       businessIds: {
@@ -1087,19 +1063,19 @@ async function main() {
     };
   });
 
-  // 测试用例：重启后 Prisma 迁移状态仍然没有未完成项。
-  await runCheck('prisma migration persistence', async () => {
-    const unfinishedMigrationsAfterRestart = Number(
+  // 测试用例：重启后 Go 迁移器记录的 schema_migrations 仍然完整。
+  await runCheck('schema migration persistence', async () => {
+    const appliedMigrationsAfterRestart = Number(
       queryPostgresSingleValue(
-        `SELECT COUNT(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL`,
+        `SELECT COUNT(*) FROM "schema_migrations" WHERE version = '0001_baseline.sql'`,
       ),
     );
     assert(
-      unfinishedMigrationsAfterRestart === 0,
-      `unfinished prisma migrations remain after restart: ${unfinishedMigrationsAfterRestart}`,
+      appliedMigrationsAfterRestart === 1,
+      `expected baseline migration after restart, got ${appliedMigrationsAfterRestart}`,
     );
     return {
-      detail: `unfinished=${unfinishedMigrationsAfterRestart}`,
+      detail: `baseline=${appliedMigrationsAfterRestart}`,
     };
   });
 }
