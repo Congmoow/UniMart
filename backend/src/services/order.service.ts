@@ -51,14 +51,12 @@ export class OrderService {
 
   private async sendOrderNotification(
     productId: bigint,
+    buyerId: number,
+    sellerId: number,
     senderId: number,
-    receiverId: number,
     message: string,
   ): Promise<void> {
     try {
-      const buyerId = senderId < receiverId ? senderId : receiverId;
-      const sellerId = senderId > receiverId ? senderId : receiverId;
-
       let session = await prisma.chatSession.findFirst({
         where: {
           productId,
@@ -276,6 +274,7 @@ export class OrderService {
       order.productId,
       buyerId,
       Number(order.sellerId),
+      buyerId,
       '我已下单，请尽快确认交易安排',
     );
 
@@ -365,8 +364,9 @@ export class OrderService {
 
     await this.sendOrderNotification(
       order.productId,
-      userId,
       Number(order.buyerId),
+      userId,
+      userId,
       '商品已发出，请注意查收',
     );
 
@@ -421,6 +421,7 @@ export class OrderService {
       order.productId,
       userId,
       Number(order.sellerId),
+      userId,
       '商品已确认收货，交易完成',
     );
 
@@ -471,10 +472,13 @@ export class OrderService {
       });
     });
 
-    const receiverId =
-      Number(order.buyerId) === userId ? Number(order.sellerId) : Number(order.buyerId);
-
-    await this.sendOrderNotification(order.productId, userId, receiverId, '订单已取消');
+    await this.sendOrderNotification(
+      order.productId,
+      Number(order.buyerId),
+      Number(order.sellerId),
+      userId,
+      '订单已取消',
+    );
 
     return this.getOrderDetail(userId, orderId);
   }

@@ -315,3 +315,47 @@ describe('OrderService transactionality', () => {
     });
   });
 });
+
+describe('OrderService notification roles', () => {
+  let svc: OrderService;
+
+  beforeEach(() => {
+    svc = new OrderService();
+    jest.clearAllMocks();
+  });
+
+  it('keeps explicit buyer/seller roles even when the seller id is smaller than the buyer id', async () => {
+    const session = {
+      id: BigInt(50),
+      productId: BigInt(10),
+      buyerId: BigInt(9),
+      sellerId: BigInt(2),
+    };
+    (prisma.chatSession.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.chatSession.create as jest.Mock).mockResolvedValue(session);
+    (prisma.chatSession.update as jest.Mock).mockResolvedValue({});
+    (prisma.chatMessage.create as jest.Mock).mockResolvedValue({});
+
+    await (svc as any).sendOrderNotification(BigInt(10), 9, 2, 9, '我已下单');
+
+    expect(prisma.chatSession.findFirst).toHaveBeenCalledWith({
+      where: {
+        productId: BigInt(10),
+        buyerId: BigInt(9),
+        sellerId: BigInt(2),
+      },
+    });
+    expect(prisma.chatSession.create).toHaveBeenCalledWith({
+      data: {
+        productId: BigInt(10),
+        buyerId: BigInt(9),
+        sellerId: BigInt(2),
+      },
+    });
+    expect(prisma.chatMessage.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ senderId: BigInt(9), content: '我已下单' }),
+      }),
+    );
+  });
+});
