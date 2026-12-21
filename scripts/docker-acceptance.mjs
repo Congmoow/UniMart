@@ -318,12 +318,12 @@ async function main() {
   await runCheck('schema migration state', async () => {
     const appliedMigrationsBefore = Number(
       queryPostgresSingleValue(
-        `SELECT COUNT(*) FROM "schema_migrations" WHERE version = '0001_baseline.sql'`,
+        `SELECT COUNT(*) FROM "schema_migrations" WHERE version = '0001_baseline'`,
       ),
     );
     assert(
       appliedMigrationsBefore === 1,
-      `expected baseline migration 0001_baseline.sql in schema_migrations, got ${appliedMigrationsBefore}`,
+      `expected baseline migration 0001_baseline in schema_migrations, got ${appliedMigrationsBefore}`,
     );
     return {
       detail: `baseline=${appliedMigrationsBefore}`,
@@ -1067,7 +1067,7 @@ async function main() {
   await runCheck('schema migration persistence', async () => {
     const appliedMigrationsAfterRestart = Number(
       queryPostgresSingleValue(
-        `SELECT COUNT(*) FROM "schema_migrations" WHERE version = '0001_baseline.sql'`,
+        `SELECT COUNT(*) FROM "schema_migrations" WHERE version = '0001_baseline'`,
       ),
     );
     assert(
