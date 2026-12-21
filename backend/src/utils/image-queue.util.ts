@@ -1,16 +1,16 @@
+import type { ImageOptimizeEventV1 } from '@unimart/shared';
+import {
+  IMAGE_OPTIMIZE_EVENT_VERSION,
+  validateImageOptimizeEvent,
+} from '@unimart/shared';
 import { getRedisClient } from './redis.util';
 
 export const DEFAULT_IMAGE_OPTIMIZE_STREAM = 'unimart:image:optimize';
 const MAX_STREAM_LENGTH = 10000;
 
-export type ImageUploadKind = 'avatars' | 'products' | 'chat';
+export type ImageUploadKind = ImageOptimizeEventV1['kind'];
 
-export interface ImageOptimizationJob {
-  /** Path relative to the shared uploads directory, e.g. `products/123-abc.jpg` */
-  path: string;
-  kind: ImageUploadKind;
-  filename: string;
-}
+export type ImageOptimizationJob = Omit<ImageOptimizeEventV1, 'version'>;
 
 export interface ImageQueueRedisClient {
   xadd(
@@ -31,7 +31,8 @@ export async function enqueueImageOptimization(
   job: ImageOptimizationJob,
   redis: ImageQueueRedisClient | null = getRedisClient(),
 ): Promise<boolean> {
-  if (!redis) {
+  const event = { ...job, version: IMAGE_OPTIMIZE_EVENT_VERSION };
+  if (!redis || !validateImageOptimizeEvent(event)) {
     return false;
   }
 
@@ -42,6 +43,8 @@ export async function enqueueImageOptimization(
       '~',
       MAX_STREAM_LENGTH,
       '*',
+      'version',
+      IMAGE_OPTIMIZE_EVENT_VERSION,
       'path',
       job.path,
       'kind',

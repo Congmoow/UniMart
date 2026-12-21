@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -11,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Congmoow/UniMart/worker/internal/contract"
 	"github.com/Congmoow/UniMart/worker/internal/imageproc"
 	"github.com/redis/go-redis/v9"
 )
@@ -137,22 +139,45 @@ func deadLetter(ctx context.Context, client *redis.Client, cfg config, message r
 	}
 }
 
+func readStringField(values map[string]interface{}, key string) string {
+	value, _ := values[key].(string)
+	return value
+}
+
+func parseImageEvent(values map[string]interface{}) (contract.ImageOptimizeEventV1, error) {
+	version, err := strconv.Atoi(readStringField(values, "version"))
+	if err != nil {
+		return contract.ImageOptimizeEventV1{}, fmt.Errorf("invalid version field: %w", err)
+	}
+
+	event := contract.ImageOptimizeEventV1{
+		Version:  version,
+		Path:     readStringField(values, "path"),
+		Kind:     readStringField(values, "kind"),
+		Filename: readStringField(values, "filename"),
+	}
+	if err = event.Validate(); err != nil {
+		return contract.ImageOptimizeEventV1{}, err
+	}
+
+	return event, nil
+}
+
 func handleMessage(ctx context.Context, client *redis.Client, cfg config, message redis.XMessage) {
-	rawPath, ok := message.Values["path"].(string)
-	if !ok || strings.TrimSpace(rawPath) == "" {
-		jobErr := errors.New("missing path field")
-		log.Printf("job %s rejected: %v", message.ID, jobErr)
-		deadLetter(ctx, client, cfg, message, jobErr)
+	event, err := parseImageEvent(message.Values)
+	if err != nil {
+		log.Printf("job %s rejected by contract: %v", message.ID, err)
+		deadLetter(ctx, client, cfg, message, err)
 		ackMessage(ctx, client, cfg, message.ID)
 		return
 	}
 
-	result, err := imageproc.OptimizeFile(cfg.UploadDir, rawPath, imageproc.Options{
+	result, err := imageproc.OptimizeFile(cfg.UploadDir, event.Path, imageproc.Options{
 		MaxWidth:    cfg.MaxWidth,
 		JPEGQuality: cfg.JPEGQuality,
 	})
 	if err != nil {
-		log.Printf("job %s failed path=%q: %v", message.ID, rawPath, err)
+		log.Printf("job %s failed path=%q: %v", message.ID, event.Path, err)
 		deadLetter(ctx, client, cfg, message, err)
 		ackMessage(ctx, client, cfg, message.ID)
 		return

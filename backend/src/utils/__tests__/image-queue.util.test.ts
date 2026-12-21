@@ -45,6 +45,8 @@ describe('image queue util', () => {
       '~',
       10000,
       '*',
+      'version',
+      1,
       'path',
       'products/1700000000-abc.jpg',
       'kind',
@@ -52,6 +54,17 @@ describe('image queue util', () => {
       'filename',
       '1700000000-abc.jpg',
     );
+  });
+
+  it('rejects jobs that violate the event contract before calling Redis', async () => {
+    const xadd = jest.fn().mockResolvedValue('1700000000-0');
+    (getRedisClient as jest.Mock).mockReturnValue({ xadd } as unknown as ImageQueueRedisClient);
+
+    await expect(
+      enqueueImageOptimization({ ...job, path: '../secret.jpg' }),
+    ).resolves.toBe(false);
+
+    expect(xadd).not.toHaveBeenCalled();
   });
 
   it('returns false instead of failing the upload when Redis rejects', async () => {
