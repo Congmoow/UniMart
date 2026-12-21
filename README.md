@@ -226,6 +226,7 @@ UniMart/
 ├─ realtime/              # Go WebSocket gateway (Redis Pub/Sub)
 ├─ meilisearch + search-sync # full-text search index synced from PostgreSQL
 ├─ worker/                # Go image compression worker (Redis Streams consumer, Dockerfile)
+├─ codec-rust/            # Rust AVIF/WebP codec sidecar (ravif + webp)
 ├─ contracts/             # OpenAPI + event JSON Schema (contract source of truth)
 ├─ packages/
 │  └─ shared/             # Shared Zod schemas, DTOs and generated contract types

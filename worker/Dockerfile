@@ -1,3 +1,11 @@
+FROM rust:1.83-alpine AS codec-builder
+RUN apk add --no-cache musl-dev
+WORKDIR /src
+COPY codec-rust/Cargo.toml codec-rust/Cargo.lock ./
+RUN cargo fetch --locked
+COPY codec-rust/src ./src
+RUN cargo build --release --locked
+
 FROM golang:1.23-alpine AS builder
 
 WORKDIR /src
@@ -15,6 +23,7 @@ RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 
 COPY --from=builder /out/image-worker /app/image-worker
+COPY --from=codec-builder /src/target/release/unimart-codec /app/unimart-codec
 
 # Shares the uploads volume with the backend container; run with the same user model as backend for write access.
 ENTRYPOINT ["/app/image-worker"]

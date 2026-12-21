@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -33,6 +35,7 @@ type config struct {
 	MaxWidth    int
 	JPEGQuality int
 	Block       time.Duration
+	CodecBin    string
 }
 
 func envOrDefault(key, fallback string) string {
@@ -70,6 +73,7 @@ func loadConfig() config {
 		MaxWidth:    positiveIntFromEnv("IMAGE_MAX_WIDTH", defaultMaxWidth),
 		JPEGQuality: positiveIntFromEnv("IMAGE_JPEG_QUALITY", defaultJPEGQuality),
 		Block:       5 * time.Second,
+		CodecBin:    strings.TrimSpace(os.Getenv("CODEC_SIDECAR_BIN")),
 	}
 }
 
@@ -163,6 +167,21 @@ func parseImageEvent(values map[string]interface{}) (contract.ImageOptimizeEvent
 	return event, nil
 }
 
+func runCodecSidecar(ctx context.Context, cfg config, relativePath string, quality int) {
+	absolutePath, err := imageproc.ResolvePath(cfg.UploadDir, relativePath)
+	if err != nil {
+		log.Printf("codec sidecar skipped path=%s: %v", relativePath, err)
+		return
+	}
+	command := exec.CommandContext(ctx, cfg.CodecBin, absolutePath, filepath.Dir(absolutePath), strconv.Itoa(quality))
+	output, err := command.CombinedOutput()
+	if err != nil {
+		log.Printf("codec sidecar failed path=%s: %v: %s", relativePath, err, strings.TrimSpace(string(output)))
+		return
+	}
+	log.Printf("codec sidecar encoded path=%s: %s", relativePath, strings.TrimSpace(string(output)))
+}
+
 func handleMessage(ctx context.Context, client *redis.Client, cfg config, message redis.XMessage) {
 	event, err := parseImageEvent(message.Values)
 	if err != nil {
@@ -200,6 +219,9 @@ func handleMessage(ctx context.Context, client *redis.Client, cfg config, messag
 		log.Printf("job %s path=%s status=%s", message.ID, result.Path, result.Status)
 	}
 
+	if cfg.CodecBin != "" && (result.Status == imageproc.StatusOptimized || result.Status == imageproc.StatusKeptOriginal) {
+		runCodecSidecar(ctx, cfg, event.Path, cfg.JPEGQuality)
+	}
 	ackMessage(ctx, client, cfg, message.ID)
 }
 

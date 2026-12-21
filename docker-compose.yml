@@ -170,6 +170,7 @@ services:
       IMAGE_WORKER_GROUP: ${IMAGE_WORKER_GROUP:-image-workers}
       IMAGE_MAX_WIDTH: ${IMAGE_MAX_WIDTH:-1600}
       IMAGE_JPEG_QUALITY: ${IMAGE_JPEG_QUALITY:-82}
+      CODEC_SIDECAR_BIN: /app/unimart-codec
     volumes:
       - backend-uploads:/app/uploads
 

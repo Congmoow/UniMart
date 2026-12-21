@@ -1,0 +1,10 @@
+[package]
+name = "unimart-codec"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+webp = "0.3"
+ravif = { version = "0.11", default-features = false }
+rgb = "0.8"

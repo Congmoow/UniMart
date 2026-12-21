@@ -226,6 +226,7 @@ UniMart/
 ├─ realtime/              # Go WebSocket 网关（Redis Pub/Sub）
 ├─ meilisearch + search-sync # 由 PostgreSQL 同步的全文搜索索引
 ├─ worker/                # Go 图片压缩 Worker（Redis Streams 消费者、Dockerfile）
+├─ codec-rust/            # Rust AVIF/WebP 编码侧车（ravif + webp）
 ├─ contracts/             # OpenAPI + 事件 JSON Schema（契约源）
 ├─ packages/
 │  └─ shared/             # 共享 Zod Schema、DTO 与生成的契约类型
