@@ -1,6 +1,6 @@
 # Testing & Acceptance Guide
 
-> Detailed breakdown of the three-layer test suite, acceptance commands, report locations, and CI/Gitee Go configuration.
+> Detailed breakdown of the multi-layer test suite, acceptance commands, report locations, and CI/Gitee Go configuration.
 
 Back to README: [README.md](../README.md) | [README-zh-CN.md](../README-zh-CN.md)
 
@@ -14,6 +14,7 @@ Back to README: [README.md](../README.md) | [README-zh-CN.md](../README-zh-CN.md
 | -------- | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Backend  | Jest 29 + ts-jest          | `backend/src/services/__tests__/`, `controllers/__tests__/`, `middlewares/__tests__/`, `config/__tests__/` |
 | Frontend | Vitest 1 + Testing Library | `frontend/src/components/__tests__/`, `pages/__tests__/`, `lib/__tests__/`, `api/__tests__/`               |
+| Worker   | Go `testing` + `go test`   | `worker/internal/imageproc/processor_test.go`                                                     |
 
 Goal: catch regressions in pure functions, service logic, component rendering, and user interactions early.
 
@@ -70,6 +71,7 @@ docker compose --env-file .env.docker.example down -v --remove-orphans
 # Layer 1 — unit/component coverage
 npm run test:coverage:backend
 npm run test:coverage:frontend
+(cd worker && go test ./...)
 
 # Layer 2 — integration/contract
 npm --workspace unimart-backend run test:prepare-db

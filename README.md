@@ -11,6 +11,8 @@
   <img src="https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white" alt="Express"/>
   <img src="https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white" alt="Prisma"/>
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL"/>
+  <img src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" alt="Redis"/>
+  <img src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white" alt="Go"/>
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker"/>
   <img src="https://img.shields.io/badge/GitHub_Actions-CI-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions"/>
 </p>
@@ -22,9 +24,9 @@
 ## Table of Contents
 
 - [Overview](#overview)
-- [Highlights](#highlights)
-- [Features](#features)
 - [Screenshots](#screenshots)
+- [Engineering Highlights](#engineering-highlights)
+- [Features](#features)
 - [Tech Stack](#tech-stack)
 - [Architecture](#architecture)
 - [Directory Structure](#directory-structure)
@@ -48,44 +50,9 @@ UniMart is a second-hand goods trading platform for university students. Users c
 - **Frontend/Backend separation** — React SPA communicates with an Express REST API via Axios and JWT
 - **Shared contract layer** — `packages/shared` keeps Zod schemas and TypeScript DTOs in sync between the two sides; any breaking interface change surfaces at compile time
 - **Database-driven** — Prisma ORM + PostgreSQL with a complete data model, indexed queries, and a migration chain
-- **Multi-layer testing** — Jest (backend unit/integration) + Vitest (frontend component/logic) + Docker API end-to-end regression
-- **Containerized deployment** — Docker Compose orchestrates the frontend (nginx), backend (Node.js), and database (PostgreSQL); one command brings up the full stack locally
-
----
-
-## Highlights
-
-- **TypeScript Monorepo** — npm workspaces manages `frontend` / `backend` / `packages/shared` as a single repository; lint, typecheck, test, and build all run from the root
-- **Shared Zod schemas** — `@unimart/shared` provides both TypeScript DTO types and Zod validation schemas, so frontend form validation and backend request validation reuse the same definitions
-- **Dual-token auth** — JWT access token stored in memory (XSS-safe), refresh token in an `httpOnly` cookie (JS-invisible); supports silent token refresh and token rotation
-- **Product full lifecycle** — create with multi-image upload, category filtering, keyword search, view count, and status management
-- **Order state machine** — buyer places order → seller confirms/rejects → transaction complete; price snapshot preserves historical accuracy
-- **In-app messaging** — buyer and seller build a dedicated session per product; supports read receipts and message recall
-- **Favorites** — toggle-based, idempotent favorite/unfavorite
-- **Admin panel** — role-gated (`ADMIN`) dashboard covering user, product, and order management
-- **Layered architecture** — Router → Controller → Service → Prisma; each layer has a single responsibility and services are independently testable
-- **Engineering standards** — ESLint + Prettier + Husky + lint-staged (pre-commit auto-format and lint fix)
-- **Docker multi-stage build** — frontend served as static assets via nginx with `/api` reverse proxy; backend image keeps production dependencies only
-- **GitHub Actions** — code quality gate (lint → typecheck → test → build) + full Docker stack regression, with automatic artifact upload
-
----
-
-## Features
-
-| Module             | Description                                                                                    | Status  |
-| ------------------ | ---------------------------------------------------------------------------------------------- | ------- |
-| User Auth          | Register, login, logout, JWT + refresh token, cookie management                                | ✅ Done |
-| User Profile       | Avatar upload, nickname / department / grade / bio editing                                     | ✅ Done |
-| Product Listing    | Create product, multi-image upload, category, price                                            | ✅ Done |
-| Product Management | Edit, delist / relist, delete                                                                  | ✅ Done |
-| Product Browsing   | Paginated list, category filter, price range, keyword search, product detail                   | ✅ Done |
-| Favorites          | Add / remove favorites, favorites list                                                         | ✅ Done |
-| Orders             | Create order, order list, status transitions (pending → completed / cancelled), price snapshot | ✅ Done |
-| Messaging          | Buyer–seller session per product, send messages, read receipts, recall                         | ✅ Done |
-| File Upload        | Product images and avatar upload, static file serving                                          | ✅ Done |
-| Admin Panel        | User / product / order list and management (ADMIN role required)                               | ✅ Done |
-| Automated Testing  | Backend unit/integration (Jest), frontend component/logic (Vitest), Docker API regression      | ✅ Done |
-| Docker Deployment  | One-command Compose startup; nginx reverse proxy for `/api`                                    | ✅ Done |
+- **Multi-layer testing** — Jest (backend unit/integration) + Vitest (frontend component/logic) + Go tests (worker) + Docker API end-to-end regression
+- **Multi-runtime backend** — Node.js/Express serves the REST API while a Go worker consumes a Redis Stream to compress uploaded images asynchronously (atomic temp-file swap, retry-safe idempotent jobs, dead-letter stream)
+- **Containerized deployment** — Docker Compose orchestrates the frontend (nginx), backend (Node.js), image worker (Go), Redis, and database (PostgreSQL); one command brings up the full stack locally
 
 ---
 
@@ -107,6 +74,51 @@ UniMart is a second-hand goods trading platform for university students. Users c
 
 ![Admin](docs/images/BackgroundManagement.png)
 
+**Three-layer automated quality gate (verified by one command):**
+
+| Layer | Tool | Coverage |
+| --- | --- | --- |
+| Backend unit/integration | Jest 29 + Supertest | 136 unit tests (23 suites) + 3 database integration suites |
+| Frontend component/logic | Vitest 1 + Testing Library | 74 tests (14 files) |
+| Go image worker | `go test ./...` | 7 tests for resize/compression, no-op guard, path traversal rejection, corrupt-file safety |
+| Full-stack API regression | Docker Compose + Node fetch | `npm run test:acceptance` boots nginx + Express + PostgreSQL and validates endpoints from the client side |
+
+---
+
+## Engineering Highlights
+
+> Each item is framed as problem → decision → outcome rather than a list of buzzwords.
+
+| Decision | Problem it solves | How it works / outcome |
+| --- | --- | --- |
+| **Shared contract layer (TypeScript + Zod)** | Drift between frontend and backend fields and validation | `@unimart/shared` exports both DTO types and Zod schemas; backend route middleware and frontend login/register forms parse with the same definitions — type-time and runtime guarantees together |
+| **Dual-token auth** | XSS token theft vs. seamless refresh | Access token lives only in memory; refresh token is stored in an `httpOnly` cookie, hashed in the DB, and supports rotation and revocation |
+| **Redis-backed rate limiting & token revocation** | Brute-force login attempts and still-valid access tokens after logout | Auth routes use fixed-window limiters (per-IP, `RateLimit-*` + `Retry-After` headers, 429 on excess); logout writes the access token's `jti` to a Redis denylist with TTL = remaining lifetime; password reset revokes all refresh sessions. Redis calls fail open to an in-memory store when `REDIS_URL` is unset or Redis is unreachable, and `TRUST_PROXY` keeps client IPs correct behind nginx |
+| **Go image worker + Redis Streams** | Large uploads block the API and waste bandwidth/storage | Upload endpoints persist the file and `XADD` a job (best-effort, never fails the upload); a Go consumer group resizes JPEG/PNG wider than 1600px and re-encodes them, writes to a temp file and only swaps if bytes shrink; failures go to a dead-letter stream. File paths from the queue are validated against directory traversal |
+| **Order state machine + transactions** | Overselling under concurrent orders, illegal transitions | All transitions run in `prisma.$transaction` via guarded `updateMany` (old status must match); price is written to a snapshot for historical accuracy |
+| **Layered architecture** | Business logic coupled to HTTP/ORM, hard to unit test | Router → Controller → Service → Prisma; services throw `BusinessException` subclasses and a global error handler maps them to HTTP statuses |
+| **Database modeling & indexes** | List filtering/sorting slows as data grows | Composite indexes on `status + createdAt`, `sellerId + createdAt`, `status + price`; `ProductImage` keeps `sort_order` |
+| **Engineering & CI** | Uneven commits, manual integration regression | ESLint + Prettier + Husky/lint-staged locally; GitHub Actions runs lint → typecheck → test → build, then boots the full Docker Compose stack for API acceptance regression |
+
+---
+
+## Features
+
+| Module             | Description                                                                                    | Status  |
+| ------------------ | ---------------------------------------------------------------------------------------------- | ------- |
+| User Auth          | Register, login, logout, JWT + refresh token, cookie management, auth rate limiting, revoked-token rejection | ✅ Done |
+| User Profile       | Avatar upload, nickname / department / grade / bio editing                                     | ✅ Done |
+| Product Listing    | Create product, multi-image upload, category, price                                            | ✅ Done |
+| Product Management | Edit, delist / relist, delete                                                                  | ✅ Done |
+| Product Browsing   | Paginated list, category filter, price range, keyword search, product detail                   | ✅ Done |
+| Favorites          | Add / remove favorites, favorites list                                                         | ✅ Done |
+| Orders             | Create order, order list, status transitions (PENDING → SHIPPED → COMPLETED / CANCELLED), price snapshot | ✅ Done |
+| Messaging          | Buyer–seller session per product, send messages, read receipts, recall                         | ✅ Done |
+| File Upload        | Product images and avatar upload, static file serving, async compression via Go worker | ✅ Done |
+| Admin Panel        | User / product / order list and management (ADMIN role required)                               | ✅ Done |
+| Automated Testing  | Backend unit/integration (Jest), frontend component/logic (Vitest), Docker API regression      | ✅ Done |
+| Docker Deployment  | One-command Compose startup; nginx reverse proxy for `/api`                                    | ✅ Done |
+
 ---
 
 ## Tech Stack
@@ -116,7 +128,9 @@ UniMart is a second-hand goods trading platform for university students. Users c
 | Frontend        | React 18, Vite 5, TypeScript 5, Tailwind CSS 3, React Router v6, Axios, Framer Motion |
 | Backend         | Node.js 20, Express 4, TypeScript 5                                                   |
 | Database        | PostgreSQL 16, Prisma 6 (`@prisma/adapter-pg`)                                        |
+| Cache & Security | Redis 7 (`ioredis`), fixed-window rate limiting, JWT `jti` denylist                   |
 | Auth            | JWT (`jsonwebtoken`), bcrypt, httpOnly Cookie                                         |
+| Async Worker    | Go 1.23, `go-redis` v9, `golang.org/x/image` (CatmullRom resize), Redis Streams       |
 | Shared Contract | `packages/shared`, Zod 3                                                              |
 | Testing         | Jest 29, Supertest, Vitest 1, @testing-library/react                                  |
 | Tooling         | ESLint 8, Prettier 3, Husky 9, lint-staged 15                                         |
@@ -159,14 +173,47 @@ UniMart is a second-hand goods trading platform for university students. Users c
   ╚══════════════════════════════════════════════════════════════════════════════════╝
 ```
 
+> Interactive diagram (rendered natively by GitHub):
+
+```mermaid
+flowchart LR
+  subgraph Client["Browser"]
+    SPA["React 18 SPA<br/>Vite · Tailwind · React Router"]
+  end
+
+  subgraph Shared["@unimart/shared (packages/shared)"]
+    Contract["Zod Schemas + TypeScript DTOs"]
+  end
+
+  subgraph Stack["Docker Compose stack"]
+    Nginx["nginx :80<br/>static assets + /api reverse proxy"]
+    API["Express API :3000<br/>Router → Controller → Service"]
+    DB[("PostgreSQL 16")]
+    Redis[("Redis 7<br/>rate limit · jti denylist · image stream")]
+    Worker["Go image worker<br/>resize + re-encode JPEG/PNG"]
+    Uploads["/uploads shared volume"]
+  end
+
+  SPA -->|"HTTP /api/* (JWT / Cookie)"| Nginx
+  Nginx -->|"proxy_pass"| API
+  API -->|"Prisma ORM"| DB
+  API -->|"INCR / SETEX / GET / XADD"| Redis
+  API -->|"save upload"| Uploads
+  Redis -->|"XREADGROUP"| Worker
+  Worker -->|"atomic temp-file swap"| Uploads
+  SPA -.->|"import types & Zod schemas"| Contract
+  API -.->|"import types & Zod schemas"| Contract
+```
+
 ---
 
 ## Directory Structure
 
 ```text
-UniMart-TypeScript/
+UniMart/
 ├─ frontend/              # React + Vite SPA (Tailwind, Vitest, Dockerfile)
 ├─ backend/               # Express REST API (Prisma, Jest, Dockerfile)
+├─ worker/                # Go image compression worker (Redis Streams consumer, Dockerfile)
 ├─ packages/
 │  └─ shared/             # Shared Zod schemas and TypeScript DTO types
 ├─ scripts/               # Utility scripts (Docker acceptance, CI helpers)
@@ -191,6 +238,7 @@ Sub-module architecture docs:
 - Node.js 20+
 - npm 10+
 - PostgreSQL 13+ — or skip this and use the Docker setup below
+- Go 1.23+ — only if you want to run the image compression worker locally (`worker/`); Docker Compose starts it automatically
 
 ### 1. Install Dependencies
 
@@ -238,7 +286,7 @@ Both frontend and backend start in parallel via `concurrently`:
 
 ## Docker Deployment
 
-One command to bring up the frontend (nginx), backend (Node.js), and database (PostgreSQL):
+One command to bring up the frontend (nginx), backend (Node.js), Go image worker, Redis, and database (PostgreSQL):
 
 ```bash
 # 1. Copy the environment template
@@ -255,6 +303,8 @@ docker compose up --build -d
 | Frontend    | http://localhost      |
 | Backend API | http://localhost:3000 |
 | PostgreSQL  | localhost:5432        |
+| Redis       | internal only (`redis:6379` inside the Compose network) |
+| Image worker | internal only (Go service consuming `unimart:image:optimize`) |
 
 ```bash
 docker compose logs -f        # stream logs
@@ -275,6 +325,7 @@ docker compose down -v        # stop and remove volumes (data lost)
 | Type checking     | TypeScript 5               | End-to-end type validation across all workspaces                                 |
 | Backend tests     | Jest 29 + Supertest        | Unit and integration tests for services, controllers, middlewares, routes        |
 | Frontend tests    | Vitest 1 + Testing Library | Component rendering, utilities, and API request tests                            |
+| Go worker tests   | `go test ./...`            | Image resize/compression, path traversal rejection, corrupt-input safety         |
 | Docker regression | Node.js `fetch`            | Spins up the full Compose stack and validates API endpoints from the client side |
 | CI                | GitHub Actions             | Runs lint → typecheck → test → build + Docker regression automatically           |
 
@@ -282,11 +333,12 @@ docker compose down -v        # stop and remove volumes (data lost)
 npm run lint             # ESLint across all workspaces
 npm run typecheck        # TypeScript check across all workspaces
 npm test                 # Jest (backend) + Vitest (frontend)
+(cd worker && go test ./...)  # Go image worker tests
 npm run build            # Build: shared → backend → frontend
 npm run test:acceptance  # Docker API end-to-end regression
 ```
 
-Coverage thresholds: statements / lines / functions ≥ 80%, branches ≥ 70% (core business modules).
+Coverage thresholds: statements / lines / functions ≥ 80%, branches ≥ 70%, **measured only on the core module subset explicitly listed in `backend/jest.config.js` and `frontend/vitest.config.ts` (16 backend modules, 5 frontend files) — not whole-repo coverage**. Services such as `order`, `chat`, `favorite` and `admin` have partial tests but are outside this threshold.
 
 > Full acceptance testing details (three-layer breakdown, report paths, Gitee Go setup): [docs/testing-acceptance.md](./docs/testing-acceptance.md)
 
@@ -343,7 +395,7 @@ Core data models from `backend/prisma/schema.prisma`:
 
 > Ready-to-use project description for a resume — adjust details as needed.
 
-Built a campus second-hand trading platform on a TypeScript Monorepo, implementing user authentication, product listing and browsing, category search, order management, in-app messaging, favorites, and admin management with React 18, Vite, Tailwind CSS, Express, Prisma, and PostgreSQL. Maintained shared Zod schemas and TypeScript DTOs in `packages/shared` to keep frontend and backend contracts in sync. Designed a dual-token auth flow (JWT in memory + httpOnly refresh cookie) with silent token refresh. Built a three-layer test suite (Jest unit/integration, Vitest component, Docker API regression) and automated the full quality pipeline (lint → typecheck → test → build) with GitHub Actions. Supports one-command deployment via Docker Compose.
+Built a campus second-hand trading platform on a TypeScript Monorepo, implementing user authentication, product listing and browsing, category search, order management, in-app messaging, favorites, and admin management with React 18, Vite, Tailwind CSS, Express, Prisma, and PostgreSQL. Maintained shared Zod schemas and TypeScript DTOs in `packages/shared` to keep frontend and backend contracts in sync. Designed a dual-token auth flow (JWT in memory + httpOnly refresh cookie) with silent token refresh, Redis-backed auth rate limiting, and access-token revocation via a `jti` denylist. Added a Go image-compression worker consuming Redis Streams to asynchronously resize/re-encode uploads. Built a multi-layer test suite (Jest unit/integration, Vitest component, Go tests, Docker API regression) and automated the full quality pipeline (lint → typecheck → test → build) with GitHub Actions. Supports one-command deployment via Docker Compose.
 
 ---
 

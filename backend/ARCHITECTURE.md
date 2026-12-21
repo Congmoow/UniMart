@@ -238,7 +238,7 @@ Mappers convert Prisma query results into the DTO shapes defined in `@unimart/sh
 **Middleware chain for protected routes:**
 
 ```
-authenticate       →  verifyToken(Bearer header)  →  req.user = AuthTokenPayload
+authenticate       →  verifyToken(Bearer header)  →  isAccessTokenRevoked(jti)  →  req.user = AuthTokenPayload
 requireAdmin       →  req.user.role === 'ADMIN'   →  else 401
 optionalAuthenticate → same as authenticate but continues on failure
 ```
@@ -303,6 +303,7 @@ Routes opt in to request validation by composing `validateRequest(schema)` middl
 - **Engine:** Multer with disk storage
 - **Storage path:** `uploads/` (configurable via `UPLOAD_DIR` env var; mounted as a Docker named volume)
 - **Allowed types:** Configurable MIME type allowlist (images only)
+- **Async optimization:** after a successful upload, `file.service.ts` enqueues `{ path, kind, filename }` on the Redis Stream (`unimart:image:optimize`, capped with `MAXLEN ~ 10000`). A separate Go worker (`worker/`) consumes the stream, resizes/re-encodes JPEG/PNG in place, and dead-letters failures. Queueing is best-effort: Redis failures never fail the upload
 - **URL resolution:** `file.service.ts` converts stored filenames to accessible `/uploads/<filename>` URLs
 
 ---
