@@ -34,6 +34,7 @@
     "docker:acceptance": "npm run test:acceptance",
     "test:backend": "cd backend && npm test",
     "test:frontend": "cd frontend && npm test",
+    "test:worker": "cd worker && go test ./...",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "postinstall": "npm run prepare:backend-artifacts",

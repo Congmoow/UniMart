@@ -36,6 +36,10 @@ frontend/build/
 backend/dist/
 backend/build/
 
+# Go worker binaries
+worker/image-worker
+worker/image-worker.exe
+
 # ==========================================
 # Environment Variables
 # ==========================================

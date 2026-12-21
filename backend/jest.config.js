@@ -11,6 +11,7 @@ const coreCoverageFrom = [
   'src/services/product.mapper.ts',
   'src/services/product.service.ts',
   'src/utils/auth-cookie.util.ts',
+  'src/utils/image-queue.util.ts',
   'src/utils/password.util.ts',
   'src/utils/refresh-token.util.ts',
   'src/utils/token-revocation.util.ts',

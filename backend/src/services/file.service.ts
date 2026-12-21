@@ -2,6 +2,7 @@ import path from 'path';
 import fs from 'fs';
 import type { UploadResponse } from '@unimart/shared';
 import { BusinessException } from '../utils/error.util';
+import { enqueueImageOptimization, ImageUploadKind } from '../utils/image-queue.util';
 
 export class FileService {
   private uploadDir: string;
@@ -42,9 +43,18 @@ export class FileService {
     }
   }
 
+  private async enqueueOptimization(kind: ImageUploadKind, filename: string): Promise<void> {
+    await enqueueImageOptimization({
+      kind,
+      path: `${kind}/${filename}`,
+      filename,
+    });
+  }
+
   async uploadAvatar(file: Express.Multer.File): Promise<UploadResponse> {
     this.validateFileType(file, ['.jpg', '.jpeg', '.png', '.gif', '.webp']);
     this.validateFileSize(file, 5);
+    await this.enqueueOptimization('avatars', file.filename);
 
     return {
       url: `/uploads/avatars/${file.filename}`,
@@ -55,6 +65,7 @@ export class FileService {
   async uploadProductImage(file: Express.Multer.File): Promise<UploadResponse> {
     this.validateFileType(file, ['.jpg', '.jpeg', '.png', '.gif', '.webp']);
     this.validateFileSize(file, 10);
+    await this.enqueueOptimization('products', file.filename);
 
     return {
       url: `/uploads/products/${file.filename}`,
@@ -65,6 +76,7 @@ export class FileService {
   async uploadChatImage(file: Express.Multer.File): Promise<UploadResponse> {
     this.validateFileType(file, ['.jpg', '.jpeg', '.png', '.gif', '.webp']);
     this.validateFileSize(file, 5);
+    await this.enqueueOptimization('chat', file.filename);
 
     return {
       url: `/uploads/chat/${file.filename}`,

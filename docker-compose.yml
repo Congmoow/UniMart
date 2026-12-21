@@ -55,6 +55,7 @@ services:
       AUTH_RATE_LIMIT_WINDOW_MS: ${AUTH_RATE_LIMIT_WINDOW_MS:-900000}
       AUTH_RATE_LIMIT_MAX_REQUESTS: ${AUTH_RATE_LIMIT_MAX_REQUESTS:-20}
       AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS: ${AUTH_LOGIN_RATE_LIMIT_MAX_REQUESTS:-10}
+      IMAGE_OPTIMIZE_STREAM: ${IMAGE_OPTIMIZE_STREAM:-unimart:image:optimize}
     healthcheck:
       test:
         [
@@ -71,6 +72,24 @@ services:
       - backend-uploads:/app/uploads
     ports:
       - '3000:3000'
+
+  image-worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      UPLOAD_DIR: /app/uploads
+      IMAGE_OPTIMIZE_STREAM: ${IMAGE_OPTIMIZE_STREAM:-unimart:image:optimize}
+      IMAGE_WORKER_GROUP: ${IMAGE_WORKER_GROUP:-image-workers}
+      IMAGE_MAX_WIDTH: ${IMAGE_MAX_WIDTH:-1600}
+      IMAGE_JPEG_QUALITY: ${IMAGE_JPEG_QUALITY:-82}
+    volumes:
+      - backend-uploads:/app/uploads
 
   frontend:
     build:
