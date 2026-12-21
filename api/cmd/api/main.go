@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -22,6 +20,7 @@ import (
 	"github.com/Congmoow/UniMart/api/internal/objectstore"
 	"github.com/Congmoow/UniMart/api/internal/search"
 	"github.com/Congmoow/UniMart/api/internal/store"
+	"github.com/Congmoow/UniMart/api/internal/telemetry"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -36,15 +35,6 @@ func metricsMiddleware(next http.Handler) http.Handler {
 		atomic.AddInt64(&inFlight, 1)
 		atomic.AddInt64(&requestCount, 1)
 		defer atomic.AddInt64(&inFlight, -1)
-		next.ServeHTTP(w, r)
-	})
-}
-
-func requestID(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		buffer := make([]byte, 8)
-		_, _ = rand.Read(buffer)
-		w.Header().Set("X-Request-ID", hex.EncodeToString(buffer))
 		next.ServeHTTP(w, r)
 	})
 }
@@ -151,15 +141,24 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	orderHandler := handler.NewOrderHandler(storeLayer)
 	chatHandler := handler.NewChatHandler(storeLayer, redisClient)
 	adminHandler := handler.NewAdminHandler(storeLayer)
-	objects, err := objectstore.New(cfg.MinioEndpoint, cfg.MinioAccessKey, cfg.MinioSecretKey, cfg.MinioBucket, cfg.MinioUseSSL)
+	objects, err := objectstore.NewWithOptions(objectstore.Options{
+		Endpoint:       cfg.MinioEndpoint,
+		PublicEndpoint: cfg.MinioPublicEndpoint,
+		PublicPrefix:   cfg.MinioPublicPrefix,
+		AccessKey:      cfg.MinioAccessKey,
+		SecretKey:      cfg.MinioSecretKey,
+		Bucket:         cfg.MinioBucket,
+		UseSSL:         cfg.MinioUseSSL,
+		PublicUseSSL:   cfg.MinioPublicUseSSL,
+	})
 	if err != nil {
-		log.Printf("object storage unavailable, using local uploads: %v", err)
+		slog.Warn("object storage unavailable, using local uploads", "error", err)
 	}
 	uploadHandler := handler.NewUploadHandler(cfg.UploadDir, redisClient, objects)
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
-	r.Use(requestID)
+	r.Use(telemetry.HTTPMiddleware("unimart-api"))
 	r.Use(metricsMiddleware)
 
 	r.Get("/metrics", func(w http.ResponseWriter, r *http.Request) {
@@ -187,7 +186,9 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 
 	r.Route("/api/products", func(r chi.Router) {
 		r.Get("/", productHandler.List)
-		r.Get("/latest", productHandler.List)
+		r.Get("/latest", productHandler.Latest)
+		r.Get("/suggestions", productHandler.Suggestions)
+		r.With(requireAuthMiddleware(manager)).Get("/my", userHandler.GetMyProducts)
 		r.Get("/{id}", productHandler.Get)
 		r.Post("/{id}/view", productHandler.IncreaseView)
 		r.With(requireAuthMiddleware(manager)).Post("/", productHandler.Create)
@@ -250,6 +251,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 		r.Post("/products", uploadHandler.ProductImages)
 		r.Post("/chat", uploadHandler.ChatImage)
 		r.Post("/presign", uploadHandler.Presign)
+		r.Post("/complete", uploadHandler.Complete)
 	})
 	if objects != nil {
 		r.HandleFunc("/uploads/*", uploadHandler.ServeObject)
@@ -269,24 +271,37 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 }
 
 func main() {
-	log.SetFlags(log.LstdFlags | log.LUTC)
 	cfg := config.Load()
 	if cfg.DatabaseURL == "" || cfg.JWTSecret == "" {
-		log.Fatal("DATABASE_URL and JWT_SECRET must be configured")
+		slog.Error("DATABASE_URL and JWT_SECRET must be configured")
+		os.Exit(1)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	shutdownTelemetry, err := telemetry.Init(ctx, "unimart-api")
+	if err != nil {
+		slog.Warn("telemetry init failed", "error", err)
+	} else {
+		defer func() {
+			flushCtx, flushCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer flushCancel()
+			_ = shutdownTelemetry(flushCtx)
+		}()
+	}
+
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("create database pool: %v", err)
+		slog.Error("create database pool failed", "error", err)
+		os.Exit(1)
 	}
 	defer pool.Close()
 
 	redisOptions, err := redis.ParseURL(cfg.RedisURL)
 	if err != nil {
-		log.Fatalf("parse REDIS_URL: %v", err)
+		slog.Error("parse REDIS_URL failed", "error", err)
+		os.Exit(1)
 	}
 	redisClient := redis.NewClient(redisOptions)
 	defer redisClient.Close()
@@ -298,9 +313,10 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("UniMart Go API listening on :%s", cfg.Port)
+		slog.Info("UniMart Go API listening", "port", cfg.Port)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("server stopped: %v", err)
+			slog.Error("server stopped unexpectedly", "error", err)
+			os.Exit(1)
 		}
 	}()
 
@@ -311,6 +327,6 @@ func main() {
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
 	if err = server.Shutdown(shutdownCtx); err != nil {
-		log.Printf("graceful shutdown failed: %v", err)
+		slog.Error("graceful shutdown failed", "error", err)
 	}
 }

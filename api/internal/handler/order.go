@@ -36,13 +36,21 @@ func orderMap(order store.Order) map[string]interface{} {
 }
 
 func userSummary(user store.User) map[string]interface{} {
+	createdAt := user.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now()
+	}
+	updatedAt := user.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = createdAt
+	}
 	return map[string]interface{}{
 		"id":        user.ID,
 		"studentId": user.StudentID,
 		"phone":     user.Phone,
 		"role":      user.Role,
-		"createdAt": time.Now(),
-		"updatedAt": time.Now(),
+		"createdAt": createdAt,
+		"updatedAt": updatedAt,
 	}
 }
 

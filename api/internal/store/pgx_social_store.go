@@ -126,8 +126,12 @@ func (s *PgxStore) RecallChatMessage(ctx context.Context, userID, messageID int6
 }
 
 func (s *PgxStore) AdminStatistics(ctx context.Context) (AdminStats, error) {
-	var stats AdminStats
-	start := time.Now().Truncate(24 * time.Hour)
+	stats := AdminStats{
+		OrderStatusDistribution: []OrderStatusCount{},
+		SalesTrend:              []SalesTrendPoint{},
+		UserGrowthTrend:         []UserGrowthPoint{},
+	}
+	start := time.Now().UTC().Truncate(24 * time.Hour)
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM "user"),
@@ -138,7 +142,95 @@ func (s *PgxStore) AdminStatistics(ctx context.Context) (AdminStats, error) {
 			(SELECT COUNT(*) FROM product WHERE created_at >= $1),
 			(SELECT COUNT(*) FROM orders WHERE created_at >= $1)`, start,
 	).Scan(&stats.TotalUsers, &stats.TotalProducts, &stats.TotalOrders, &stats.ActiveUsers, &stats.TodayUsers, &stats.TodayProducts, &stats.TodayOrders)
-	return stats, err
+	if err != nil {
+		return stats, err
+	}
+
+	statusRows, err := s.pool.Query(ctx, `SELECT status, COUNT(*) FROM orders GROUP BY status ORDER BY status`)
+	if err != nil {
+		return stats, err
+	}
+	for statusRows.Next() {
+		var item OrderStatusCount
+		if scanErr := statusRows.Scan(&item.Status, &item.Count); scanErr != nil {
+			statusRows.Close()
+			return stats, scanErr
+		}
+		stats.OrderStatusDistribution = append(stats.OrderStatusDistribution, item)
+	}
+	statusRows.Close()
+	if err = statusRows.Err(); err != nil {
+		return stats, err
+	}
+
+	salesStart := start.AddDate(0, 0, -6)
+	salesRows, err := s.pool.Query(ctx, `
+		SELECT TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, COALESCE(SUM(price_snapshot)::float8, 0)
+		FROM orders
+		WHERE created_at >= $1 AND status <> 'CANCELLED'
+		GROUP BY day
+		ORDER BY day`, salesStart)
+	if err != nil {
+		return stats, err
+	}
+	salesByDay := make(map[string]float64)
+	for salesRows.Next() {
+		var day string
+		var amount float64
+		if scanErr := salesRows.Scan(&day, &amount); scanErr != nil {
+			salesRows.Close()
+			return stats, scanErr
+		}
+		salesByDay[day] = amount
+	}
+	salesRows.Close()
+	if err = salesRows.Err(); err != nil {
+		return stats, err
+	}
+	for offset := 0; offset < 7; offset++ {
+		day := salesStart.AddDate(0, 0, offset).Format("2006-01-02")
+		stats.SalesTrend = append(stats.SalesTrend, SalesTrendPoint{Date: day, Amount: salesByDay[day]})
+	}
+
+	monthStart := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -5, 0)
+	var cumulative int64
+	if err = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM "user" WHERE created_at < $1`, monthStart).Scan(&cumulative); err != nil {
+		return stats, err
+	}
+	userRows, err := s.pool.Query(ctx, `
+		SELECT TO_CHAR(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month, COUNT(*)
+		FROM "user"
+		WHERE created_at >= $1
+		GROUP BY month
+		ORDER BY month`, monthStart)
+	if err != nil {
+		return stats, err
+	}
+	newByMonth := make(map[string]int64)
+	for userRows.Next() {
+		var month string
+		var count int64
+		if scanErr := userRows.Scan(&month, &count); scanErr != nil {
+			userRows.Close()
+			return stats, scanErr
+		}
+		newByMonth[month] = count
+	}
+	userRows.Close()
+	if err = userRows.Err(); err != nil {
+		return stats, err
+	}
+	for offset := 0; offset < 6; offset++ {
+		month := monthStart.AddDate(0, offset, 0).Format("2006-01")
+		added := newByMonth[month]
+		cumulative += added
+		stats.UserGrowthTrend = append(stats.UserGrowthTrend, UserGrowthPoint{
+			Month:    month,
+			Users:    cumulative,
+			NewUsers: added,
+		})
+	}
+	return stats, nil
 }
 
 func (s *PgxStore) AdminListUsers(ctx context.Context, keyword string, page, size int) ([]User, int64, error) {
@@ -149,7 +241,7 @@ func (s *PgxStore) AdminListUsers(ctx context.Context, keyword string, page, siz
 		return nil, 0, err
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, student_id, COALESCE(phone, ''), password_hash, role, enabled FROM "user"
+		SELECT id, student_id, COALESCE(phone, ''), password_hash, role, enabled, created_at, updated_at FROM "user"
 		WHERE $1 = '' OR student_id ILIKE $2 OR phone ILIKE $2
 		ORDER BY id DESC LIMIT $3 OFFSET $4`, keyword, pattern, size, (page-1)*size)
 	if err != nil {
@@ -159,7 +251,7 @@ func (s *PgxStore) AdminListUsers(ctx context.Context, keyword string, page, siz
 	users := []User{}
 	for rows.Next() {
 		var user User
-		if err := rows.Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled); err != nil {
+		if err := rows.Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled, &user.CreatedAt, &user.UpdatedAt); err != nil {
 			return nil, 0, err
 		}
 		users = append(users, user)
@@ -170,9 +262,9 @@ func (s *PgxStore) AdminListUsers(ctx context.Context, keyword string, page, siz
 func (s *PgxStore) AdminToggleUser(ctx context.Context, userID int64) (User, error) {
 	var user User
 	err := s.pool.QueryRow(ctx, `
-		UPDATE "user" SET enabled = NOT enabled WHERE id = $1 AND role <> 'ADMIN'
-		RETURNING id, student_id, COALESCE(phone, ''), password_hash, role, enabled`, userID,
-	).Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled)
+		UPDATE "user" SET enabled = NOT enabled, updated_at = $2 WHERE id = $1 AND role <> 'ADMIN'
+		RETURNING id, student_id, COALESCE(phone, ''), password_hash, role, enabled, created_at, updated_at`, userID, time.Now(),
+	).Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled, &user.CreatedAt, &user.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, &DomainError{Status: 400, Message: "用户不存在或不能禁用管理员"}
 	}
@@ -220,11 +312,6 @@ func (s *PgxStore) AdminListOrders(ctx context.Context, page, size int) ([]Order
 	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders`).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	orders, err := s.listOrders(ctx, `SELECT `+orderColumns+` FROM orders ORDER BY created_at DESC LIMIT $2 OFFSET $1`, 0)
-	_ = orders
-	if err != nil {
-		return nil, 0, err
-	}
 	rows, err := s.pool.Query(ctx, `SELECT `+orderColumns+` FROM orders ORDER BY created_at DESC LIMIT $1 OFFSET $2`, size, (page-1)*size)
 	if err != nil {
 		return nil, 0, err
@@ -242,7 +329,25 @@ func (s *PgxStore) AdminListOrders(ctx context.Context, page, size int) ([]Order
 }
 
 func (s *PgxStore) AdminListCategories(ctx context.Context) ([]Category, error) {
-	return s.ListCategories(ctx)
+	rows, err := s.pool.Query(ctx, `
+		SELECT c.id, c.name, COUNT(p.id) FILTER (WHERE p.status <> 'DELETED')
+		FROM category c
+		LEFT JOIN product p ON p.category_id = c.id
+		GROUP BY c.id, c.name
+		ORDER BY c.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	categories := []Category{}
+	for rows.Next() {
+		var category Category
+		if err = rows.Scan(&category.ID, &category.Name, &category.ProductCount); err != nil {
+			return nil, err
+		}
+		categories = append(categories, category)
+	}
+	return categories, rows.Err()
 }
 
 func (s *PgxStore) AdminCreateCategory(ctx context.Context, name string) (Category, error) {

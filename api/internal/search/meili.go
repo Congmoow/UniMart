@@ -25,6 +25,19 @@ type ProductDocument struct {
 	CreatedAt   int64   `json:"createdAt"`
 }
 
+type SearchResult struct {
+	IDs    []int64
+	Total  int64
+	Facets map[string]map[string]int64
+}
+
+type Suggestion struct {
+	ID       int64   `json:"id"`
+	Title    string  `json:"title"`
+	Location string  `json:"location,omitempty"`
+	Price    float64 `json:"price,omitempty"`
+}
+
 type Client struct {
 	baseURL string
 	apiKey  string
@@ -79,14 +92,27 @@ func (c *Client) do(ctx context.Context, method, path string, body interface{}) 
 }
 
 func (c *Client) Search(ctx context.Context, query string, categoryID int64, minPrice, maxPrice float64, sort string, page, size int) ([]int64, int64, error) {
+	result, err := c.SearchWithFacets(ctx, query, categoryID, "", minPrice, maxPrice, sort, page, size)
+	if err != nil {
+		return nil, 0, err
+	}
+	return result.IDs, result.Total, nil
+}
+
+func (c *Client) SearchWithFacets(ctx context.Context, query string, categoryID int64, location string, minPrice, maxPrice float64, sort string, page, size int) (SearchResult, error) {
 	params := url.Values{}
 	params.Set("q", query)
 	params.Set("limit", strconv.Itoa(size))
 	params.Set("offset", strconv.Itoa(page*size))
+	params.Set("facets", `["categoryId","location"]`)
 
 	filters := []string{`status = "ON_SALE"`}
 	if categoryID > 0 {
 		filters = append(filters, fmt.Sprintf("categoryId = %d", categoryID))
+	}
+	if strings.TrimSpace(location) != "" {
+		escaped := strings.ReplaceAll(strings.TrimSpace(location), `"`, `\"`)
+		filters = append(filters, fmt.Sprintf(`location = "%s"`, escaped))
 	}
 	if minPrice > 0 {
 		filters = append(filters, fmt.Sprintf("price >= %.2f", minPrice))
@@ -107,20 +133,21 @@ func (c *Client) Search(ctx context.Context, query string, categoryID int64, min
 
 	payload, status, err := c.do(ctx, http.MethodGet, "/indexes/"+c.index+"/search?"+params.Encode(), nil)
 	if err != nil {
-		return nil, 0, err
+		return SearchResult{}, err
 	}
 	if status >= 300 {
-		return nil, 0, fmt.Errorf("meilisearch status %d: %s", status, string(payload))
+		return SearchResult{}, fmt.Errorf("meilisearch status %d: %s", status, string(payload))
 	}
 
 	var response struct {
 		Hits []struct {
 			ID json.Number `json:"id"`
 		} `json:"hits"`
-		EstimatedTotalHits int64 `json:"estimatedTotalHits"`
+		EstimatedTotalHits int64                       `json:"estimatedTotalHits"`
+		FacetDistribution  map[string]map[string]int64 `json:"facetDistribution"`
 	}
 	if err = json.Unmarshal(payload, &response); err != nil {
-		return nil, 0, err
+		return SearchResult{}, err
 	}
 	ids := make([]int64, 0, len(response.Hits))
 	for _, hit := range response.Hits {
@@ -129,7 +156,40 @@ func (c *Client) Search(ctx context.Context, query string, categoryID int64, min
 			ids = append(ids, id)
 		}
 	}
-	return ids, response.EstimatedTotalHits, nil
+	return SearchResult{
+		IDs:    ids,
+		Total:  response.EstimatedTotalHits,
+		Facets: response.FacetDistribution,
+	}, nil
+}
+
+func (c *Client) Suggest(ctx context.Context, query string, limit int) ([]Suggestion, error) {
+	if limit <= 0 || limit > 20 {
+		limit = 8
+	}
+	params := url.Values{}
+	params.Set("q", query)
+	params.Set("limit", strconv.Itoa(limit))
+	params.Set("filter", `status = "ON_SALE"`)
+	params.Set("attributesToRetrieve", `["id","title","location","price"]`)
+
+	payload, status, err := c.do(ctx, http.MethodGet, "/indexes/"+c.index+"/search?"+params.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	if status >= 300 {
+		return nil, fmt.Errorf("meilisearch suggest status %d: %s", status, string(payload))
+	}
+	var response struct {
+		Hits []Suggestion `json:"hits"`
+	}
+	if err = json.Unmarshal(payload, &response); err != nil {
+		return nil, err
+	}
+	if response.Hits == nil {
+		return []Suggestion{}, nil
+	}
+	return response.Hits, nil
 }
 
 func (c *Client) EnsureIndex(ctx context.Context) error {
@@ -144,8 +204,19 @@ func (c *Client) EnsureIndex(ctx context.Context) error {
 	}
 	_, status, err = c.do(ctx, http.MethodPatch, "/indexes/"+c.index+"/settings", map[string]interface{}{
 		"searchableAttributes": []string{"title", "description", "location"},
-		"filterableAttributes": []string{"status", "categoryId", "price"},
+		"filterableAttributes": []string{"status", "categoryId", "price", "location"},
 		"sortableAttributes":   []string{"price", "viewCount", "createdAt"},
+		"rankingRules":         []string{"words", "typo", "proximity", "attribute", "sort", "exactness", "viewCount:desc"},
+		"typoTolerance": map[string]interface{}{
+			"enabled": true,
+			"minWordSizeForTypos": map[string]int{
+				"oneTypo":  4,
+				"twoTypos": 8,
+			},
+		},
+		"faceting": map[string]int{
+			"maxValuesPerFacet": 100,
+		},
 	})
 	if err != nil {
 		return err
@@ -166,6 +237,17 @@ func (c *Client) UpsertProducts(ctx context.Context, documents []ProductDocument
 	}
 	if status >= 300 {
 		return fmt.Errorf("upsert documents status %d: %s", status, string(payload))
+	}
+	return nil
+}
+
+func (c *Client) DeleteProduct(ctx context.Context, id int64) error {
+	payload, status, err := c.do(ctx, http.MethodDelete, fmt.Sprintf("/indexes/%s/documents/%d", c.index, id), nil)
+	if err != nil {
+		return err
+	}
+	if status >= 300 && status != 404 {
+		return fmt.Errorf("delete document status %d: %s", status, string(payload))
 	}
 	return nil
 }

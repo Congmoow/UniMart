@@ -19,14 +19,22 @@ func NewUserHandler(s store.Store) *UserHandler {
 }
 
 func (h *UserHandler) profileResponse(user store.User, profile store.Profile, selling, sold int64) map[string]interface{} {
+	createdAt := user.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now()
+	}
+	updatedAt := user.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = createdAt
+	}
 	response := map[string]interface{}{
 		"id":           user.ID,
 		"studentId":    user.StudentID,
 		"phone":        user.Phone,
 		"role":         user.Role,
-		"createdAt":    time.Now(),
-		"updatedAt":    time.Now(),
-		"joinAt":       time.Now(),
+		"createdAt":    createdAt,
+		"updatedAt":    updatedAt,
+		"joinAt":       createdAt,
 		"sellingCount": selling,
 		"soldCount":    sold,
 		"name":         profile.Name,

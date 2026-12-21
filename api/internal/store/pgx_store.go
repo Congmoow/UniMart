@@ -39,11 +39,11 @@ func (s *PgxStore) CreateUser(ctx context.Context, studentID, phone, passwordHas
 	now := time.Now()
 	var user User
 	err = tx.QueryRow(ctx, `
-		INSERT INTO user (student_id, phone, password_hash, role, enabled, created_at, updated_at)
+		INSERT INTO "user" (student_id, phone, password_hash, role, enabled, created_at, updated_at)
 		VALUES ($1, $2, $3, 'USER', true, $4, $4)
-		RETURNING id, student_id, COALESCE(phone, ''), password_hash, role, enabled`,
+		RETURNING id, student_id, COALESCE(phone, ''), password_hash, role, enabled, created_at, updated_at`,
 		studentID, nullableString(phone), passwordHash, now,
-	).Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled)
+	).Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled, &user.CreatedAt, &user.UpdatedAt)
 	if err != nil {
 		return User{}, err
 	}
@@ -69,10 +69,10 @@ func (s *PgxStore) CreateUser(ctx context.Context, studentID, phone, passwordHas
 func (s *PgxStore) FindUserByStudentIDOrPhone(ctx context.Context, identifier string) (User, error) {
 	var user User
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, student_id, COALESCE(phone, ''), password_hash, role, enabled
-		FROM user WHERE student_id = $1 OR phone = $2 LIMIT 1`,
+		SELECT id, student_id, COALESCE(phone, ''), password_hash, role, enabled, created_at, updated_at
+		FROM "user" WHERE student_id = $1 OR phone = $2 LIMIT 1`,
 		identifier, identifier,
-	).Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled)
+	).Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled, &user.CreatedAt, &user.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -82,9 +82,9 @@ func (s *PgxStore) FindUserByStudentIDOrPhone(ctx context.Context, identifier st
 func (s *PgxStore) FindUserByID(ctx context.Context, id int64) (User, error) {
 	var user User
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, student_id, COALESCE(phone, ''), password_hash, role, enabled
-		FROM user WHERE id = $1`, id,
-	).Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled)
+		SELECT id, student_id, COALESCE(phone, ''), password_hash, role, enabled, created_at, updated_at
+		FROM "user" WHERE id = $1`, id,
+	).Scan(&user.ID, &user.StudentID, &user.Phone, &user.PasswordHash, &user.Role, &user.Enabled, &user.CreatedAt, &user.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -92,7 +92,7 @@ func (s *PgxStore) FindUserByID(ctx context.Context, id int64) (User, error) {
 }
 
 func (s *PgxStore) UpdatePassword(ctx context.Context, userID int64, passwordHash string, at time.Time) error {
-	_, err := s.pool.Exec(ctx, `UPDATE user SET password_hash = $1, updated_at = $2 WHERE id = $3`, passwordHash, at, userID)
+	_, err := s.pool.Exec(ctx, `UPDATE "user" SET password_hash = $1, updated_at = $2 WHERE id = $3`, passwordHash, at, userID)
 	return err
 }
 
@@ -226,6 +226,10 @@ func (s *PgxStore) ListProducts(ctx context.Context, filter ProductFilter) ([]Pr
 		args = append(args, filter.CategoryID)
 		conditions = append(conditions, fmt.Sprintf("category_id = $%d", len(args)))
 	}
+	if filter.Location != "" {
+		args = append(args, filter.Location)
+		conditions = append(conditions, fmt.Sprintf("location = $%d", len(args)))
+	}
 	if filter.MinPrice > 0 {
 		args = append(args, filter.MinPrice)
 		conditions = append(conditions, fmt.Sprintf("price >= $%d", len(args)))
@@ -346,7 +350,13 @@ func (s *PgxStore) CreateProduct(ctx context.Context, sellerID int64, req contra
 }
 
 func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req contract.UpdateProductRequest) error {
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	_, err = tx.Exec(ctx, `
 		UPDATE product SET
 			title = COALESCE($1, title),
 			description = COALESCE($2, description),
@@ -358,7 +368,26 @@ func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req co
 		WHERE id = $8 AND seller_id = $9`,
 		req.Title, req.Description, req.CategoryId, req.Price, req.OriginalPrice, req.Location, time.Now(), id, sellerID,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if req.Images != nil {
+		var owns bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM product WHERE id = $1 AND seller_id = $2)`, id, sellerID).Scan(&owns); err != nil {
+			return err
+		}
+		if owns {
+			if _, err = tx.Exec(ctx, `DELETE FROM product_image WHERE product_id = $1`, id); err != nil {
+				return err
+			}
+			for index, url := range *req.Images {
+				if _, err = tx.Exec(ctx, `INSERT INTO product_image (product_id, url, sort_order) VALUES ($1, $2, $3)`, id, url, index); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *PgxStore) DeleteProduct(ctx context.Context, id, sellerID int64) error {
@@ -406,7 +435,7 @@ func (s *PgxStore) UpdateUserProfile(ctx context.Context, userID int64, name, st
 
 	now := time.Now()
 	if phone != nil {
-		if _, err = tx.Exec(ctx, `UPDATE user SET phone = $1, updated_at = $2 WHERE id = $3`, nullableString(*phone), now, userID); err != nil {
+		if _, err = tx.Exec(ctx, `UPDATE "user" SET phone = $1, updated_at = $2 WHERE id = $3`, nullableString(*phone), now, userID); err != nil {
 			return err
 		}
 	}

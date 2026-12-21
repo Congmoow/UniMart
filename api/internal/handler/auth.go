@@ -50,13 +50,21 @@ type profileResponse struct {
 }
 
 func toUserResponse(user store.User, profile store.Profile) userResponse {
+	createdAt := user.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now()
+	}
+	updatedAt := user.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = createdAt
+	}
 	return userResponse{
 		ID:        user.ID,
 		StudentID: user.StudentID,
 		Phone:     user.Phone,
 		Role:      user.Role,
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		CreatedAt: createdAt,
+		UpdatedAt: updatedAt,
 		Profile: &profileResponse{
 			ID:        profile.ID,
 			UserID:    profile.UserID,

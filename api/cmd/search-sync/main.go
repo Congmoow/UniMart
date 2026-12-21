@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strconv"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/search"
+	"github.com/Congmoow/UniMart/api/internal/telemetry"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -48,31 +49,43 @@ func syncOnce(ctx context.Context, pool *pgxpool.Pool, client *search.Client) er
 	if err = client.UpsertProducts(ctx, documents); err != nil {
 		return err
 	}
-	log.Printf("search-sync indexed %d products", len(documents))
+	slog.InfoContext(ctx, "search_sync_indexed", "count", len(documents))
 	return nil
 }
 
 func main() {
-	log.SetFlags(log.LstdFlags | log.LUTC)
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
-		log.Fatal("DATABASE_URL is required")
+		slog.Error("DATABASE_URL is required")
+		os.Exit(1)
 	}
 	meiliURL := env("MEILI_URL", "http://meilisearch:7700")
 	client := search.NewClient(meiliURL, os.Getenv("MEILI_MASTER_KEY"), env("MEILI_INDEX", "products"))
 	if client == nil {
-		log.Fatal("MEILI_URL is required")
+		slog.Error("MEILI_URL is required")
+		os.Exit(1)
 	}
-	intervalSeconds, err := strconv.Atoi(env("SEARCH_SYNC_INTERVAL_SECONDS", "15"))
+	intervalSeconds, err := strconv.Atoi(env("SEARCH_SYNC_INTERVAL_SECONDS", "5"))
 	if err != nil || intervalSeconds < 1 {
-		intervalSeconds = 15
+		intervalSeconds = 5
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	shutdownTelemetry, telErr := telemetry.Init(ctx, "unimart-search-sync")
+	if telErr == nil {
+		defer func() {
+			flushCtx, flushCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer flushCancel()
+			_ = shutdownTelemetry(flushCtx)
+		}()
+	}
+
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
-		log.Fatalf("database pool: %v", err)
+		slog.Error("database pool failed", "error", err)
+		os.Exit(1)
 	}
 	defer pool.Close()
 
@@ -80,7 +93,7 @@ func main() {
 	defer ticker.Stop()
 	for {
 		if err = syncOnce(ctx, pool, client); err != nil && ctx.Err() == nil {
-			log.Printf("search-sync failed: %v", err)
+			slog.WarnContext(ctx, "search_sync_failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():

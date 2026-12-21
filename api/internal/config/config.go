@@ -8,27 +8,30 @@ import (
 )
 
 type Config struct {
-	Port           string
-	DatabaseURL    string
-	JWTSecret      string
-	RedisURL       string
-	AccessExpiry   time.Duration
-	RefreshExpiry  time.Duration
-	CookieSecure   bool
-	CookieSameSite string
-	CookiePath     string
-	CookieDomain   string
-	AuthRateMax    int
-	AuthRateWindow time.Duration
-	UploadDir      string
-	MeiliURL       string
-	MeiliKey       string
-	MeiliIndex     string
-	MinioEndpoint  string
-	MinioAccessKey string
-	MinioSecretKey string
-	MinioBucket    string
-	MinioUseSSL    bool
+	Port                string
+	DatabaseURL         string
+	JWTSecret           string
+	RedisURL            string
+	AccessExpiry        time.Duration
+	RefreshExpiry       time.Duration
+	CookieSecure        bool
+	CookieSameSite      string
+	CookiePath          string
+	CookieDomain        string
+	AuthRateMax         int
+	AuthRateWindow      time.Duration
+	UploadDir           string
+	MeiliURL            string
+	MeiliKey            string
+	MeiliIndex          string
+	MinioEndpoint       string
+	MinioPublicEndpoint string
+	MinioPublicPrefix   string
+	MinioAccessKey      string
+	MinioSecretKey      string
+	MinioBucket         string
+	MinioUseSSL         bool
+	MinioPublicUseSSL   bool
 }
 
 func envOrDefault(key, fallback string) string {
@@ -60,28 +63,33 @@ func Load() Config {
 	secure, _ := strconv.ParseBool(envOrDefault("AUTH_COOKIE_SECURE", "false"))
 	rateMax, _ := strconv.Atoi(envOrDefault("AUTH_RATE_LIMIT_MAX_REQUESTS", "20"))
 	rateWindow := parseDuration(envOrDefault("AUTH_RATE_LIMIT_WINDOW_MS", "900000"), 15*time.Minute)
+	minioUseSSL := strings.EqualFold(envOrDefault("MINIO_USE_SSL", "false"), "true")
+	publicUseSSL := strings.EqualFold(envOrDefault("MINIO_PUBLIC_USE_SSL", strconv.FormatBool(minioUseSSL)), "true")
 
 	return Config{
-		Port:           envOrDefault("PORT", "8080"),
-		DatabaseURL:    os.Getenv("DATABASE_URL"),
-		JWTSecret:      os.Getenv("JWT_SECRET"),
-		RedisURL:       envOrDefault("REDIS_URL", "redis://redis:6379"),
-		AccessExpiry:   parseDuration(envOrDefault("JWT_ACCESS_EXPIRATION", "15m"), 15*time.Minute),
-		RefreshExpiry:  parseDuration(envOrDefault("JWT_REFRESH_EXPIRATION", "7d"), 7*24*time.Hour),
-		CookieSecure:   secure,
-		CookieSameSite: envOrDefault("AUTH_COOKIE_SAME_SITE", "lax"),
-		CookiePath:     envOrDefault("AUTH_COOKIE_PATH", "/api/auth"),
-		CookieDomain:   strings.TrimSpace(os.Getenv("AUTH_COOKIE_DOMAIN")),
-		AuthRateMax:    rateMax,
-		AuthRateWindow: rateWindow,
-		UploadDir:      envOrDefault("UPLOAD_DIR", "uploads"),
-		MeiliURL:       strings.TrimSpace(os.Getenv("MEILI_URL")),
-		MeiliKey:       os.Getenv("MEILI_MASTER_KEY"),
-		MeiliIndex:     envOrDefault("MEILI_INDEX", "products"),
-		MinioEndpoint:  strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")),
-		MinioAccessKey: envOrDefault("MINIO_ACCESS_KEY", "minioadmin"),
-		MinioSecretKey: envOrDefault("MINIO_SECRET_KEY", "minioadmin"),
-		MinioBucket:    envOrDefault("MINIO_BUCKET", "unimart-uploads"),
-		MinioUseSSL:    strings.EqualFold(envOrDefault("MINIO_USE_SSL", "false"), "true"),
+		Port:                envOrDefault("PORT", "8080"),
+		DatabaseURL:         os.Getenv("DATABASE_URL"),
+		JWTSecret:           os.Getenv("JWT_SECRET"),
+		RedisURL:            envOrDefault("REDIS_URL", "redis://redis:6379"),
+		AccessExpiry:        parseDuration(envOrDefault("JWT_ACCESS_EXPIRATION", "15m"), 15*time.Minute),
+		RefreshExpiry:       parseDuration(envOrDefault("JWT_REFRESH_EXPIRATION", "7d"), 7*24*time.Hour),
+		CookieSecure:        secure,
+		CookieSameSite:      envOrDefault("AUTH_COOKIE_SAME_SITE", "lax"),
+		CookiePath:          envOrDefault("AUTH_COOKIE_PATH", "/api/auth"),
+		CookieDomain:        strings.TrimSpace(os.Getenv("AUTH_COOKIE_DOMAIN")),
+		AuthRateMax:         rateMax,
+		AuthRateWindow:      rateWindow,
+		UploadDir:           envOrDefault("UPLOAD_DIR", "uploads"),
+		MeiliURL:            strings.TrimSpace(os.Getenv("MEILI_URL")),
+		MeiliKey:            os.Getenv("MEILI_MASTER_KEY"),
+		MeiliIndex:          envOrDefault("MEILI_INDEX", "products"),
+		MinioEndpoint:       strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")),
+		MinioPublicEndpoint: strings.TrimSpace(os.Getenv("MINIO_PUBLIC_ENDPOINT")),
+		MinioPublicPrefix:   strings.TrimRight(strings.TrimSpace(os.Getenv("MINIO_PUBLIC_PREFIX")), "/"),
+		MinioAccessKey:      envOrDefault("MINIO_ACCESS_KEY", "minioadmin"),
+		MinioSecretKey:      envOrDefault("MINIO_SECRET_KEY", "minioadmin"),
+		MinioBucket:         envOrDefault("MINIO_BUCKET", "unimart-uploads"),
+		MinioUseSSL:         minioUseSSL,
+		MinioPublicUseSSL:   publicUseSSL,
 	}
 }

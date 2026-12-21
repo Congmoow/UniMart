@@ -1198,3 +1198,81 @@ func TestServeObjectFallsBackToNotFoundWithoutObjectStorage(t *testing.T) {
 		t.Fatalf("expected 404, got %d", response.Code)
 	}
 }
+
+func TestUploadCompleteRequiresObjectStorageAndValidatesPath(t *testing.T) {
+	h := NewUploadHandler(t.TempDir(), nil, nil)
+	response := httptest.NewRecorder()
+	h.Complete(response, jsonRequest(http.MethodPost, "/api/upload/complete", `{"kind":"products","filename":"a.jpg"}`))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d", response.Code)
+	}
+}
+
+func TestProductLatestReturnsSlice(t *testing.T) {
+	s := &mockStore{
+		products: []store.Product{{
+			ID: 1, SellerID: 7, Title: "Keyboard", Description: "Mechanical",
+			Price: 199, Status: "ON_SALE", Images: []string{"/uploads/products/k.jpg"},
+		}},
+		total: 1,
+	}
+	h := NewProductHandler(s, nil)
+	response := httptest.NewRecorder()
+	h.Latest(response, httptest.NewRequest(http.MethodGet, "/api/products/latest", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	items, ok := decodeEnvelope(t, response).Data.([]interface{})
+	if !ok || len(items) != 1 {
+		t.Fatalf("expected array of 1 product, got %T (%v)", decodeEnvelope(t, response).Data, decodeEnvelope(t, response).Data)
+	}
+}
+
+func TestProductSuggestionsFallbackToStore(t *testing.T) {
+	s := &mockStore{
+		products: []store.Product{{ID: 3, SellerID: 7, Title: "Road Bike", Location: "北门", Price: 280, Status: "ON_SALE"}},
+		total:    1,
+	}
+	h := NewProductHandler(s, nil)
+	response := httptest.NewRecorder()
+	h.Suggestions(response, httptest.NewRequest(http.MethodGet, "/api/products/suggestions?q=bike", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", response.Code)
+	}
+	items, ok := decodeEnvelope(t, response).Data.([]interface{})
+	if !ok || len(items) != 1 {
+		t.Fatalf("expected 1 suggestion, got %+v", decodeEnvelope(t, response).Data)
+	}
+}
+
+func TestAdminResponseKeysMatchFrontendContract(t *testing.T) {
+	s := &adminStore{stats: store.AdminStats{TotalUsers: 2, TotalProducts: 1, TotalOrders: 1}}
+	h := NewAdminHandler(s)
+
+	statsResp := httptest.NewRecorder()
+	h.Statistics(statsResp, httptest.NewRequest(http.MethodGet, "/api/admin/statistics", nil))
+	statsData := dataMap(t, statsResp)
+	for _, key := range []string{"orderStatusDistribution", "salesTrend", "userGrowthTrend"} {
+		if _, ok := statsData[key].([]interface{}); !ok {
+			t.Fatalf("expected array field %s in statistics, got %T", key, statsData[key])
+		}
+	}
+
+	usersResp := httptest.NewRecorder()
+	h.Users(usersResp, httptest.NewRequest(http.MethodGet, "/api/admin/users", nil))
+	if _, ok := dataMap(t, usersResp)["users"].([]interface{}); !ok {
+		t.Fatalf("expected users array in admin users response")
+	}
+
+	productsResp := httptest.NewRecorder()
+	h.Products(productsResp, httptest.NewRequest(http.MethodGet, "/api/admin/products", nil))
+	if _, ok := dataMap(t, productsResp)["products"].([]interface{}); !ok {
+		t.Fatalf("expected products array in admin products response")
+	}
+
+	ordersResp := httptest.NewRecorder()
+	h.Orders(ordersResp, httptest.NewRequest(http.MethodGet, "/api/admin/orders", nil))
+	if _, ok := dataMap(t, ordersResp)["orders"].([]interface{}); !ok {
+		t.Fatalf("expected orders array in admin orders response")
+	}
+}

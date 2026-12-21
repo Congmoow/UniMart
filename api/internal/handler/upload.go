@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/objectstore"
+	"github.com/Congmoow/UniMart/api/internal/telemetry"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -26,11 +29,33 @@ func NewUploadHandler(uploadDir string, redisClient *redis.Client, objects *obje
 }
 
 var allowedUploadExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true}
+var allowedUploadKinds = map[string]bool{"avatars": true, "products": true, "chat": true}
 
 func randomSuffix() string {
 	buffer := make([]byte, 8)
 	_, _ = rand.Read(buffer)
 	return hex.EncodeToString(buffer)
+}
+
+func (h *UploadHandler) enqueueOptimize(ctx context.Context, kind, filename string) {
+	if h.redis == nil {
+		return
+	}
+	values := map[string]interface{}{
+		"version":  1,
+		"path":     kind + "/" + filename,
+		"kind":     kind,
+		"filename": filename,
+	}
+	if traceparent := telemetry.TraceparentFromContext(ctx); traceparent != "" {
+		values["traceparent"] = traceparent
+	}
+	_ = h.redis.XAdd(ctx, &redis.XAddArgs{
+		Stream: getenvDefault("IMAGE_OPTIMIZE_STREAM", "unimart:image:optimize"),
+		MaxLen: 10000,
+		Approx: true,
+		Values: values,
+	}).Err()
 }
 
 func (h *UploadHandler) saveFile(r *http.Request, field, kind string) (map[string]string, error) {
@@ -54,7 +79,7 @@ func (h *UploadHandler) saveFile(r *http.Request, field, kind string) (map[strin
 		if readErr != nil || len(content) > 10*1024*1024 {
 			return nil, &uploadError{400, "文件读取失败或超出大小限制"}
 		}
-		if err = h.objects.Put(r.Context(), kind+"/"+filename, strings.NewReader(string(content)), int64(len(content)), header.Header.Get("Content-Type")); err != nil {
+		if err = h.objects.Put(r.Context(), kind+"/"+filename, bytes.NewReader(content), int64(len(content)), header.Header.Get("Content-Type")); err != nil {
 			return nil, err
 		}
 	} else {
@@ -75,16 +100,7 @@ func (h *UploadHandler) saveFile(r *http.Request, field, kind string) (map[strin
 		_ = out.Close()
 	}
 
-	if h.redis != nil {
-		_ = h.redis.XAdd(r.Context(), &redis.XAddArgs{
-			Stream: getenvDefault("IMAGE_OPTIMIZE_STREAM", "unimart:image:optimize"),
-			MaxLen: 10000,
-			Approx: true,
-			Values: map[string]interface{}{
-				"version": 1, "path": kind + "/" + filename, "kind": kind, "filename": filename,
-			},
-		}).Err()
-	}
+	h.enqueueOptimize(r.Context(), kind, filename)
 	return map[string]string{"url": "/uploads/" + kind + "/" + filename, "filename": filename}, nil
 }
 
@@ -155,7 +171,7 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "文件读取失败或超出大小限制")
 				return
 			}
-			if putErr := h.objects.Put(r.Context(), "products/"+filename, strings.NewReader(string(content)), int64(len(content)), header.Header.Get("Content-Type")); putErr != nil {
+			if putErr := h.objects.Put(r.Context(), "products/"+filename, bytes.NewReader(content), int64(len(content)), header.Header.Get("Content-Type")); putErr != nil {
 				writeError(w, http.StatusInternalServerError, "文件保存失败")
 				return
 			}
@@ -177,13 +193,7 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if h.redis != nil {
-			_ = h.redis.XAdd(r.Context(), &redis.XAddArgs{
-				Stream: getenvDefault("IMAGE_OPTIMIZE_STREAM", "unimart:image:optimize"),
-				MaxLen: 10000, Approx: true,
-				Values: map[string]interface{}{"version": 1, "path": "products/" + filename, "kind": "products", "filename": filename},
-			}).Err()
-		}
+		h.enqueueOptimize(r.Context(), "products", filename)
 		results = append(results, map[string]string{"url": "/uploads/products/" + filename, "filename": filename})
 	}
 	writeJSON(w, http.StatusOK, "商品图片批量上传成功", results)
@@ -200,7 +210,7 @@ func (h *UploadHandler) Presign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := r.URL.Query().Get("kind")
-	if kind != "avatars" && kind != "products" && kind != "chat" {
+	if !allowedUploadKinds[kind] {
 		writeError(w, http.StatusBadRequest, "无效的上传类型")
 		return
 	}
@@ -220,8 +230,46 @@ func (h *UploadHandler) Presign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, "", map[string]interface{}{
-		"uploadUrl": uploadURL, "url": "/uploads/" + key, "filename": filename,
+		"uploadUrl": uploadURL, "url": "/uploads/" + key, "key": key, "filename": filename,
 		"method": "PUT", "expiresIn": 900,
+	})
+}
+
+func (h *UploadHandler) Complete(w http.ResponseWriter, r *http.Request) {
+	if h.objects == nil {
+		writeError(w, http.StatusServiceUnavailable, "对象存储未配置")
+		return
+	}
+	var body struct {
+		Kind     string `json:"kind"`
+		Filename string `json:"filename"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	kind := strings.TrimSpace(body.Kind)
+	filename := strings.TrimSpace(body.Filename)
+	if !allowedUploadKinds[kind] || filename == "" || strings.Contains(filename, "/") || strings.Contains(filename, "\\") || strings.Contains(filename, "..") {
+		writeError(w, http.StatusBadRequest, "无效的文件参数")
+		return
+	}
+	if !allowedUploadExt[strings.ToLower(filepath.Ext(filename))] {
+		writeError(w, http.StatusBadRequest, "不支持的文件类型")
+		return
+	}
+	key := kind + "/" + filename
+	exists, err := h.objects.Exists(r.Context(), key)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "校验上传对象失败")
+		return
+	}
+	if !exists {
+		writeError(w, http.StatusBadRequest, "上传对象不存在")
+		return
+	}
+	h.enqueueOptimize(r.Context(), kind, filename)
+	writeJSON(w, http.StatusOK, "上传完成", map[string]string{
+		"url": "/uploads/" + key, "filename": filename,
 	})
 }
 

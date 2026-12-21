@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/store"
 )
@@ -29,13 +30,13 @@ func pagination(r *http.Request) (int, int, string) {
 	return page, size, keyword
 }
 
-func pageMap(content interface{}, total int64, page, size int) map[string]interface{} {
+func pageMap(itemsKey string, content interface{}, total int64, page, size int) map[string]interface{} {
 	totalPages := 0
 	if size > 0 {
 		totalPages = int((total + int64(size) - 1) / int64(size))
 	}
 	return map[string]interface{}{
-		"content": content, "total": total, "page": page, "pageSize": size, "totalPages": totalPages,
+		itemsKey: content, "total": total, "page": page, "pageSize": size, "totalPages": totalPages,
 	}
 }
 
@@ -54,10 +55,29 @@ func (h *AdminHandler) Statistics(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
+	statusDist := stats.OrderStatusDistribution
+	if statusDist == nil {
+		statusDist = []store.OrderStatusCount{}
+	}
+	salesTrend := stats.SalesTrend
+	if salesTrend == nil {
+		salesTrend = []store.SalesTrendPoint{}
+	}
+	userGrowth := stats.UserGrowthTrend
+	if userGrowth == nil {
+		userGrowth = []store.UserGrowthPoint{}
+	}
 	writeJSON(w, http.StatusOK, "", map[string]interface{}{
-		"totalUsers": stats.TotalUsers, "totalProducts": stats.TotalProducts,
-		"totalOrders": stats.TotalOrders, "activeUsers": stats.ActiveUsers,
-		"todayUsers": stats.TodayUsers, "todayProducts": stats.TodayProducts, "todayOrders": stats.TodayOrders,
+		"totalUsers":              stats.TotalUsers,
+		"totalProducts":           stats.TotalProducts,
+		"totalOrders":             stats.TotalOrders,
+		"activeUsers":             stats.ActiveUsers,
+		"todayUsers":              stats.TodayUsers,
+		"todayProducts":           stats.TodayProducts,
+		"todayOrders":             stats.TodayOrders,
+		"orderStatusDistribution": statusDist,
+		"salesTrend":              salesTrend,
+		"userGrowthTrend":         userGrowth,
 	})
 }
 
@@ -70,12 +90,25 @@ func (h *AdminHandler) Users(w http.ResponseWriter, r *http.Request) {
 	}
 	content := make([]map[string]interface{}, 0, len(users))
 	for _, user := range users {
+		createdAt := user.CreatedAt
+		if createdAt.IsZero() {
+			createdAt = time.Now()
+		}
+		updatedAt := user.UpdatedAt
+		if updatedAt.IsZero() {
+			updatedAt = createdAt
+		}
+		var phone interface{}
+		if user.Phone != "" {
+			phone = user.Phone
+		}
 		content = append(content, map[string]interface{}{
-			"id": user.ID, "studentId": user.StudentID, "phone": user.Phone,
+			"id": user.ID, "studentId": user.StudentID, "phone": phone,
 			"role": user.Role, "enabled": user.Enabled,
+			"createdAt": createdAt, "updatedAt": updatedAt,
 		})
 	}
-	writeJSON(w, http.StatusOK, "", pageMap(content, total, page, size))
+	writeJSON(w, http.StatusOK, "", pageMap("users", content, total, page, size))
 }
 
 func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
@@ -103,13 +136,22 @@ func (h *AdminHandler) Products(w http.ResponseWriter, r *http.Request) {
 	}
 	content := make([]map[string]interface{}, 0, len(products))
 	for _, product := range products {
-		content = append(content, map[string]interface{}{
+		images := product.Images
+		if images == nil {
+			images = []string{}
+		}
+		item := map[string]interface{}{
 			"id": product.ID, "sellerId": product.SellerID, "title": product.Title,
-			"price": product.Price, "status": product.Status, "categoryId": product.CategoryID,
-			"createdAt": product.CreatedAt, "images": product.Images,
-		})
+			"description": product.Description, "price": product.Price, "status": product.Status,
+			"categoryId": product.CategoryID, "viewCount": product.ViewCount,
+			"createdAt": product.CreatedAt, "images": images,
+		}
+		if len(images) > 0 {
+			item["imageUrl"] = images[0]
+		}
+		content = append(content, item)
 	}
-	writeJSON(w, http.StatusOK, "", pageMap(content, total, page, size))
+	writeJSON(w, http.StatusOK, "", pageMap("products", content, total, page, size))
 }
 
 func (h *AdminHandler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +178,7 @@ func (h *AdminHandler) Orders(w http.ResponseWriter, r *http.Request) {
 	for _, order := range orders {
 		content = append(content, orderMap(order))
 	}
-	writeJSON(w, http.StatusOK, "", pageMap(content, total, page, size))
+	writeJSON(w, http.StatusOK, "", pageMap("orders", content, total, page, size))
 }
 
 func (h *AdminHandler) Categories(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +187,15 @@ func (h *AdminHandler) Categories(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, "", categories)
+	content := make([]map[string]interface{}, 0, len(categories))
+	for _, category := range categories {
+		content = append(content, map[string]interface{}{
+			"id":           category.ID,
+			"name":         category.Name,
+			"productCount": category.ProductCount,
+		})
+	}
+	writeJSON(w, http.StatusOK, "", content)
 }
 
 func (h *AdminHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
@@ -164,7 +214,10 @@ func (h *AdminHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, "分类创建成功", category)
+	writeJSON(w, http.StatusOK, "分类创建成功", map[string]interface{}{
+		"id":   category.ID,
+		"name": category.Name,
+	})
 }
 
 func (h *AdminHandler) DeleteCategory(w http.ResponseWriter, r *http.Request) {

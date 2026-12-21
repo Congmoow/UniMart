@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/contract"
@@ -102,6 +104,43 @@ func parseID(r *http.Request) (int64, bool) {
 	return id, true
 }
 
+func (h *ProductHandler) syncProductAsync(id int64, deleted bool) {
+	if h.search == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if deleted {
+			_ = h.search.DeleteProduct(ctx, id)
+			return
+		}
+		product, err := h.store.GetProduct(ctx, id)
+		if err != nil {
+			return
+		}
+		if product.Status == "DELETED" {
+			_ = h.search.DeleteProduct(ctx, id)
+			return
+		}
+		var categoryID int64
+		if product.CategoryID != nil {
+			categoryID = *product.CategoryID
+		}
+		_ = h.search.UpsertProducts(ctx, []search.ProductDocument{{
+			ID:          product.ID,
+			Title:       product.Title,
+			Description: product.Description,
+			CategoryID:  categoryID,
+			Price:       product.Price,
+			Status:      product.Status,
+			Location:    product.Location,
+			ViewCount:   product.ViewCount,
+			CreatedAt:   product.CreatedAt.Unix(),
+		}})
+	}()
+}
+
 func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 	page := parseIntQuery(r, "page", 0)
 	size := parseIntQuery(r, "size", 20)
@@ -110,7 +149,8 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	keyword := r.URL.Query().Get("keyword")
+	keyword := strings.TrimSpace(r.URL.Query().Get("keyword"))
+	location := strings.TrimSpace(r.URL.Query().Get("location"))
 	categoryID := parseIntQuery(r, "categoryId", 0)
 	minPrice := parseFloatQuery(r, "minPrice")
 	maxPrice := parseFloatQuery(r, "maxPrice")
@@ -118,23 +158,25 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	var products []store.Product
 	var total int64
+	var facets map[string]map[string]int64
 	var err error
 	usedSearch := false
 	if keyword != "" && h.search != nil {
-		ids, searchTotal, searchErr := h.search.Search(
-			r.Context(), keyword, int64(categoryID), minPrice, maxPrice, sort, page, size,
+		result, searchErr := h.search.SearchWithFacets(
+			r.Context(), keyword, int64(categoryID), location, minPrice, maxPrice, sort, page, size,
 		)
 		if searchErr == nil {
 			usedSearch = true
-			total = searchTotal
-			products, err = h.store.ListProductsByIDs(r.Context(), ids)
+			total = result.Total
+			facets = result.Facets
+			products, err = h.store.ListProductsByIDs(r.Context(), result.IDs)
 			if err == nil {
 				byID := make(map[int64]store.Product, len(products))
 				for _, product := range products {
 					byID[product.ID] = product
 				}
-				ordered := make([]store.Product, 0, len(ids))
-				for _, id := range ids {
+				ordered := make([]store.Product, 0, len(result.IDs))
+				for _, id := range result.IDs {
 					if product, ok := byID[id]; ok {
 						ordered = append(ordered, product)
 					}
@@ -145,8 +187,8 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	if !usedSearch {
 		products, total, err = h.store.ListProducts(r.Context(), store.ProductFilter{
-			Keyword: keyword, CategoryID: int64(categoryID), MinPrice: minPrice, MaxPrice: maxPrice,
-			Sort: sort, Page: page, Size: size,
+			Keyword: keyword, CategoryID: int64(categoryID), Location: location,
+			MinPrice: minPrice, MaxPrice: maxPrice, Sort: sort, Page: page, Size: size,
 		})
 	}
 	if err != nil {
@@ -162,13 +204,74 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 	if size > 0 {
 		totalPages = int((total + int64(size) - 1) / int64(size))
 	}
-	writeJSON(w, http.StatusOK, "", map[string]interface{}{
+	body := map[string]interface{}{
 		"content":       content,
 		"totalElements": total,
 		"totalPages":    totalPages,
 		"size":          size,
 		"number":        page,
+	}
+	if facets != nil {
+		body["facets"] = facets
+	}
+	writeJSON(w, http.StatusOK, "", body)
+}
+
+func (h *ProductHandler) Latest(w http.ResponseWriter, r *http.Request) {
+	size := parseIntQuery(r, "size", 8)
+	if size <= 0 || size > 50 {
+		size = 8
+	}
+	products, _, err := h.store.ListProducts(r.Context(), store.ProductFilter{
+		Page: 0,
+		Size: size,
 	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "查询最新商品失败")
+		return
+	}
+	content := make([]productResponse, 0, len(products))
+	for _, product := range products {
+		content = append(content, toProductResponse(product))
+	}
+	writeJSON(w, http.StatusOK, "", content)
+}
+
+func (h *ProductHandler) Suggestions(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query == "" {
+		writeJSON(w, http.StatusOK, "", []search.Suggestion{})
+		return
+	}
+	limit := parseIntQuery(r, "limit", 8)
+	if limit <= 0 || limit > 20 {
+		limit = 8
+	}
+	if h.search != nil {
+		if hits, err := h.search.Suggest(r.Context(), query, limit); err == nil {
+			writeJSON(w, http.StatusOK, "", hits)
+			return
+		}
+	}
+	products, _, err := h.store.ListProducts(r.Context(), store.ProductFilter{
+		Keyword: query,
+		Page:    0,
+		Size:    limit,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "查询搜索建议失败")
+		return
+	}
+	suggestions := make([]search.Suggestion, 0, len(products))
+	for _, product := range products {
+		suggestions = append(suggestions, search.Suggestion{
+			ID:       product.ID,
+			Title:    product.Title,
+			Location: product.Location,
+			Price:    product.Price,
+		})
+	}
+	writeJSON(w, http.StatusOK, "", suggestions)
 }
 
 func (h *ProductHandler) Get(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +307,7 @@ func (h *ProductHandler) Create(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "创建商品失败")
 		return
 	}
+	h.syncProductAsync(id, false)
 	writeJSON(w, http.StatusOK, "发布成功", map[string]int64{"id": id})
 }
 
@@ -226,6 +330,7 @@ func (h *ProductHandler) Update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "更新商品失败")
 		return
 	}
+	h.syncProductAsync(id, false)
 	writeJSON(w, http.StatusOK, "更新成功", nil)
 }
 
@@ -244,6 +349,7 @@ func (h *ProductHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "删除商品失败")
 		return
 	}
+	h.syncProductAsync(id, true)
 	writeJSON(w, http.StatusOK, "删除成功", nil)
 }
 
@@ -262,10 +368,12 @@ func (h *ProductHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if err := h.store.UpdateProductStatus(r.Context(), id, claims.ID, string(req.Status)); err != nil {
+	status := string(req.Status)
+	if err := h.store.UpdateProductStatus(r.Context(), id, claims.ID, status); err != nil {
 		writeError(w, http.StatusInternalServerError, "更新状态失败")
 		return
 	}
+	h.syncProductAsync(id, status == "DELETED")
 	writeJSON(w, http.StatusOK, "状态更新成功", nil)
 }
 
@@ -296,5 +404,9 @@ func (h *CategoryHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "查询分类失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, "", categories)
+	content := make([]map[string]interface{}, 0, len(categories))
+	for _, category := range categories {
+		content = append(content, map[string]interface{}{"id": category.ID, "name": category.Name})
+	}
+	writeJSON(w, http.StatusOK, "", content)
 }

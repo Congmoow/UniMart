@@ -14,6 +14,8 @@ type User struct {
 	PasswordHash string
 	Role         string
 	Enabled      bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type Profile struct {
@@ -50,13 +52,15 @@ type Product struct {
 }
 
 type Category struct {
-	ID   int64
-	Name string
+	ID           int64
+	Name         string
+	ProductCount int64
 }
 
 type ProductFilter struct {
 	Keyword    string
 	CategoryID int64
+	Location   string
 	MinPrice   float64
 	MaxPrice   float64
 	Sort       string
@@ -141,14 +145,33 @@ type ChatMessage struct {
 	CreatedAt  time.Time
 }
 
+type OrderStatusCount struct {
+	Status string `json:"status"`
+	Count  int64  `json:"count"`
+}
+
+type SalesTrendPoint struct {
+	Date   string  `json:"date"`
+	Amount float64 `json:"amount"`
+}
+
+type UserGrowthPoint struct {
+	Month    string `json:"month"`
+	Users    int64  `json:"users"`
+	NewUsers int64  `json:"newUsers"`
+}
+
 type AdminStats struct {
-	TotalUsers    int64
-	TotalProducts int64
-	TotalOrders   int64
-	ActiveUsers   int64
-	TodayUsers    int64
-	TodayProducts int64
-	TodayOrders   int64
+	TotalUsers              int64
+	TotalProducts           int64
+	TotalOrders             int64
+	ActiveUsers             int64
+	TodayUsers              int64
+	TodayProducts           int64
+	TodayOrders             int64
+	OrderStatusDistribution []OrderStatusCount
+	SalesTrend              []SalesTrendPoint
+	UserGrowthTrend         []UserGrowthPoint
 }
 
 type Order struct {
