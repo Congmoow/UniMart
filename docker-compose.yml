@@ -140,15 +140,15 @@ services:
   migrate:
     build:
       context: .
-      dockerfile: backend/Dockerfile
-    entrypoint: ["node", "backend/dist/scripts/docker-db-init.js"]
+      dockerfile: api/Dockerfile
+    entrypoint: ["/app/migrate"]
     restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       DATABASE_URL: ${DATABASE_URL}
-      PRISMA_ALLOW_DB_PUSH_FALLBACK: ${PRISMA_ALLOW_DB_PUSH_FALLBACK:-true}
+      DATABASE_WAIT_SECONDS: ${DATABASE_WAIT_SECONDS:-60}
 
   image-worker:
     build:
