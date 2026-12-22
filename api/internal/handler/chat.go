@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/contract"
@@ -23,12 +24,68 @@ func NewChatHandler(s store.Store, redisClient *redis.Client) *ChatHandler {
 	return &ChatHandler{store: s, redis: redisClient}
 }
 
-func sessionMap(session store.ChatSession) map[string]interface{} {
-	return map[string]interface{}{
-		"id": session.ID, "productId": session.ProductID,
-		"buyerId": session.BuyerID, "sellerId": session.SellerID,
-		"createdAt": session.CreatedAt, "updatedAt": session.UpdatedAt,
+func displayNameFromUser(u *store.UserWithProfile) (string, string) {
+	if u == nil {
+		return "", ""
 	}
+	if u.Profile != nil {
+		name := strings.TrimSpace(u.Profile.Name)
+		if name != "" {
+			return name, u.Profile.AvatarURL
+		}
+		return u.User.StudentID, u.Profile.AvatarURL
+	}
+	return u.User.StudentID, ""
+}
+
+func sessionMap(session store.ChatSession, viewerID int64) map[string]interface{} {
+	out := map[string]interface{}{
+		"id":          session.ID,
+		"productId":   session.ProductID,
+		"buyerId":     session.BuyerID,
+		"sellerId":    session.SellerID,
+		"createdAt":   session.CreatedAt,
+		"updatedAt":   session.UpdatedAt,
+		"unreadCount": session.UnreadCount,
+		"lastTime":    session.UpdatedAt,
+	}
+
+	partnerID := session.SellerID
+	partnerUser := session.Seller
+	if viewerID == session.SellerID {
+		partnerID = session.BuyerID
+		partnerUser = session.Buyer
+	}
+	if partnerID > 0 {
+		out["partnerId"] = partnerID
+	}
+	if name, avatar := displayNameFromUser(partnerUser); name != "" || avatar != "" {
+		if name != "" {
+			out["partnerName"] = name
+		}
+		if avatar != "" {
+			out["partnerAvatar"] = avatar
+		}
+	}
+	if session.Buyer != nil {
+		out["buyer"] = userWithProfileMap(session.Buyer, session.BuyerID)
+	}
+	if session.Seller != nil {
+		out["seller"] = userWithProfileMap(session.Seller, session.SellerID)
+	}
+	if session.Product != nil {
+		out["product"] = toProductResponse(*session.Product)
+		out["productTitle"] = session.Product.Title
+		out["productPrice"] = session.Product.Price
+		if len(session.Product.Images) > 0 {
+			out["productThumbnail"] = session.Product.Images[0]
+		}
+	}
+	if session.LastMessage != nil {
+		out["lastMessage"] = messageMap(*session.LastMessage)
+		out["lastTime"] = session.LastMessage.CreatedAt
+	}
+	return out
 }
 
 func messageMap(message store.ChatMessage) map[string]interface{} {
@@ -63,7 +120,7 @@ func (h *ChatHandler) Start(w http.ResponseWriter, r *http.Request) {
 		writeChatError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, "", sessionMap(session))
+	writeJSON(w, http.StatusOK, "", sessionMap(session, claims.ID))
 }
 
 func (h *ChatHandler) Sessions(w http.ResponseWriter, r *http.Request) {
@@ -79,7 +136,7 @@ func (h *ChatHandler) Sessions(w http.ResponseWriter, r *http.Request) {
 	}
 	content := make([]map[string]interface{}, 0, len(sessions))
 	for _, session := range sessions {
-		content = append(content, sessionMap(session))
+		content = append(content, sessionMap(session, claims.ID))
 	}
 	writeJSON(w, http.StatusOK, "", content)
 }
@@ -122,11 +179,21 @@ func (h *ChatHandler) Send(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if req.SessionId <= 0 || req.Content == "" {
+	if req.SessionId <= 0 || strings.TrimSpace(req.Content) == "" {
 		writeError(w, http.StatusBadRequest, "消息内容不能为空")
 		return
 	}
-	message, err := h.store.SendChatMessage(r.Context(), claims.ID, int64(req.SessionId), req.Content)
+	msgType := "TEXT"
+	if req.Type != nil && strings.TrimSpace(string(*req.Type)) != "" {
+		msgType = strings.ToUpper(strings.TrimSpace(string(*req.Type)))
+		switch msgType {
+		case "TEXT", "IMAGE", "SYSTEM":
+		default:
+			writeError(w, http.StatusBadRequest, "不支持的消息类型")
+			return
+		}
+	}
+	message, err := h.store.SendChatMessage(r.Context(), claims.ID, int64(req.SessionId), req.Content, msgType)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -178,5 +245,12 @@ func (h *ChatHandler) Recall(w http.ResponseWriter, r *http.Request) {
 	}
 	response := messageMap(message)
 	response["recalledAt"] = time.Now()
+	if h.redis != nil && message.SessionID > 0 {
+		if encoded, marshalErr := json.Marshal(map[string]interface{}{
+			"type": "recall", "sessionId": message.SessionID, "message": response,
+		}); marshalErr == nil {
+			_ = h.redis.Publish(r.Context(), fmt.Sprintf("unimart:chat:session:%d", message.SessionID), encoded).Err()
+		}
+	}
 	writeJSON(w, http.StatusOK, "撤回成功", response)
 }

@@ -35,6 +35,7 @@ type productResponse struct {
 	Title         string                 `json:"title"`
 	Description   string                 `json:"description"`
 	CategoryID    *int64                 `json:"categoryId,omitempty"`
+	Category      map[string]interface{} `json:"category,omitempty"`
 	Price         float64                `json:"price"`
 	OriginalPrice *float64               `json:"originalPrice,omitempty"`
 	Status        string                 `json:"status"`
@@ -55,12 +56,20 @@ func toProductResponse(product store.Product) productResponse {
 			URL:       url,
 		})
 	}
+	var categoryMap map[string]interface{}
+	if product.Category != nil {
+		categoryMap = map[string]interface{}{
+			"id":   product.Category.ID,
+			"name": product.Category.Name,
+		}
+	}
 	return productResponse{
 		ID:            product.ID,
 		SellerID:      product.SellerID,
 		Title:         product.Title,
 		Description:   product.Description,
 		CategoryID:    product.CategoryID,
+		Category:      categoryMap,
 		Price:         product.Price,
 		OriginalPrice: product.OriginalPrice,
 		Status:        product.Status,
@@ -69,7 +78,7 @@ func toProductResponse(product store.Product) productResponse {
 		CreatedAt:     product.CreatedAt,
 		UpdatedAt:     product.UpdatedAt,
 		Images:        images,
-		Seller:        map[string]interface{}{"id": product.SellerID},
+		Seller:        userWithProfileMap(product.Seller, product.SellerID),
 	}
 }
 
@@ -223,7 +232,7 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ProductHandler) Latest(w http.ResponseWriter, r *http.Request) {
-	size := parseIntQuery(r, "size", 8)
+	size := parseIntQuery(r, "size", parseIntQuery(r, "limit", 8))
 	if size <= 0 || size > 50 {
 		size = 8
 	}
@@ -344,6 +353,10 @@ func (h *ProductHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	if req.Price != nil && *req.Price <= 0 {
+		writeError(w, http.StatusBadRequest, "价格必须大于 0")
+		return
+	}
 	if err := h.store.UpdateProduct(r.Context(), id, claims.ID, req); err != nil {
 		writeProductError(w, err, "更新商品失败")
 		return
@@ -392,6 +405,12 @@ func (h *ProductHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := string(req.Status)
+	switch status {
+	case "ON_SALE", "RESERVED", "SOLD", "DELETED":
+	default:
+		writeError(w, http.StatusBadRequest, "无效的商品状态")
+		return
+	}
 	if err := h.store.UpdateProductStatus(r.Context(), id, claims.ID, status); err != nil {
 		writeProductError(w, err, "更新状态失败")
 		return

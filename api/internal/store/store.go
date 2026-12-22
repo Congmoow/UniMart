@@ -24,7 +24,16 @@ type Profile struct {
 	Name      string
 	StudentID string
 	AvatarURL string
+	Campus    string
+	Major     string
+	Grade     string
+	Bio       string
 	Credit    int
+}
+
+type UserWithProfile struct {
+	User    User
+	Profile *Profile
 }
 
 type RefreshSession struct {
@@ -41,6 +50,7 @@ type Product struct {
 	Title         string
 	Description   string
 	CategoryID    *int64
+	Category      *Category
 	Price         float64
 	OriginalPrice *float64
 	Status        string
@@ -49,6 +59,7 @@ type Product struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	Images        []string
+	Seller        *UserWithProfile
 }
 
 type Category struct {
@@ -110,7 +121,7 @@ type Store interface {
 	StartChatSession(ctx context.Context, userID, productID int64) (ChatSession, error)
 	ListChatSessions(ctx context.Context, userID int64) ([]ChatSession, error)
 	ListChatMessages(ctx context.Context, userID, sessionID int64) ([]ChatMessage, error)
-	SendChatMessage(ctx context.Context, userID, sessionID int64, content string) (ChatMessage, error)
+	SendChatMessage(ctx context.Context, userID, sessionID int64, content, msgType string) (ChatMessage, error)
 	MarkChatRead(ctx context.Context, userID, sessionID int64) error
 	RecallChatMessage(ctx context.Context, userID, messageID int64) (ChatMessage, error)
 
@@ -119,19 +130,24 @@ type Store interface {
 	AdminToggleUser(ctx context.Context, userID int64) (User, error)
 	AdminListProducts(ctx context.Context, keyword string, page, size int) ([]Product, int64, error)
 	AdminDeleteProduct(ctx context.Context, productID int64) error
-	AdminListOrders(ctx context.Context, page, size int) ([]Order, int64, error)
+	AdminListOrders(ctx context.Context, keyword string, page, size int) ([]Order, int64, error)
 	AdminListCategories(ctx context.Context) ([]Category, error)
 	AdminCreateCategory(ctx context.Context, name string) (Category, error)
 	AdminDeleteCategory(ctx context.Context, categoryID int64) error
 }
 
 type ChatSession struct {
-	ID        int64
-	ProductID int64
-	BuyerID   int64
-	SellerID  int64
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID          int64
+	ProductID   int64
+	BuyerID     int64
+	SellerID    int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Product     *Product
+	Buyer       *UserWithProfile
+	Seller      *UserWithProfile
+	LastMessage *ChatMessage
+	UnreadCount int64
 }
 
 type ChatMessage struct {

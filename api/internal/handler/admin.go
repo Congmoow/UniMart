@@ -1,20 +1,27 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/Congmoow/UniMart/api/internal/search"
 	"github.com/Congmoow/UniMart/api/internal/store"
 )
 
 type AdminHandler struct {
-	store store.Store
+	store  store.Store
+	search *search.Client
 }
 
-func NewAdminHandler(s store.Store) *AdminHandler {
-	return &AdminHandler{store: s}
+func NewAdminHandler(s store.Store, searchClient ...*search.Client) *AdminHandler {
+	var sc *search.Client
+	if len(searchClient) > 0 {
+		sc = searchClient[0]
+	}
+	return &AdminHandler{store: s, search: sc}
 }
 
 func pagination(r *http.Request) (int, int, string) {
@@ -164,12 +171,19 @@ func (h *AdminHandler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
+	if h.search != nil {
+		go func(id int64) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = h.search.DeleteProduct(ctx, id)
+		}(productID)
+	}
 	writeJSON(w, http.StatusOK, "删除成功", map[string]bool{"success": true})
 }
 
 func (h *AdminHandler) Orders(w http.ResponseWriter, r *http.Request) {
-	page, size, _ := pagination(r)
-	orders, total, err := h.store.AdminListOrders(r.Context(), page, size)
+	page, size, keyword := pagination(r)
+	orders, total, err := h.store.AdminListOrders(r.Context(), keyword, page, size)
 	if err != nil {
 		writeAdminError(w, err)
 		return

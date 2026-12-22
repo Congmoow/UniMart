@@ -61,17 +61,28 @@ func rateLimitMiddleware(redisClient *redis.Client, max int, window time.Duratio
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if redisClient != nil && max > 0 {
-				key := "ratelimit:api:" + clientIP(r)
+				key := "ratelimit:auth:" + r.URL.Path + ":" + clientIP(r)
 				ctx := r.Context()
 				count, err := redisClient.Incr(ctx, key).Result()
 				if err == nil {
 					if count == 1 {
 						_ = redisClient.Expire(ctx, key, window).Err()
 					}
+					remaining := max - int(count)
+					if remaining < 0 {
+						remaining = 0
+					}
 					w.Header().Set("RateLimit-Limit", strconv.Itoa(max))
-					w.Header().Set("RateLimit-Remaining", strconv.Itoa(max-int(count)))
+					w.Header().Set("RateLimit-Remaining", strconv.Itoa(remaining))
 					if count > int64(max) {
-						w.Header().Set("Retry-After", "60")
+						retryAfter := int(window.Seconds())
+						if ttl, ttlErr := redisClient.TTL(ctx, key).Result(); ttlErr == nil && ttl > 0 {
+							retryAfter = int(ttl.Seconds())
+						}
+						if retryAfter < 1 {
+							retryAfter = 1
+						}
+						w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 						writeError(w, http.StatusTooManyRequests, "请求过于频繁，请稍后再试")
 						return
 					}
@@ -133,14 +144,15 @@ func requireAdminMiddleware() func(http.Handler) http.Handler {
 func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client) http.Handler {
 	manager := auth.NewManager(cfg.JWTSecret, cfg.AccessExpiry, redisClient)
 	storeLayer := store.NewPgxStore(pool)
+	searchClient := search.NewClient(cfg.MeiliURL, cfg.MeiliKey, cfg.MeiliIndex)
 	authHandler := handler.NewAuthHandler(storeLayer, manager, cfg)
-	productHandler := handler.NewProductHandler(storeLayer, search.NewClient(cfg.MeiliURL, cfg.MeiliKey, cfg.MeiliIndex))
+	productHandler := handler.NewProductHandler(storeLayer, searchClient)
 	categoryHandler := handler.NewCategoryHandler(storeLayer)
 	userHandler := handler.NewUserHandler(storeLayer)
 	favoriteHandler := handler.NewFavoriteHandler(storeLayer)
-	orderHandler := handler.NewOrderHandler(storeLayer)
+	orderHandler := handler.NewOrderHandler(storeLayer, redisClient)
 	chatHandler := handler.NewChatHandler(storeLayer, redisClient)
-	adminHandler := handler.NewAdminHandler(storeLayer)
+	adminHandler := handler.NewAdminHandler(storeLayer, searchClient)
 	objects, err := objectstore.NewWithOptions(objectstore.Options{
 		Endpoint:       cfg.MinioEndpoint,
 		PublicEndpoint: cfg.MinioPublicEndpoint,
@@ -174,14 +186,14 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 		_, _ = w.Write([]byte(`{"status":"ok","message":"UniMart Go API is running"}` + "\n"))
 	})
 
+	authLimiter := rateLimitMiddleware(redisClient, cfg.AuthRateMax, cfg.AuthRateWindow)
 	r.Route("/api/auth", func(r chi.Router) {
-		r.Use(rateLimitMiddleware(redisClient, cfg.AuthRateMax, cfg.AuthRateWindow))
-		r.Post("/register", authHandler.Register)
-		r.Post("/login", authHandler.Login)
-		r.Post("/refresh", authHandler.Refresh)
+		r.With(authLimiter).Post("/register", authHandler.Register)
+		r.With(authLimiter).Post("/login", authHandler.Login)
+		r.With(authLimiter).Post("/refresh", authHandler.Refresh)
 		r.With(optionalAuthMiddleware(manager)).Post("/logout", authHandler.Logout)
 		r.With(requireAuthMiddleware(manager)).Get("/me", authHandler.Me)
-		r.With(requireAuthMiddleware(manager)).Post("/reset-password", authHandler.ResetPassword)
+		r.With(authLimiter, requireAuthMiddleware(manager)).Post("/reset-password", authHandler.ResetPassword)
 	})
 
 	r.Route("/api/products", func(r chi.Router) {

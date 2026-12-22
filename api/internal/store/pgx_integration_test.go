@@ -73,21 +73,28 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 
 	newName := "Buyer Updated"
 	newPhone := "13900000002"
-	if err = s.UpdateUserProfile(ctx, buyer.ID, &newName, nil, &newPhone, nil, nil, nil, nil, nil, buyer.StudentID); err != nil {
+	newCampus := "下沙校区"
+	newMajor := "软件工程"
+	newGrade := "2024级"
+	newBio := "诚信交易"
+	if err = s.UpdateUserProfile(ctx, buyer.ID, &newName, nil, &newPhone, &newCampus, &newMajor, &newGrade, &newBio, nil, buyer.StudentID); err != nil {
 		t.Fatalf("update profile: %v", err)
 	}
 	profile, err := s.FindProfile(ctx, buyer.ID)
-	if err != nil || profile.Name != newName {
+	if err != nil || profile.Name != newName || profile.Campus != newCampus || profile.Major != newMajor || profile.Grade != newGrade || profile.Bio != newBio {
 		t.Fatalf("unexpected profile: %+v err=%v", profile, err)
 	}
 
-	// Refresh session lifecycle
+	// Refresh session lifecycle + replay protection
 	expires := time.Now().Add(time.Hour)
 	if err = s.CreateRefreshSession(ctx, buyer.ID, "hash-1", "test-agent", "127.0.0.1", expires); err != nil {
 		t.Fatalf("create refresh session: %v", err)
 	}
 	if err = s.RotateRefreshSession(ctx, "hash-1", "hash-2", "test-agent", "127.0.0.1", expires, time.Now()); err != nil {
 		t.Fatalf("rotate refresh session: %v", err)
+	}
+	if err = s.RotateRefreshSession(ctx, "hash-1", "hash-replay", "test-agent", "127.0.0.1", expires, time.Now()); err == nil {
+		t.Fatal("expected replayed refresh rotation to fail")
 	}
 	oldSession, err := s.FindRefreshSession(ctx, "hash-1")
 	if err != nil || oldSession.RevokedAt == nil {
@@ -97,7 +104,7 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("revoke all refresh sessions: %v", err)
 	}
 
-	// Product CRUD including images and location filter
+	// Product CRUD including images, categoryName update, seller hydration and location filter
 	images := []string{"/uploads/products/1.jpg", "/uploads/products/2.jpg"}
 	categoryName := "数码产品"
 	productID, err := s.CreateProduct(ctx, seller.ID, contract.CreateProductRequest{
@@ -113,6 +120,7 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 	}
 	newImages := []string{"/uploads/products/updated.jpg"}
 	newTitle := "Custom Keyboard"
+	updatedCategory := "书籍教材"
 	if err = s.UpdateProduct(ctx, productID, buyer.ID, contract.UpdateProductRequest{Title: &newTitle}); err == nil {
 		t.Fatal("expected buyer update to be rejected")
 	}
@@ -120,14 +128,25 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 		t.Fatal("expected buyer delete to be rejected")
 	}
 	if err = s.UpdateProduct(ctx, productID, seller.ID, contract.UpdateProductRequest{
-		Title:  &newTitle,
-		Images: &newImages,
+		Title:        &newTitle,
+		CategoryName: &updatedCategory,
+		Images:       &newImages,
 	}); err != nil {
 		t.Fatalf("update product: %v", err)
 	}
 	product, err := s.GetProduct(ctx, productID)
 	if err != nil || product.Title != newTitle || len(product.Images) != 1 || product.Images[0] != newImages[0] {
 		t.Fatalf("unexpected updated product: %+v err=%v", product, err)
+	}
+	if product.Category == nil || product.Category.Name != updatedCategory {
+		t.Fatalf("expected updated category %s, got %+v", updatedCategory, product.Category)
+	}
+	if product.Seller == nil || product.Seller.User.StudentID != seller.StudentID || product.Seller.Profile == nil || product.Seller.Profile.Name != "Seller" {
+		t.Fatalf("expected hydrated seller on product, got %+v", product.Seller)
+	}
+	// Restore categoryName for category count assertion below.
+	if err = s.UpdateProduct(ctx, productID, seller.ID, contract.UpdateProductRequest{CategoryName: &categoryName}); err != nil {
+		t.Fatalf("restore category: %v", err)
 	}
 	listed, total, err := s.ListProducts(ctx, ProductFilter{Keyword: "Custom", Location: "北门", Page: 0, Size: 10})
 	if err != nil || total != 1 || len(listed) != 1 {
@@ -173,14 +192,22 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("expected SOLD product after completion, got %+v err=%v", soldProduct, err)
 	}
 
-	// Chat session + message + mark read + recall
+	// Chat session + message (TEXT & IMAGE) + hydration + mark read + recall
 	session, err := s.StartChatSession(ctx, buyer.ID, productID)
 	if err != nil {
 		t.Fatalf("start chat session: %v", err)
 	}
-	msg, err := s.SendChatMessage(ctx, buyer.ID, session.ID, "Hello!")
-	if err != nil {
-		t.Fatalf("send chat message: %v", err)
+	msg, err := s.SendChatMessage(ctx, buyer.ID, session.ID, "Hello!", "TEXT")
+	if err != nil || msg.Type != "TEXT" {
+		t.Fatalf("send chat message: %+v err=%v", msg, err)
+	}
+	imgMsg, err := s.SendChatMessage(ctx, buyer.ID, session.ID, "/uploads/chat/sample.png", "IMAGE")
+	if err != nil || imgMsg.Type != "IMAGE" {
+		t.Fatalf("send image message: %+v err=%v", imgMsg, err)
+	}
+	sellerSessions, err := s.ListChatSessions(ctx, seller.ID)
+	if err != nil || len(sellerSessions) != 1 || sellerSessions[0].UnreadCount != 2 || sellerSessions[0].Product == nil || sellerSessions[0].Buyer == nil || sellerSessions[0].LastMessage == nil {
+		t.Fatalf("expected hydrated chat session with unread=2, got %+v err=%v", sellerSessions, err)
 	}
 	if err = s.MarkChatRead(ctx, seller.ID, session.ID); err != nil {
 		t.Fatalf("mark chat read: %v", err)
@@ -190,7 +217,7 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("recall message failed: %+v err=%v", recalled, err)
 	}
 
-	// Admin queries (specifically verifies AdminListOrders bug fix, AdminCategories productCount, and stats series)
+	// Admin queries (specifically verifies AdminListOrders keyword filter, AdminCategories productCount, and stats series)
 	stats, err := s.AdminStatistics(ctx)
 	if err != nil {
 		t.Fatalf("admin statistics: %v", err)
@@ -201,9 +228,13 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 	if len(stats.SalesTrend) != 7 || len(stats.UserGrowthTrend) != 6 || len(stats.OrderStatusDistribution) != 1 {
 		t.Fatalf("unexpected stats series: %+v", stats)
 	}
-	adminOrders, orderTotal, err := s.AdminListOrders(ctx, 1, 20)
+	adminOrders, orderTotal, err := s.AdminListOrders(ctx, order.OrderNo, 1, 20)
 	if err != nil || orderTotal != 1 || len(adminOrders) != 1 {
-		t.Fatalf("admin list orders failed: total=%d len=%d err=%v", orderTotal, len(adminOrders), err)
+		t.Fatalf("admin list orders by keyword failed: total=%d len=%d err=%v", orderTotal, len(adminOrders), err)
+	}
+	noMatchOrders, noMatchTotal, err := s.AdminListOrders(ctx, "NONEXISTENT-ORD", 1, 20)
+	if err != nil || noMatchTotal != 0 || len(noMatchOrders) != 0 {
+		t.Fatalf("expected 0 orders for unmatched keyword, got total=%d len=%d err=%v", noMatchTotal, len(noMatchOrders), err)
 	}
 	adminUsers, userTotal, err := s.AdminListUsers(ctx, "", 1, 20)
 	if err != nil || userTotal != 2 || len(adminUsers) != 2 || adminUsers[0].CreatedAt.IsZero() {

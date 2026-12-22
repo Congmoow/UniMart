@@ -274,6 +274,17 @@ func TestOrderShipMapsDomainError(t *testing.T) {
 	}
 }
 
+func (m *mockStore) GetProduct(ctx context.Context, id int64) (store.Product, error) {
+	if len(m.products) > 0 {
+		return m.products[0], nil
+	}
+	return store.Product{}, store.ErrNotFound
+}
+
+func (m *mockStore) StartChatSession(ctx context.Context, userID, productID int64) (store.ChatSession, error) {
+	return store.ChatSession{}, store.ErrNotFound
+}
+
 func (m *mockStore) ListProductsByIDs(ctx context.Context, ids []int64) ([]store.Product, error) {
 	return m.products, nil
 }

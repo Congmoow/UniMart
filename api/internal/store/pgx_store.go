@@ -99,9 +99,13 @@ func (s *PgxStore) UpdatePassword(ctx context.Context, userID int64, passwordHas
 func (s *PgxStore) FindProfile(ctx context.Context, userID int64) (Profile, error) {
 	var profile Profile
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, user_id, COALESCE(name, ''), COALESCE(student_id, ''), COALESCE(avatar_url, ''), credit
+		SELECT id, user_id, COALESCE(name, ''), COALESCE(student_id, ''), COALESCE(avatar_url, ''),
+			COALESCE(campus, ''), COALESCE(major, ''), COALESCE(grade, ''), COALESCE(bio, ''), credit
 		FROM user_profile WHERE user_id = $1`, userID,
-	).Scan(&profile.ID, &profile.UserID, &profile.Name, &profile.StudentID, &profile.AvatarURL, &profile.Credit)
+	).Scan(
+		&profile.ID, &profile.UserID, &profile.Name, &profile.StudentID, &profile.AvatarURL,
+		&profile.Campus, &profile.Major, &profile.Grade, &profile.Bio, &profile.Credit,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Profile{}, ErrNotFound
 	}
@@ -137,13 +141,16 @@ func (s *PgxStore) RotateRefreshSession(ctx context.Context, currentHash, nextHa
 	}
 	defer tx.Rollback(ctx)
 
-	_, err = tx.Exec(ctx, `
+	tag, err := tx.Exec(ctx, `
 		UPDATE refresh_session SET revoked_at = $1, replaced_by_token_hash = $2, updated_at = $1
-		WHERE token_hash = $3 AND revoked_at IS NULL`,
+		WHERE token_hash = $3 AND revoked_at IS NULL AND expires_at > $1`,
 		now, nextHash, currentHash,
 	)
 	if err != nil {
 		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return &DomainError{Status: 401, Message: "refresh token 无效或已过期"}
 	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO refresh_session (user_id, token_hash, user_agent, ip_address, expires_at, created_at, updated_at)
@@ -183,15 +190,63 @@ func scanProduct(rows pgx.Rows) (Product, error) {
 const productColumns = `id, seller_id, title, description, category_id, price::float8,
 	original_price::float8, status, COALESCE(location, ''), view_count, created_at, updated_at`
 
+func (s *PgxStore) loadUsersWithProfiles(ctx context.Context, userIDs []int64) (map[int64]*UserWithProfile, error) {
+	result := make(map[int64]*UserWithProfile, len(userIDs))
+	if len(userIDs) == 0 {
+		return result, nil
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT u.id, u.student_id, COALESCE(u.phone, ''), u.role, u.enabled, u.created_at, u.updated_at,
+			p.id, COALESCE(p.name, ''), COALESCE(p.student_id, ''), COALESCE(p.avatar_url, ''),
+			COALESCE(p.campus, ''), COALESCE(p.major, ''), COALESCE(p.grade, ''), COALESCE(p.bio, ''),
+			COALESCE(p.credit, 700)
+		FROM "user" u
+		LEFT JOIN user_profile p ON p.user_id = u.id
+		WHERE u.id = ANY($1::bigint[])`, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var u User
+		var profileID *int64
+		var p Profile
+		if err = rows.Scan(
+			&u.ID, &u.StudentID, &u.Phone, &u.Role, &u.Enabled, &u.CreatedAt, &u.UpdatedAt,
+			&profileID, &p.Name, &p.StudentID, &p.AvatarURL,
+			&p.Campus, &p.Major, &p.Grade, &p.Bio, &p.Credit,
+		); err != nil {
+			return nil, err
+		}
+		item := &UserWithProfile{User: u}
+		if profileID != nil {
+			p.ID = *profileID
+			p.UserID = u.ID
+			profileCopy := p
+			item.Profile = &profileCopy
+		}
+		result[u.ID] = item
+	}
+	return result, rows.Err()
+}
+
 func (s *PgxStore) loadImages(ctx context.Context, products []Product) error {
 	if len(products) == 0 {
 		return nil
 	}
 	ids := make([]int64, 0, len(products))
 	byID := make(map[int64]int, len(products))
+	sellerSet := make(map[int64]struct{}, len(products))
+	categorySet := make(map[int64]struct{}, len(products))
 	for index, product := range products {
 		ids = append(ids, product.ID)
 		byID[product.ID] = index
+		if product.SellerID > 0 {
+			sellerSet[product.SellerID] = struct{}{}
+		}
+		if product.CategoryID != nil && *product.CategoryID > 0 {
+			categorySet[*product.CategoryID] = struct{}{}
+		}
 	}
 
 	rows, err := s.pool.Query(ctx, `
@@ -200,18 +255,70 @@ func (s *PgxStore) loadImages(ctx context.Context, products []Product) error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var productID int64
 		var url string
 		if err = rows.Scan(&productID, &url); err != nil {
+			rows.Close()
 			return err
 		}
 		if index, ok := byID[productID]; ok {
 			products[index].Images = append(products[index].Images, url)
 		}
 	}
-	return rows.Err()
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+
+	if len(categorySet) > 0 {
+		catIDs := make([]int64, 0, len(categorySet))
+		for id := range categorySet {
+			catIDs = append(catIDs, id)
+		}
+		catRows, catErr := s.pool.Query(ctx, `SELECT id, name FROM category WHERE id = ANY($1::bigint[])`, catIDs)
+		if catErr != nil {
+			return catErr
+		}
+		catByID := make(map[int64]Category, len(catIDs))
+		for catRows.Next() {
+			var cat Category
+			if scanErr := catRows.Scan(&cat.ID, &cat.Name); scanErr != nil {
+				catRows.Close()
+				return scanErr
+			}
+			catByID[cat.ID] = cat
+		}
+		catRows.Close()
+		if catErr = catRows.Err(); catErr != nil {
+			return catErr
+		}
+		for index := range products {
+			if products[index].CategoryID != nil {
+				if cat, ok := catByID[*products[index].CategoryID]; ok {
+					catCopy := cat
+					products[index].Category = &catCopy
+				}
+			}
+		}
+	}
+
+	if len(sellerSet) > 0 {
+		sellerIDs := make([]int64, 0, len(sellerSet))
+		for id := range sellerSet {
+			sellerIDs = append(sellerIDs, id)
+		}
+		sellers, sellerErr := s.loadUsersWithProfiles(ctx, sellerIDs)
+		if sellerErr != nil {
+			return sellerErr
+		}
+		for index := range products {
+			if seller, ok := sellers[products[index].SellerID]; ok {
+				products[index].Seller = seller
+			}
+		}
+	}
+	return nil
 }
 
 func (s *PgxStore) ListProducts(ctx context.Context, filter ProductFilter) ([]Product, int64, error) {
@@ -365,6 +472,9 @@ func checkProductOwner(ctx context.Context, queryRow func(context.Context, strin
 }
 
 func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req contract.UpdateProductRequest) error {
+	if req.Price != nil && *req.Price <= 0 {
+		return &DomainError{Status: 400, Message: "价格必须大于 0"}
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -373,6 +483,19 @@ func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req co
 
 	if err = checkProductOwner(ctx, tx.QueryRow, id, sellerID, "无权修改此商品"); err != nil {
 		return err
+	}
+
+	categoryID := req.CategoryId
+	if categoryID == nil && req.CategoryName != nil && strings.TrimSpace(*req.CategoryName) != "" {
+		categoryName := strings.TrimSpace(*req.CategoryName)
+		if _, err = tx.Exec(ctx, `INSERT INTO category (name) VALUES ($1) ON CONFLICT (name) DO NOTHING`, categoryName); err != nil {
+			return err
+		}
+		var resolvedID int
+		if err = tx.QueryRow(ctx, `SELECT id::int FROM category WHERE name = $1`, categoryName).Scan(&resolvedID); err != nil {
+			return err
+		}
+		categoryID = &resolvedID
 	}
 
 	_, err = tx.Exec(ctx, `
@@ -385,7 +508,7 @@ func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req co
 			location = COALESCE($6, location),
 			updated_at = $7
 		WHERE id = $8 AND seller_id = $9`,
-		req.Title, req.Description, req.CategoryId, req.Price, req.OriginalPrice, req.Location, time.Now(), id, sellerID,
+		req.Title, req.Description, categoryID, req.Price, req.OriginalPrice, req.Location, time.Now(), id, sellerID,
 	)
 	if err != nil {
 		return err
@@ -412,6 +535,11 @@ func (s *PgxStore) DeleteProduct(ctx context.Context, id, sellerID int64) error 
 }
 
 func (s *PgxStore) UpdateProductStatus(ctx context.Context, id, sellerID int64, status string) error {
+	switch status {
+	case "ON_SALE", "RESERVED", "SOLD", "DELETED":
+	default:
+		return &DomainError{Status: 400, Message: "无效的商品状态"}
+	}
 	if err := checkProductOwner(ctx, s.pool.QueryRow, id, sellerID, "无权修改此商品"); err != nil {
 		return err
 	}
@@ -555,7 +683,7 @@ func (s *PgxStore) ListFavorites(ctx context.Context, userID int64) ([]FavoriteI
 		return nil, err
 	}
 	for index := range items {
-		items[index].Product.Images = products[index].Images
+		items[index].Product = products[index]
 	}
 	return items, nil
 }

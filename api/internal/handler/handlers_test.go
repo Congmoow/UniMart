@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Congmoow/UniMart/api/internal/auth"
 	"github.com/Congmoow/UniMart/api/internal/contract"
+	"github.com/Congmoow/UniMart/api/internal/objectstore"
 	"github.com/Congmoow/UniMart/api/internal/store"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -147,7 +149,7 @@ func (emptyStore) ListChatMessages(context.Context, int64, int64) ([]store.ChatM
 	return nil, nil
 }
 
-func (emptyStore) SendChatMessage(context.Context, int64, int64, string) (store.ChatMessage, error) {
+func (emptyStore) SendChatMessage(context.Context, int64, int64, string, string) (store.ChatMessage, error) {
 	return store.ChatMessage{}, nil
 }
 
@@ -175,7 +177,7 @@ func (emptyStore) AdminListProducts(context.Context, string, int, int) ([]store.
 
 func (emptyStore) AdminDeleteProduct(context.Context, int64) error { return nil }
 
-func (emptyStore) AdminListOrders(context.Context, int, int) ([]store.Order, int64, error) {
+func (emptyStore) AdminListOrders(context.Context, string, int, int) ([]store.Order, int64, error) {
 	return nil, 0, nil
 }
 
@@ -816,6 +818,7 @@ type chatStore struct {
 	startErr    error
 	recallErr   error
 	sentContent string
+	sentType    string
 	readSession int64
 }
 
@@ -834,9 +837,14 @@ func (s *chatStore) ListChatMessages(context.Context, int64, int64) ([]store.Cha
 	return []store.ChatMessage{s.message}, nil
 }
 
-func (s *chatStore) SendChatMessage(_ context.Context, _ int64, _ int64, content string) (store.ChatMessage, error) {
+func (s *chatStore) SendChatMessage(_ context.Context, _ int64, _ int64, content, msgType string) (store.ChatMessage, error) {
 	s.sentContent = content
-	return s.message, nil
+	s.sentType = msgType
+	msg := s.message
+	if msg.Type == "" {
+		msg.Type = msgType
+	}
+	return msg, nil
 }
 
 func (s *chatStore) MarkChatRead(_ context.Context, _ int64, sessionID int64) error {
@@ -1172,8 +1180,9 @@ func TestUploadPersistsFileAndReturnsURL(t *testing.T) {
 	uploadDir := t.TempDir()
 	h := NewUploadHandler(uploadDir, nil, nil)
 
+	validJPEG := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xD9}
 	response := httptest.NewRecorder()
-	h.ProductImage(response, multipartUpload(t, "image", "photo.jpg", []byte("jpeg-bytes")))
+	h.ProductImage(response, multipartUpload(t, "image", "photo.jpg", validJPEG))
 	if response.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
 	}
@@ -1186,8 +1195,162 @@ func TestUploadPersistsFileAndReturnsURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected the upload to be stored: %v", err)
 	}
-	if string(content) != "jpeg-bytes" {
-		t.Fatalf("unexpected stored content %q", string(content))
+	if !bytes.Equal(content, validJPEG) {
+		t.Fatalf("unexpected stored content %x", content)
+	}
+}
+
+func TestUploadRejectsDisguisedNonImageBytes(t *testing.T) {
+	h := NewUploadHandler(t.TempDir(), nil, nil)
+	response := httptest.NewRecorder()
+	h.ProductImage(response, multipartUpload(t, "image", "fake.jpg", []byte("not-a-real-image")))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for disguised file, got %d: %s", response.Code, response.Body.String())
+	}
+}
+
+type fakeObjectStore struct {
+	files map[string]struct {
+		body        []byte
+		contentType string
+	}
+}
+
+func (f *fakeObjectStore) Put(_ context.Context, key string, reader io.Reader, _ int64, contentType string) error {
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		return err
+	}
+	f.files[key] = struct {
+		body        []byte
+		contentType string
+	}{body: data, contentType: contentType}
+	return nil
+}
+
+func (f *fakeObjectStore) Open(_ context.Context, key string) (io.ReadCloser, string, int64, error) {
+	item, ok := f.files[key]
+	if !ok {
+		return nil, "", 0, objectstore.ErrNotFound
+	}
+	return io.NopCloser(bytes.NewReader(item.body)), item.contentType, int64(len(item.body)), nil
+}
+
+func (f *fakeObjectStore) Exists(_ context.Context, key string) (bool, error) {
+	_, ok := f.files[key]
+	return ok, nil
+}
+
+func (f *fakeObjectStore) PresignPut(_ context.Context, key string, _ time.Duration) (string, error) {
+	return "http://localhost/minio/unimart-uploads/" + key, nil
+}
+
+func TestServeObjectReturns404AndNegotiatesDerivatives(t *testing.T) {
+	memObjects := &fakeObjectStore{
+		files: map[string]struct {
+			body        []byte
+			contentType string
+		}{
+			"products/item.png":  {body: []byte("png-body"), contentType: "image/png"},
+			"products/item.webp": {body: []byte("webp-body"), contentType: "image/webp"},
+			"products/item.avif": {body: []byte("avif-body"), contentType: "image/avif"},
+		},
+	}
+	h := &UploadHandler{objects: memObjects}
+
+	missingResp := httptest.NewRecorder()
+	h.ServeObject(missingResp, httptest.NewRequest(http.MethodGet, "/uploads/products/missing.png", nil))
+	if missingResp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for missing key, got %d", missingResp.Code)
+	}
+
+	avifReq := httptest.NewRequest(http.MethodGet, "/uploads/products/item.png", nil)
+	avifReq.Header.Set("Accept", "image/avif,image/webp,*/*")
+	avifResp := httptest.NewRecorder()
+	h.ServeObject(avifResp, avifReq)
+	if avifResp.Code != http.StatusOK || avifResp.Header().Get("Content-Type") != "image/avif" || avifResp.Body.String() != "avif-body" {
+		t.Fatalf("expected AVIF negotiation, got %d ct=%q body=%q", avifResp.Code, avifResp.Header().Get("Content-Type"), avifResp.Body.String())
+	}
+	if !strings.Contains(avifResp.Header().Get("Vary"), "Accept") {
+		t.Fatalf("expected Vary: Accept header, got %q", avifResp.Header().Get("Vary"))
+	}
+
+	webpReq := httptest.NewRequest(http.MethodGet, "/uploads/products/item.png", nil)
+	webpReq.Header.Set("Accept", "image/webp,image/png")
+	webpResp := httptest.NewRecorder()
+	h.ServeObject(webpResp, webpReq)
+	if webpResp.Code != http.StatusOK || webpResp.Header().Get("Content-Type") != "image/webp" || webpResp.Body.String() != "webp-body" {
+		t.Fatalf("expected WebP negotiation, got %d ct=%q body=%q", webpResp.Code, webpResp.Header().Get("Content-Type"), webpResp.Body.String())
+	}
+
+	origReq := httptest.NewRequest(http.MethodGet, "/uploads/products/item.png", nil)
+	origReq.Header.Set("Accept", "*/*")
+	origResp := httptest.NewRecorder()
+	h.ServeObject(origResp, origReq)
+	if origResp.Code != http.StatusOK || origResp.Header().Get("Content-Type") != "image/png" || origResp.Body.String() != "png-body" {
+		t.Fatalf("expected original PNG fallback, got %d ct=%q body=%q", origResp.Code, origResp.Header().Get("Content-Type"), origResp.Body.String())
+	}
+}
+
+func TestChatSendPreservesImageTypeAndSessionHydratesPartner(t *testing.T) {
+	now := time.Now()
+	s := &chatStore{
+		session: store.ChatSession{
+			ID: 5, ProductID: 9, BuyerID: 7, SellerID: 8, CreatedAt: now, UpdatedAt: now,
+			Product: &store.Product{ID: 9, SellerID: 8, Title: "Desk Lamp", Price: 45, Images: []string{"/uploads/products/lamp.jpg"}},
+			Buyer:   &store.UserWithProfile{User: store.User{ID: 7, StudentID: "20260001"}, Profile: &store.Profile{Name: "Buyer Ada"}},
+			Seller:  &store.UserWithProfile{User: store.User{ID: 8, StudentID: "20260002"}, Profile: &store.Profile{Name: "Seller Bob", AvatarURL: "/uploads/avatars/bob.png"}},
+			LastMessage: &store.ChatMessage{
+				ID: 33, SessionID: 5, SenderID: 8, Content: "Still available", Type: "TEXT", CreatedAt: now,
+			},
+			UnreadCount: 2,
+		},
+		message: store.ChatMessage{ID: 12, SessionID: 5, SenderID: 7, Content: "/uploads/chat/pic.png", Type: "IMAGE"},
+	}
+	h := NewChatHandler(s, nil)
+
+	sendResp := httptest.NewRecorder()
+	h.Send(sendResp, withClaims(jsonRequest(http.MethodPost, "/api/chat/messages", `{"sessionId":5,"content":"/uploads/chat/pic.png","type":"IMAGE"}`), 7))
+	if sendResp.Code != http.StatusOK || s.sentType != "IMAGE" {
+		t.Fatalf("expected IMAGE message type persisted, got status=%d type=%q", sendResp.Code, s.sentType)
+	}
+
+	listResp := httptest.NewRecorder()
+	h.Sessions(listResp, withClaims(httptest.NewRequest(http.MethodGet, "/api/chat/sessions", nil), 7))
+	if listResp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", listResp.Code)
+	}
+	items := decodeEnvelope(t, listResp).Data.([]interface{})
+	first := items[0].(map[string]interface{})
+	if first["partnerId"].(float64) != 8 || first["partnerName"] != "Seller Bob" || first["partnerAvatar"] != "/uploads/avatars/bob.png" {
+		t.Fatalf("unexpected partner fields: %+v", first)
+	}
+	if first["productTitle"] != "Desk Lamp" || first["productThumbnail"] != "/uploads/products/lamp.jpg" || first["unreadCount"].(float64) != 2 {
+		t.Fatalf("unexpected product/unread fields: %+v", first)
+	}
+}
+
+func TestUserProfileIncludesCampusMajorGradeAndBio(t *testing.T) {
+	s := &mockStore{
+		user: store.User{ID: 7, StudentID: "20240001", Phone: "13800138000", Role: "USER", Enabled: true},
+		profile: store.Profile{
+			ID: 7, UserID: 7, Name: "Ada", StudentID: "20240001",
+			AvatarURL: "/uploads/avatars/ada.png", Campus: "下沙校区", Major: "计算机科学", Grade: "2023级", Bio: "爱惜物品", Credit: 750,
+		},
+	}
+	h := NewUserHandler(s)
+	resp := httptest.NewRecorder()
+	h.GetProfile(resp, withParams(httptest.NewRequest(http.MethodGet, "/api/users/7", nil), map[string]string{"userId": "7"}))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+	data := dataMap(t, resp)
+	if data["campus"] != "下沙校区" || data["major"] != "计算机科学" || data["grade"] != "2023级" || data["bio"] != "爱惜物品" {
+		t.Fatalf("missing profile fields at top level: %+v", data)
+	}
+	nested := data["profile"].(map[string]interface{})
+	if nested["campus"] != "下沙校区" || nested["major"] != "计算机科学" || nested["grade"] != "2023级" || nested["bio"] != "爱惜物品" {
+		t.Fatalf("missing profile fields in nested profile: %+v", nested)
 	}
 }
 

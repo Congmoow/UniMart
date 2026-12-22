@@ -59,10 +59,21 @@ func parseDuration(value string, fallback time.Duration) time.Duration {
 	return parsed
 }
 
+func parseDurationMs(value string, fallback time.Duration) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fallback
+	}
+	if ms, err := strconv.ParseInt(value, 10, 64); err == nil && ms > 0 {
+		return time.Duration(ms) * time.Millisecond
+	}
+	return parseDuration(value, fallback)
+}
+
 func Load() Config {
 	secure, _ := strconv.ParseBool(envOrDefault("AUTH_COOKIE_SECURE", "false"))
 	rateMax, _ := strconv.Atoi(envOrDefault("AUTH_RATE_LIMIT_MAX_REQUESTS", "20"))
-	rateWindow := parseDuration(envOrDefault("AUTH_RATE_LIMIT_WINDOW_MS", "900000"), 15*time.Minute)
+	rateWindow := parseDurationMs(envOrDefault("AUTH_RATE_LIMIT_WINDOW_MS", "900000"), 15*time.Minute)
 	minioUseSSL := strings.EqualFold(envOrDefault("MINIO_USE_SSL", "false"), "true")
 	publicUseSSL := strings.EqualFold(envOrDefault("MINIO_PUBLIC_USE_SSL", strconv.FormatBool(minioUseSSL)), "true")
 

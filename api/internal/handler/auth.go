@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -35,6 +36,7 @@ type userResponse struct {
 	StudentID string           `json:"studentId"`
 	Phone     string           `json:"phone,omitempty"`
 	Role      string           `json:"role"`
+	Avatar    string           `json:"avatar,omitempty"`
 	CreatedAt time.Time        `json:"createdAt"`
 	UpdatedAt time.Time        `json:"updatedAt"`
 	Profile   *profileResponse `json:"profile,omitempty"`
@@ -46,6 +48,10 @@ type profileResponse struct {
 	Name      string `json:"name"`
 	StudentID string `json:"studentId,omitempty"`
 	AvatarURL string `json:"avatarUrl,omitempty"`
+	Campus    string `json:"campus,omitempty"`
+	Major     string `json:"major,omitempty"`
+	Grade     string `json:"grade,omitempty"`
+	Bio       string `json:"bio,omitempty"`
 	Credit    int    `json:"credit"`
 }
 
@@ -63,6 +69,7 @@ func toUserResponse(user store.User, profile store.Profile) userResponse {
 		StudentID: user.StudentID,
 		Phone:     user.Phone,
 		Role:      user.Role,
+		Avatar:    profile.AvatarURL,
 		CreatedAt: createdAt,
 		UpdatedAt: updatedAt,
 		Profile: &profileResponse{
@@ -71,9 +78,45 @@ func toUserResponse(user store.User, profile store.Profile) userResponse {
 			Name:      profile.Name,
 			StudentID: profile.StudentID,
 			AvatarURL: profile.AvatarURL,
+			Campus:    profile.Campus,
+			Major:     profile.Major,
+			Grade:     profile.Grade,
+			Bio:       profile.Bio,
 			Credit:    profile.Credit,
 		},
 	}
+}
+
+func userWithProfileMap(item *store.UserWithProfile, fallbackID int64) map[string]interface{} {
+	if item == nil {
+		now := time.Now()
+		return map[string]interface{}{
+			"id":        fallbackID,
+			"studentId": "",
+			"createdAt": now,
+			"updatedAt": now,
+		}
+	}
+	profile := store.Profile{UserID: item.User.ID, Name: item.User.StudentID, StudentID: item.User.StudentID, Credit: 700}
+	if item.Profile != nil {
+		profile = *item.Profile
+	}
+	res := toUserResponse(item.User, profile)
+	out := map[string]interface{}{
+		"id":        res.ID,
+		"studentId": res.StudentID,
+		"role":      res.Role,
+		"createdAt": res.CreatedAt,
+		"updatedAt": res.UpdatedAt,
+		"profile":   res.Profile,
+	}
+	if res.Phone != "" {
+		out["phone"] = res.Phone
+	}
+	if res.Avatar != "" {
+		out["avatar"] = res.Avatar
+	}
+	return out
 }
 
 func (h *AuthHandler) setRefreshCookie(w http.ResponseWriter, token string) {
@@ -252,6 +295,11 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	if err = h.store.RotateRefreshSession(
 		r.Context(), currentHash, nextHash, r.UserAgent(), r.RemoteAddr, now.Add(h.config.RefreshExpiry), now,
 	); err != nil {
+		var domainErr *store.DomainError
+		if errors.As(err, &domainErr) {
+			writeError(w, domainErr.Status, domainErr.Message)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "刷新会话失败")
 		return
 	}

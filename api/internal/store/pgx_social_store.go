@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,6 +24,107 @@ func scanChatMessage(row pgx.Row) (ChatMessage, error) {
 	return message, err
 }
 
+func (s *PgxStore) hydrateChatSessions(ctx context.Context, viewerID int64, sessions []ChatSession) error {
+	if len(sessions) == 0 {
+		return nil
+	}
+	sessionIDs := make([]int64, 0, len(sessions))
+	productSet := make(map[int64]struct{}, len(sessions))
+	userSet := make(map[int64]struct{}, len(sessions)*2)
+	for _, sess := range sessions {
+		sessionIDs = append(sessionIDs, sess.ID)
+		productSet[sess.ProductID] = struct{}{}
+		userSet[sess.BuyerID] = struct{}{}
+		userSet[sess.SellerID] = struct{}{}
+	}
+
+	productIDs := make([]int64, 0, len(productSet))
+	for id := range productSet {
+		productIDs = append(productIDs, id)
+	}
+	products, err := s.ListProductsByIDs(ctx, productIDs)
+	if err != nil {
+		return err
+	}
+	productByID := make(map[int64]Product, len(products))
+	for _, p := range products {
+		productByID[p.ID] = p
+	}
+
+	userIDs := make([]int64, 0, len(userSet))
+	for id := range userSet {
+		userIDs = append(userIDs, id)
+	}
+	usersByID, err := s.loadUsersWithProfiles(ctx, userIDs)
+	if err != nil {
+		return err
+	}
+
+	lastMsgBySession := make(map[int64]ChatMessage, len(sessions))
+	lastRows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT ON (session_id) `+chatMessageColumns+`
+		FROM chat_message
+		WHERE session_id = ANY($1::bigint[])
+		ORDER BY session_id, created_at DESC, id DESC`, sessionIDs)
+	if err != nil {
+		return err
+	}
+	for lastRows.Next() {
+		msg, scanErr := scanChatMessage(lastRows)
+		if scanErr != nil {
+			lastRows.Close()
+			return scanErr
+		}
+		lastMsgBySession[msg.SessionID] = msg
+	}
+	lastRows.Close()
+	if err = lastRows.Err(); err != nil {
+		return err
+	}
+
+	unreadBySession := make(map[int64]int64, len(sessions))
+	unreadRows, err := s.pool.Query(ctx, `
+		SELECT session_id, COUNT(*)
+		FROM chat_message
+		WHERE session_id = ANY($1::bigint[]) AND sender_id <> $2 AND is_read = false AND is_recalled = false
+		GROUP BY session_id`, sessionIDs, viewerID)
+	if err != nil {
+		return err
+	}
+	for unreadRows.Next() {
+		var sessID, cnt int64
+		if scanErr := unreadRows.Scan(&sessID, &cnt); scanErr != nil {
+			unreadRows.Close()
+			return scanErr
+		}
+		unreadBySession[sessID] = cnt
+	}
+	unreadRows.Close()
+	if err = unreadRows.Err(); err != nil {
+		return err
+	}
+
+	for index := range sessions {
+		sess := &sessions[index]
+		if prod, ok := productByID[sess.ProductID]; ok {
+			prodCopy := prod
+			sess.Product = &prodCopy
+		}
+		if buyer, ok := usersByID[sess.BuyerID]; ok {
+			sess.Buyer = buyer
+		}
+		if seller, ok := usersByID[sess.SellerID]; ok {
+			sess.Seller = seller
+		}
+		if msg, ok := lastMsgBySession[sess.ID]; ok {
+			msgCopy := msg
+			sess.LastMessage = &msgCopy
+		}
+		sess.UnreadCount = unreadBySession[sess.ID]
+	}
+	return nil
+}
+
 func (s *PgxStore) StartChatSession(ctx context.Context, userID, productID int64) (ChatSession, error) {
 	product, err := s.GetProduct(ctx, productID)
 	if err != nil {
@@ -37,7 +139,14 @@ func (s *PgxStore) StartChatSession(ctx context.Context, userID, productID int64
 		VALUES ($1, $2, $3, $4, $4)
 		ON CONFLICT (product_id, buyer_id, seller_id) DO UPDATE SET updated_at = $4
 		RETURNING `+chatSessionColumns, productID, userID, product.SellerID, now))
-	return session, err
+	if err != nil {
+		return ChatSession{}, err
+	}
+	sessions := []ChatSession{session}
+	if hydrateErr := s.hydrateChatSessions(ctx, userID, sessions); hydrateErr != nil {
+		return session, nil
+	}
+	return sessions[0], nil
 }
 
 func (s *PgxStore) ListChatSessions(ctx context.Context, userID int64) ([]ChatSession, error) {
@@ -47,16 +156,23 @@ func (s *PgxStore) ListChatSessions(ctx context.Context, userID int64) ([]ChatSe
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	sessions := []ChatSession{}
 	for rows.Next() {
-		session, err := scanChatSession(rows)
-		if err != nil {
-			return nil, err
+		session, scanErr := scanChatSession(rows)
+		if scanErr != nil {
+			rows.Close()
+			return nil, scanErr
 		}
 		sessions = append(sessions, session)
 	}
-	return sessions, rows.Err()
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if err = s.hydrateChatSessions(ctx, userID, sessions); err != nil {
+		return nil, err
+	}
+	return sessions, nil
 }
 
 func (s *PgxStore) sessionForUser(ctx context.Context, userID, sessionID int64) (ChatSession, error) {
@@ -93,14 +209,23 @@ func (s *PgxStore) ListChatMessages(ctx context.Context, userID, sessionID int64
 	return messages, rows.Err()
 }
 
-func (s *PgxStore) SendChatMessage(ctx context.Context, userID, sessionID int64, content string) (ChatMessage, error) {
+func (s *PgxStore) SendChatMessage(ctx context.Context, userID, sessionID int64, content, msgType string) (ChatMessage, error) {
 	if _, err := s.sessionForUser(ctx, userID, sessionID); err != nil {
 		return ChatMessage{}, err
+	}
+	normalizedType := strings.ToUpper(strings.TrimSpace(msgType))
+	if normalizedType == "" {
+		normalizedType = "TEXT"
+	}
+	switch normalizedType {
+	case "TEXT", "IMAGE", "SYSTEM":
+	default:
+		return ChatMessage{}, &DomainError{Status: 400, Message: "不支持的消息类型"}
 	}
 	now := time.Now()
 	message, err := scanChatMessage(s.pool.QueryRow(ctx, `
 		INSERT INTO chat_message (session_id, sender_id, content, type, created_at)
-		VALUES ($1, $2, $3, 'TEXT', $4) RETURNING `+chatMessageColumns, sessionID, userID, content, now))
+		VALUES ($1, $2, $3, $4, $5) RETURNING `+chatMessageColumns, sessionID, userID, content, normalizedType, now))
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -135,11 +260,11 @@ func (s *PgxStore) AdminStatistics(ctx context.Context) (AdminStats, error) {
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM "user"),
-			(SELECT COUNT(*) FROM product),
+			(SELECT COUNT(*) FROM product WHERE status <> 'DELETED'),
 			(SELECT COUNT(*) FROM orders),
 			(SELECT COUNT(*) FROM "user" WHERE enabled = true),
 			(SELECT COUNT(*) FROM "user" WHERE created_at >= $1),
-			(SELECT COUNT(*) FROM product WHERE created_at >= $1),
+			(SELECT COUNT(*) FROM product WHERE status <> 'DELETED' AND created_at >= $1),
 			(SELECT COUNT(*) FROM orders WHERE created_at >= $1)`, start,
 	).Scan(&stats.TotalUsers, &stats.TotalProducts, &stats.TotalOrders, &stats.ActiveUsers, &stats.TodayUsers, &stats.TodayProducts, &stats.TodayOrders)
 	if err != nil {
@@ -307,12 +432,17 @@ func (s *PgxStore) AdminDeleteProduct(ctx context.Context, productID int64) erro
 	return err
 }
 
-func (s *PgxStore) AdminListOrders(ctx context.Context, page, size int) ([]Order, int64, error) {
+func (s *PgxStore) AdminListOrders(ctx context.Context, keyword string, page, size int) ([]Order, int64, error) {
+	pattern := "%" + keyword + "%"
 	var total int64
-	if err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders`).Scan(&total); err != nil {
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM orders WHERE $1 = '' OR order_no ILIKE $2`, keyword, pattern).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+orderColumns+` FROM orders ORDER BY created_at DESC LIMIT $1 OFFSET $2`, size, (page-1)*size)
+	rows, err := s.pool.Query(ctx, `
+		SELECT `+orderColumns+` FROM orders
+		WHERE $1 = '' OR order_no ILIKE $2
+		ORDER BY created_at DESC LIMIT $3 OFFSET $4`, keyword, pattern, size, (page-1)*size)
 	if err != nil {
 		return nil, 0, err
 	}
