@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -144,7 +145,11 @@ func (h *ProductHandler) syncProductAsync(id int64, deleted bool) {
 func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 	page := parseIntQuery(r, "page", 0)
 	size := parseIntQuery(r, "size", 20)
-	if page < 0 || size <= 0 || size > 100 {
+	if page < 0 {
+		writeError(w, http.StatusBadRequest, "page 必须大于等于 0")
+		return
+	}
+	if size <= 0 || size > 100 {
 		writeError(w, http.StatusBadRequest, "分页参数错误")
 		return
 	}
@@ -311,6 +316,15 @@ func (h *ProductHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, "发布成功", map[string]int64{"id": id})
 }
 
+func writeProductError(w http.ResponseWriter, err error, fallback string) {
+	var domainErr *store.DomainError
+	if errors.As(err, &domainErr) {
+		writeError(w, domainErr.Status, domainErr.Message)
+		return
+	}
+	writeError(w, http.StatusInternalServerError, fallback)
+}
+
 func (h *ProductHandler) Update(w http.ResponseWriter, r *http.Request) {
 	claims := ClaimsFromContext(r.Context())
 	if claims == nil {
@@ -327,11 +341,16 @@ func (h *ProductHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.store.UpdateProduct(r.Context(), id, claims.ID, req); err != nil {
-		writeError(w, http.StatusInternalServerError, "更新商品失败")
+		writeProductError(w, err, "更新商品失败")
 		return
 	}
 	h.syncProductAsync(id, false)
-	writeJSON(w, http.StatusOK, "更新成功", nil)
+	product, err := h.store.GetProduct(r.Context(), id)
+	if err != nil {
+		writeJSON(w, http.StatusOK, "更新成功", nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, "更新成功", toProductResponse(product))
 }
 
 func (h *ProductHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -346,7 +365,7 @@ func (h *ProductHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.store.DeleteProduct(r.Context(), id, claims.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "删除商品失败")
+		writeProductError(w, err, "删除商品失败")
 		return
 	}
 	h.syncProductAsync(id, true)
@@ -370,7 +389,7 @@ func (h *ProductHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	status := string(req.Status)
 	if err := h.store.UpdateProductStatus(r.Context(), id, claims.ID, status); err != nil {
-		writeError(w, http.StatusInternalServerError, "更新状态失败")
+		writeProductError(w, err, "更新状态失败")
 		return
 	}
 	h.syncProductAsync(id, status == "DELETED")

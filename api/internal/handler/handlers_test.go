@@ -1276,3 +1276,16 @@ func TestAdminResponseKeysMatchFrontendContract(t *testing.T) {
 		t.Fatalf("expected orders array in admin orders response")
 	}
 }
+
+func TestProductListRejectsNegativePageWithClearMessage(t *testing.T) {
+	h := NewProductHandler(&mockStore{}, nil)
+	response := httptest.NewRecorder()
+	h.List(response, httptest.NewRequest(http.MethodGet, "/api/products?page=-1&size=20", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", response.Code)
+	}
+	msg, _ := errorEnvelopeOf(t, response)["message"].(string)
+	if !strings.Contains(msg, "page 必须大于等于 0") {
+		t.Fatalf("unexpected error message: %q", msg)
+	}
+}

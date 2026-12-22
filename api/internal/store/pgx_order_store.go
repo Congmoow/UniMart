@@ -133,7 +133,7 @@ func (s *PgxStore) transitionOrder(ctx context.Context, userID, orderID int64, a
 		return Order{}, &DomainError{Status: 403, Message: "无权操作此订单"}
 	}
 	if requireBuyer && order.BuyerID != userID {
-		return Order{}, &DomainError{Status: 403, Message: "仅买家可确认收货"}
+		return Order{}, &DomainError{Status: 403, Message: "无权操作此订单，仅买家可确认收货"}
 	}
 	if !requireSeller && !requireBuyer && order.BuyerID != userID && order.SellerID != userID {
 		return Order{}, &DomainError{Status: 403, Message: "无权操作此订单"}

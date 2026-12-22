@@ -113,6 +113,12 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 	}
 	newImages := []string{"/uploads/products/updated.jpg"}
 	newTitle := "Custom Keyboard"
+	if err = s.UpdateProduct(ctx, productID, buyer.ID, contract.UpdateProductRequest{Title: &newTitle}); err == nil {
+		t.Fatal("expected buyer update to be rejected")
+	}
+	if err = s.DeleteProduct(ctx, productID, buyer.ID); err == nil {
+		t.Fatal("expected buyer delete to be rejected")
+	}
 	if err = s.UpdateProduct(ctx, productID, seller.ID, contract.UpdateProductRequest{
 		Title:  &newTitle,
 		Images: &newImages,

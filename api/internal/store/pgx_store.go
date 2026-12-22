@@ -349,12 +349,31 @@ func (s *PgxStore) CreateProduct(ctx context.Context, sellerID int64, req contra
 	return productID, nil
 }
 
+func checkProductOwner(ctx context.Context, queryRow func(context.Context, string, ...any) pgx.Row, id, sellerID int64, forbiddenMessage string) error {
+	var ownerID int64
+	err := queryRow(ctx, `SELECT seller_id FROM product WHERE id = $1`, id).Scan(&ownerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &DomainError{Status: 404, Message: "商品不存在"}
+	}
+	if err != nil {
+		return err
+	}
+	if ownerID != sellerID {
+		return &DomainError{Status: 403, Message: forbiddenMessage}
+	}
+	return nil
+}
+
 func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req contract.UpdateProductRequest) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
+
+	if err = checkProductOwner(ctx, tx.QueryRow, id, sellerID, "无权修改此商品"); err != nil {
+		return err
+	}
 
 	_, err = tx.Exec(ctx, `
 		UPDATE product SET
@@ -372,18 +391,12 @@ func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req co
 		return err
 	}
 	if req.Images != nil {
-		var owns bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM product WHERE id = $1 AND seller_id = $2)`, id, sellerID).Scan(&owns); err != nil {
+		if _, err = tx.Exec(ctx, `DELETE FROM product_image WHERE product_id = $1`, id); err != nil {
 			return err
 		}
-		if owns {
-			if _, err = tx.Exec(ctx, `DELETE FROM product_image WHERE product_id = $1`, id); err != nil {
+		for index, url := range *req.Images {
+			if _, err = tx.Exec(ctx, `INSERT INTO product_image (product_id, url, sort_order) VALUES ($1, $2, $3)`, id, url, index); err != nil {
 				return err
-			}
-			for index, url := range *req.Images {
-				if _, err = tx.Exec(ctx, `INSERT INTO product_image (product_id, url, sort_order) VALUES ($1, $2, $3)`, id, url, index); err != nil {
-					return err
-				}
 			}
 		}
 	}
@@ -391,11 +404,17 @@ func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req co
 }
 
 func (s *PgxStore) DeleteProduct(ctx context.Context, id, sellerID int64) error {
+	if err := checkProductOwner(ctx, s.pool.QueryRow, id, sellerID, "无权删除此商品"); err != nil {
+		return err
+	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM product WHERE id = $1 AND seller_id = $2`, id, sellerID)
 	return err
 }
 
 func (s *PgxStore) UpdateProductStatus(ctx context.Context, id, sellerID int64, status string) error {
+	if err := checkProductOwner(ctx, s.pool.QueryRow, id, sellerID, "无权修改此商品"); err != nil {
+		return err
+	}
 	_, err := s.pool.Exec(ctx, `
 		UPDATE product SET status = $1, updated_at = $2
 		WHERE id = $3 AND seller_id = $4 AND status IN ('ON_SALE','RESERVED','SOLD','DELETED')`,
