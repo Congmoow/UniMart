@@ -69,19 +69,23 @@ test('two clients exchange realtime chat messages over WebSocket', async ({ requ
 
   const received = sellerPage.evaluate(
     ({ token, id }) =>
-      new Promise<string>((resolve, reject) => {
+      new Promise<string[]>((resolve, reject) => {
         const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
         const socket = new WebSocket(
           `${protocol}://${window.location.host}/ws?token=${encodeURIComponent(token)}&sessionId=${id}`,
         );
+        const events: string[] = [];
         const timer = window.setTimeout(() => {
           socket.close();
-          reject(new Error('timed out waiting for realtime message'));
+          reject(new Error(`timed out waiting for realtime events (got ${events.length})`));
         }, 8000);
         socket.onmessage = (event) => {
-          window.clearTimeout(timer);
-          socket.close();
-          resolve(String(event.data));
+          events.push(String(event.data));
+          if (events.length >= 2) {
+            window.clearTimeout(timer);
+            socket.close();
+            resolve(events);
+          }
         };
         socket.onerror = () => {
           window.clearTimeout(timer);
@@ -100,8 +104,16 @@ test('two clients exchange realtime chat messages over WebSocket', async ({ requ
     data: { sessionId, content: marker },
   });
   expect(sendResp.ok()).toBeTruthy();
+  const sentMessageId = (await sendResp.json()).data.id as number;
 
-  const rawPayload = await received;
-  expect(rawPayload).toContain(marker);
+  const recallResp = await request.post(`/api/chat/messages/${sentMessageId}/recall`, {
+    headers: { Authorization: `Bearer ${buyerToken}` },
+  });
+  expect(recallResp.ok()).toBeTruthy();
+
+  const rawPayloads = await received;
+  expect(rawPayloads[0]).toContain(marker);
+  expect(rawPayloads[1]).toContain('"type":"recall"');
+  expect(rawPayloads[1]).toContain(String(sentMessageId));
   await sellerContext.close();
 });

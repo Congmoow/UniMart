@@ -287,9 +287,9 @@ async function main() {
     };
   });
 
-  // 测试用例：验证前端 nginx 可以正确代理 /api 请求到后端。
+  // 测试用例：验证前端 nginx 可以正确代理 /api 请求到后端（同时兼容 size 与 limit 参数）。
   await runCheck('nginx /api proxy', async () => {
-    const latestViaFrontend = await requestJson(`${frontendBaseUrl}/api/products/latest?limit=5`);
+    const latestViaFrontend = await requestJson(`${frontendBaseUrl}/api/products/latest?size=5`);
     assert(
       latestViaFrontend.response.ok,
       `frontend latest failed: ${latestViaFrontend.response.status}`,
@@ -585,6 +585,113 @@ async function main() {
     };
   });
 
+  // 测试用例：验证缺失对象访问返回 404（避免返回 200 空响应）。
+  await runCheck('missing upload returns 404', async () => {
+    const missingUpload = await fetch(
+      `${frontendBaseUrl}/uploads/products/does-not-exist-acceptance.png`,
+    );
+    assert(
+      missingUpload.status === 404,
+      `missing upload expected 404, got ${missingUpload.status}`,
+    );
+    return {
+      detail: `HTTP ${missingUpload.status}`,
+    };
+  });
+
+  // 测试用例：验证预签名直传（/api/upload/presign -> /minio/ PUT -> /api/upload/complete）与 AVIF/WebP 协商。
+  const presignedUpload = await runCheck('presigned direct upload via /minio', async () => {
+    const filePath = path.join(repoRoot, 'frontend', 'public', 'images', 'market-favicon.png');
+    const fileBuffer = await readFile(filePath);
+
+    const presign = await requestJson(
+      `${frontendBaseUrl}/api/upload/presign?kind=products&filename=market-favicon.png`,
+      {
+        method: 'POST',
+        headers: authHeaders(seller.token),
+      },
+    );
+    assert(presign.response.ok, `presign failed: ${presign.response.status} ${presign.text}`);
+    assert(presign.json?.data?.uploadUrl?.includes('/minio/'), 'presign uploadUrl missing /minio/');
+
+    const putResp = await fetch(presign.json.data.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'image/png' },
+      body: fileBuffer,
+    });
+    assert(putResp.ok, `presigned PUT via /minio failed: ${putResp.status}`);
+
+    const complete = await requestJson(`${frontendBaseUrl}/api/upload/complete`, {
+      method: 'POST',
+      headers: authHeaders(seller.token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ kind: 'products', filename: presign.json.data.filename }),
+    });
+    assert(complete.response.ok, `upload complete failed: ${complete.response.status}`);
+    assert(complete.json?.data?.url?.startsWith('/uploads/products/'), 'complete url invalid');
+
+    const readback = await fetch(`${frontendBaseUrl}${complete.json.data.url}`);
+    assert(readback.ok, `presigned object readback failed: ${readback.status}`);
+    const varyHeader = readback.headers.get('vary') || '';
+    assert(varyHeader.toLowerCase().includes('accept'), `expected Vary: Accept, got ${varyHeader}`);
+
+    let negotiatedType = '';
+    const deadline = Date.now() + 12000;
+    while (Date.now() < deadline) {
+      const negotiated = await fetch(`${frontendBaseUrl}${complete.json.data.url}`, {
+        headers: { Accept: 'image/avif,image/webp,*/*' },
+      });
+      negotiatedType = negotiated.headers.get('content-type') || '';
+      if (negotiatedType.includes('image/avif') || negotiatedType.includes('image/webp')) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+    assert(
+      negotiatedType.includes('image/avif') || negotiatedType.includes('image/webp'),
+      `expected negotiated AVIF/WebP derivative from worker, got ${negotiatedType}`,
+    );
+
+    return {
+      value: complete.json.data,
+      detail: `${complete.json.data.filename} (${negotiatedType})`,
+      businessIds: {
+        filename: complete.json.data.filename,
+      },
+    };
+  });
+
+  // 测试用例：更新卖家扩展资料字段并验证公开资料与 /auth/me 持久化。
+  await runCheck('user profile extended fields persistence', async () => {
+    const updateProfile = await requestJson(`${frontendBaseUrl}/api/users/me`, {
+      method: 'PUT',
+      headers: authHeaders(seller.token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        name: 'Docker Seller',
+        campus: '紫金港校区',
+        major: '软件工程',
+        grade: '2024级',
+        bio: 'Docker acceptance profile bio',
+      }),
+    });
+    assert(updateProfile.response.ok, `update profile failed: ${updateProfile.response.status}`);
+
+    const publicProfile = await requestJson(`${frontendBaseUrl}/api/users/${seller.user.id}`);
+    assert(publicProfile.response.ok, `get profile failed: ${publicProfile.response.status}`);
+    assert(
+      publicProfile.json?.data?.profile?.campus === '紫金港校区' &&
+        publicProfile.json?.data?.profile?.major === '软件工程' &&
+        publicProfile.json?.data?.profile?.grade === '2024级' &&
+        publicProfile.json?.data?.profile?.bio === 'Docker acceptance profile bio',
+      `extended profile fields did not persist: ${publicProfile.text}`,
+    );
+    return {
+      detail: 'campus/major/grade/bio persisted',
+      businessIds: {
+        userId: seller.user.id,
+      },
+    };
+  });
+
   logStep('create, query, update, and re-query product');
   // 测试用例：卖家创建商品并保存商品 ID。
   const createdProduct = await runCheck('create product', async () => {
@@ -775,6 +882,100 @@ async function main() {
     };
   });
 
+  // 测试用例：验证 Meilisearch 分面、拼写容错检索与搜索建议。
+  await runCheck('meilisearch facets, typo tolerance, and suggestions', async () => {
+    let matchedSearch = null;
+    let matchedSuggestions = null;
+    const deadline = Date.now() + 12000;
+    while (Date.now() < deadline) {
+      const typoSearch = await requestJson(
+        `${frontendBaseUrl}/api/products?keyword=Acceptnce&page=0&size=20`,
+      );
+      const suggestions = await requestJson(
+        `${frontendBaseUrl}/api/products/suggestions?q=Docker&limit=5`,
+      );
+      const hits = typoSearch.json?.data?.content || [];
+      const facets = typoSearch.json?.data?.facets;
+      const suggestionItems = suggestions.json?.data || [];
+      if (
+        typoSearch.response.ok &&
+        hits.some((item) => item.id === createdProduct.id) &&
+        facets &&
+        Object.keys(facets.location || {}).length > 0 &&
+        suggestions.response.ok &&
+        suggestionItems.some((item) => item.id > 0 && String(item.title || '').length > 0)
+      ) {
+        matchedSearch = typoSearch.json.data;
+        matchedSuggestions = suggestionItems;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
+
+    assert(matchedSearch, 'Meilisearch typo query did not return created product with facets');
+    assert(matchedSuggestions, 'Meilisearch suggestions did not return hydrated items');
+    return {
+      detail: `hits=${matchedSearch.content.length}, suggestions=${matchedSuggestions.length}`,
+      businessIds: {
+        productId: createdProduct.id,
+      },
+    };
+  });
+
+  // 测试用例：验证聊天会话聚合信息、图片消息类型持久化与已读标记。
+  await runCheck('chat session hydration and image message', async () => {
+    const startChat = await requestJson(`${frontendBaseUrl}/api/chat/start`, {
+      method: 'POST',
+      headers: authHeaders(buyer.token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ productId: createdProduct.id }),
+    });
+    assert(startChat.response.ok, `start chat failed: ${startChat.response.status}`);
+    assert(
+      startChat.json?.data?.partnerId === seller.user.id && startChat.json?.data?.productTitle,
+      `chat session missing hydrated fields: ${startChat.text}`,
+    );
+    const sessionId = startChat.json.data.id;
+
+    const sendImage = await requestJson(`${frontendBaseUrl}/api/chat/messages`, {
+      method: 'POST',
+      headers: authHeaders(buyer.token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({
+        sessionId,
+        type: 'IMAGE',
+        content: presignedUpload.url,
+      }),
+    });
+    assert(sendImage.response.ok, `send image message failed: ${sendImage.response.status}`);
+    assert(sendImage.json?.data?.type === 'IMAGE', 'image message type did not persist as IMAGE');
+
+    const sellerSessions = await requestJson(`${frontendBaseUrl}/api/chat/sessions`, {
+      headers: authHeaders(seller.token),
+    });
+    assert(sellerSessions.response.ok, `list sessions failed: ${sellerSessions.response.status}`);
+    const matchedSession = (sellerSessions.json?.data || []).find((s) => s.id === sessionId);
+    assert(matchedSession, 'seller sessions missing created session');
+    assert(
+      matchedSession.partnerId === buyer.user.id &&
+        matchedSession.unreadCount >= 1 &&
+        matchedSession.lastMessage?.type === 'IMAGE',
+      `seller session hydration incomplete: ${JSON.stringify(matchedSession)}`,
+    );
+
+    const markRead = await requestJson(`${frontendBaseUrl}/api/chat/sessions/${sessionId}/read`, {
+      method: 'POST',
+      headers: authHeaders(seller.token),
+    });
+    assert(markRead.response.ok, `mark read failed: ${markRead.response.status}`);
+
+    return {
+      detail: `sessionId=${sessionId}, type=IMAGE`,
+      businessIds: {
+        sessionId,
+        productId: createdProduct.id,
+      },
+    };
+  });
+
   logStep('create and complete the minimal order loop');
   // 负向测试用例：创建订单时联系电话非法必须返回 400。
   await runCheck('negative regression: order invalid contact phone rejected', async () => {
@@ -849,15 +1050,17 @@ async function main() {
     };
   });
 
-  // 测试用例：验证买家订单列表包含刚创建的订单。
+  // 测试用例：验证买家订单列表包含刚创建的订单且带聚合展示字段。
   await runCheck('buyer order list', async () => {
     const buyerOrders = await requestJson(`${frontendBaseUrl}/api/orders/me`, {
       headers: authHeaders(buyer.token),
     });
     assert(buyerOrders.response.ok, `buyer orders failed: ${buyerOrders.response.status}`);
+    const matchedOrder = buyerOrders.json?.data?.find((order) => order.id === createdOrder.id);
+    assert(matchedOrder, 'buyer order list missing order');
     assert(
-      buyerOrders.json?.data?.some((order) => order.id === createdOrder.id),
-      'buyer order list missing order',
+      matchedOrder.productTitle && matchedOrder.sellerName && matchedOrder.buyerName,
+      `buyer order missing hydrated fields: ${JSON.stringify(matchedOrder)}`,
     );
     return {
       detail: `contains orderId=${createdOrder.id}`,
@@ -868,15 +1071,17 @@ async function main() {
     };
   });
 
-  // 测试用例：验证卖家销售订单列表包含刚创建的订单。
+  // 测试用例：验证卖家销售订单列表包含刚创建的订单且带聚合展示字段。
   await runCheck('seller sales list', async () => {
     const sellerOrders = await requestJson(`${frontendBaseUrl}/api/orders/my/sales`, {
       headers: authHeaders(seller.token),
     });
     assert(sellerOrders.response.ok, `seller orders failed: ${sellerOrders.response.status}`);
+    const matchedOrder = sellerOrders.json?.data?.find((order) => order.id === createdOrder.id);
+    assert(matchedOrder, 'seller sales list missing order');
     assert(
-      sellerOrders.json?.data?.some((order) => order.id === createdOrder.id),
-      'seller sales list missing order',
+      matchedOrder.productTitle && matchedOrder.buyerName && matchedOrder.sellerName,
+      `seller order missing hydrated fields: ${JSON.stringify(matchedOrder)}`,
     );
     return {
       detail: `contains orderId=${createdOrder.id}`,
@@ -1007,6 +1212,41 @@ async function main() {
       businessIds: {
         orderId: createdOrder.id,
         productId: createdProduct.id,
+      },
+    };
+  });
+
+  // 测试用例：登出后访问令牌与刷新会话应立即失效。
+  await runCheck('logout revokes access token and refresh session', async () => {
+    const freshLogin = await loginUser(buyer.studentId, buyer.password);
+    const cookieHeader = freshLogin.setCookie.split(';')[0];
+
+    const logoutResp = await requestJson(`${frontendBaseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: authHeaders(freshLogin.token, { Cookie: cookieHeader }),
+    });
+    assert(logoutResp.response.ok, `logout failed: ${logoutResp.response.status}`);
+
+    const revokedMe = await requestJson(`${frontendBaseUrl}/api/auth/me`, {
+      headers: authHeaders(freshLogin.token),
+    });
+    assert(
+      revokedMe.response.status === 401,
+      `revoked access token expected 401, got ${revokedMe.response.status}`,
+    );
+
+    const revokedRefresh = await requestJson(`${frontendBaseUrl}/api/auth/refresh`, {
+      method: 'POST',
+      headers: { Cookie: cookieHeader },
+    });
+    assert(
+      revokedRefresh.response.status === 401,
+      `revoked refresh cookie expected 401, got ${revokedRefresh.response.status}`,
+    );
+    return {
+      detail: 'access token denylisted & refresh revoked',
+      businessIds: {
+        userId: buyer.user.id,
       },
     };
   });
