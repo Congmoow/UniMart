@@ -4,26 +4,18 @@ import { ProductStatus } from './constants';
 export const phonePattern = /^1[3-9]\d{9}$/;
 
 const trimmedString = (label: string, max: number) =>
-  z
-    .string()
-    .trim()
-    .min(1, `${label}不能为空`)
-    .max(max, `${label}长度不能超过 ${max} 个字符`);
+  z.string().trim().min(1, `${label}不能为空`).max(max, `${label}长度不能超过 ${max} 个字符`);
 
 const optionalText = (max: number) =>
   z.string().trim().max(max, `长度不能超过 ${max} 个字符`).optional();
 
 const optionalNullableText = (max: number) =>
   z
-    .union([z.string(), z.null(), z.undefined()])
-    .transform((value) => {
-      if (typeof value !== 'string') {
-        return value ?? undefined;
-      }
-
-      return value.trim();
-    })
-    .pipe(z.string().max(max, `长度不能超过 ${max} 个字符`).optional().nullable());
+    .string()
+    .nullable()
+    .transform((value) => (value === null ? undefined : value.trim()))
+    .pipe(z.string().max(max, `长度不能超过 ${max} 个字符`).optional())
+    .optional();
 
 export const registerSchema = z.object({
   studentId: trimmedString('学号', 20).min(8, '学号长度不能少于 8 个字符'),
@@ -96,10 +88,15 @@ export const userProductsQuerySchema = z.object({
 
 export const updateProfileSchema = z.object({
   name: optionalText(50),
-  studentId: z.string().trim().min(1, '学号不能为空').max(20, '学号长度不能超过 20 个字符').optional(),
+  studentId: z
+    .string()
+    .trim()
+    .min(1, '学号不能为空')
+    .max(20, '学号长度不能超过 20 个字符')
+    .optional(),
   phone: optionalNullableText(20).refine(
     (value) => value == null || value === '' || phonePattern.test(value),
-    '手机号格式不正确'
+    '手机号格式不正确',
   ),
   campus: optionalText(100),
   major: optionalText(100),
