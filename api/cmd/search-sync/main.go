@@ -36,12 +36,14 @@ func syncOnce(ctx context.Context, pool *pgxpool.Pool, client *search.Client) er
 	defer rows.Close()
 
 	documents := make([]search.ProductDocument, 0)
+	activeIDs := make(map[int64]struct{})
 	for rows.Next() {
 		var doc search.ProductDocument
 		if err = rows.Scan(&doc.ID, &doc.Title, &doc.Description, &doc.CategoryID, &doc.Price, &doc.Status, &doc.Location, &doc.ViewCount, &doc.CreatedAt); err != nil {
 			return err
 		}
 		documents = append(documents, doc)
+		activeIDs[doc.ID] = struct{}{}
 	}
 	if err = rows.Err(); err != nil {
 		return err
@@ -49,7 +51,23 @@ func syncOnce(ctx context.Context, pool *pgxpool.Pool, client *search.Client) er
 	if err = client.UpsertProducts(ctx, documents); err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "search_sync_indexed", "count", len(documents))
+	pruned := 0
+	if indexedIDs, listErr := client.ListDocumentIDs(ctx); listErr == nil {
+		stale := make([]int64, 0)
+		for _, id := range indexedIDs {
+			if _, ok := activeIDs[id]; !ok {
+				stale = append(stale, id)
+			}
+		}
+		if len(stale) > 0 {
+			if delErr := client.DeleteProducts(ctx, stale); delErr != nil {
+				slog.WarnContext(ctx, "search_sync_prune_failed", "count", len(stale), "error", delErr)
+			} else {
+				pruned = len(stale)
+			}
+		}
+	}
+	slog.InfoContext(ctx, "search_sync_indexed", "count", len(documents), "pruned", pruned)
 	return nil
 }
 

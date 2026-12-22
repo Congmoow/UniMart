@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -100,12 +98,6 @@ func (c *Client) Search(ctx context.Context, query string, categoryID int64, min
 }
 
 func (c *Client) SearchWithFacets(ctx context.Context, query string, categoryID int64, location string, minPrice, maxPrice float64, sort string, page, size int) (SearchResult, error) {
-	params := url.Values{}
-	params.Set("q", query)
-	params.Set("limit", strconv.Itoa(size))
-	params.Set("offset", strconv.Itoa(page*size))
-	params.Set("facets", `["categoryId","location"]`)
-
 	filters := []string{`status = "ON_SALE"`}
 	if categoryID > 0 {
 		filters = append(filters, fmt.Sprintf("categoryId = %d", categoryID))
@@ -120,18 +112,25 @@ func (c *Client) SearchWithFacets(ctx context.Context, query string, categoryID 
 	if maxPrice > 0 {
 		filters = append(filters, fmt.Sprintf("price <= %.2f", maxPrice))
 	}
-	params.Set("filter", strings.Join(filters, " AND "))
+
+	reqBody := map[string]interface{}{
+		"q":      query,
+		"limit":  size,
+		"offset": page * size,
+		"facets": []string{"categoryId", "location"},
+		"filter": strings.Join(filters, " AND "),
+	}
 
 	switch sort {
 	case "priceAsc":
-		params.Set("sort", "price:asc")
+		reqBody["sort"] = []string{"price:asc"}
 	case "priceDesc":
-		params.Set("sort", "price:desc")
+		reqBody["sort"] = []string{"price:desc"}
 	case "viewDesc":
-		params.Set("sort", "viewCount:desc")
+		reqBody["sort"] = []string{"viewCount:desc"}
 	}
 
-	payload, status, err := c.do(ctx, http.MethodGet, "/indexes/"+c.index+"/search?"+params.Encode(), nil)
+	payload, status, err := c.do(ctx, http.MethodPost, "/indexes/"+c.index+"/search", reqBody)
 	if err != nil {
 		return SearchResult{}, err
 	}
@@ -167,13 +166,14 @@ func (c *Client) Suggest(ctx context.Context, query string, limit int) ([]Sugges
 	if limit <= 0 || limit > 20 {
 		limit = 8
 	}
-	params := url.Values{}
-	params.Set("q", query)
-	params.Set("limit", strconv.Itoa(limit))
-	params.Set("filter", `status = "ON_SALE"`)
-	params.Set("attributesToRetrieve", `["id","title","location","price"]`)
+	reqBody := map[string]interface{}{
+		"q":                    query,
+		"limit":                limit,
+		"filter":               `status = "ON_SALE"`,
+		"attributesToRetrieve": []string{"id", "title", "location", "price"},
+	}
 
-	payload, status, err := c.do(ctx, http.MethodGet, "/indexes/"+c.index+"/search?"+params.Encode(), nil)
+	payload, status, err := c.do(ctx, http.MethodPost, "/indexes/"+c.index+"/search", reqBody)
 	if err != nil {
 		return nil, err
 	}
@@ -250,4 +250,55 @@ func (c *Client) DeleteProduct(ctx context.Context, id int64) error {
 		return fmt.Errorf("delete document status %d: %s", status, string(payload))
 	}
 	return nil
+}
+
+func (c *Client) DeleteProducts(ctx context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	payload, status, err := c.do(ctx, http.MethodPost, "/indexes/"+c.index+"/documents/delete-batch", ids)
+	if err != nil {
+		return err
+	}
+	if status >= 300 {
+		return fmt.Errorf("delete documents batch status %d: %s", status, string(payload))
+	}
+	return nil
+}
+
+func (c *Client) ListDocumentIDs(ctx context.Context) ([]int64, error) {
+	const pageSize = 1000
+	offset := 0
+	allIDs := make([]int64, 0)
+	for {
+		payload, status, err := c.do(ctx, http.MethodGet, fmt.Sprintf("/indexes/%s/documents?fields=id&limit=%d&offset=%d", c.index, pageSize, offset), nil)
+		if err != nil {
+			return nil, err
+		}
+		if status == http.StatusNotFound {
+			return allIDs, nil
+		}
+		if status >= 300 {
+			return nil, fmt.Errorf("list documents status %d: %s", status, string(payload))
+		}
+		var page struct {
+			Results []struct {
+				ID json.Number `json:"id"`
+			} `json:"results"`
+			Total int `json:"total"`
+		}
+		if err = json.Unmarshal(payload, &page); err != nil {
+			return nil, err
+		}
+		for _, item := range page.Results {
+			if id, convErr := item.ID.Int64(); convErr == nil {
+				allIDs = append(allIDs, id)
+			}
+		}
+		offset += len(page.Results)
+		if len(page.Results) < pageSize || offset >= page.Total {
+			break
+		}
+	}
+	return allIDs, nil
 }

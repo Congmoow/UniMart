@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,18 +20,87 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+type uploadObjectStore interface {
+	Put(ctx context.Context, key string, reader io.Reader, size int64, contentType string) error
+	Open(ctx context.Context, key string) (io.ReadCloser, string, int64, error)
+	Exists(ctx context.Context, key string) (bool, error)
+	PresignPut(ctx context.Context, key string, expires time.Duration) (string, error)
+}
+
 type UploadHandler struct {
 	uploadDir string
 	redis     *redis.Client
-	objects   *objectstore.Store
+	objects   uploadObjectStore
 }
 
 func NewUploadHandler(uploadDir string, redisClient *redis.Client, objects *objectstore.Store) *UploadHandler {
-	return &UploadHandler{uploadDir: uploadDir, redis: redisClient, objects: objects}
+	var storeInterface uploadObjectStore
+	if objects != nil {
+		storeInterface = objects
+	}
+	return &UploadHandler{uploadDir: uploadDir, redis: redisClient, objects: storeInterface}
 }
 
 var allowedUploadExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true}
 var allowedUploadKinds = map[string]bool{"avatars": true, "products": true, "chat": true}
+var allowedUploadMIMEs = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/gif":  true,
+	"image/webp": true,
+}
+
+func detectImageContentType(content []byte) (string, bool) {
+	if len(content) == 0 {
+		return "", false
+	}
+	detected := http.DetectContentType(content)
+	if allowedUploadMIMEs[detected] {
+		return detected, true
+	}
+	return detected, false
+}
+
+func contentTypeFromExt(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".png":
+		return "image/png"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".avif":
+		return "image/avif"
+	default:
+		return "image/jpeg"
+	}
+}
+
+func acceptsMediaType(acceptHeader, mediaType string) bool {
+	for _, part := range strings.Split(acceptHeader, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		segments := strings.Split(part, ";")
+		if !strings.EqualFold(strings.TrimSpace(segments[0]), mediaType) {
+			continue
+		}
+		qZero := false
+		for _, param := range segments[1:] {
+			kv := strings.SplitN(strings.TrimSpace(param), "=", 2)
+			if len(kv) == 2 && strings.EqualFold(strings.TrimSpace(kv[0]), "q") {
+				if q, err := strconv.ParseFloat(strings.TrimSpace(kv[1]), 64); err == nil && q <= 0 {
+					qZero = true
+				}
+			}
+		}
+		if !qZero {
+			return true
+		}
+	}
+	return false
+}
 
 func randomSuffix() string {
 	buffer := make([]byte, 8)
@@ -73,13 +144,18 @@ func (h *UploadHandler) saveFile(r *http.Request, field, kind string) (map[strin
 		return nil, &uploadError{400, "文件大小超出限制"}
 	}
 
+	content, readErr := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
+	if readErr != nil || len(content) == 0 || len(content) > 10*1024*1024 {
+		return nil, &uploadError{400, "文件读取失败或超出大小限制"}
+	}
+	detectedMIME, validMIME := detectImageContentType(content)
+	if !validMIME {
+		return nil, &uploadError{400, "文件内容不是有效的图片格式"}
+	}
+
 	filename := fmt.Sprintf("%d-%s%s", time.Now().UnixMilli(), randomSuffix(), ext)
 	if h.objects != nil {
-		content, readErr := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
-		if readErr != nil || len(content) > 10*1024*1024 {
-			return nil, &uploadError{400, "文件读取失败或超出大小限制"}
-		}
-		if err = h.objects.Put(r.Context(), kind+"/"+filename, bytes.NewReader(content), int64(len(content)), header.Header.Get("Content-Type")); err != nil {
+		if err = h.objects.Put(r.Context(), kind+"/"+filename, bytes.NewReader(content), int64(len(content)), detectedMIME); err != nil {
 			return nil, err
 		}
 	} else {
@@ -88,16 +164,9 @@ func (h *UploadHandler) saveFile(r *http.Request, field, kind string) (map[strin
 			return nil, err
 		}
 		target := filepath.Join(dir, filename)
-		out, err := os.Create(target)
-		if err != nil {
+		if err = os.WriteFile(target, content, 0o644); err != nil {
 			return nil, err
 		}
-		if _, err = io.Copy(out, file); err != nil {
-			_ = out.Close()
-			_ = os.Remove(target)
-			return nil, err
-		}
-		_ = out.Close()
 	}
 
 	h.enqueueOptimize(r.Context(), kind, filename)
@@ -163,15 +232,20 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "不支持的文件类型")
 			return
 		}
+		content, readErr := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
+		_ = file.Close()
+		if readErr != nil || len(content) == 0 || len(content) > 10*1024*1024 {
+			writeError(w, http.StatusBadRequest, "文件读取失败或超出大小限制")
+			return
+		}
+		detectedMIME, validMIME := detectImageContentType(content)
+		if !validMIME {
+			writeError(w, http.StatusBadRequest, "文件内容不是有效的图片格式")
+			return
+		}
 		filename := fmt.Sprintf("%d-%s%s", time.Now().UnixNano(), randomSuffix(), ext)
 		if h.objects != nil {
-			content, readErr := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
-			_ = file.Close()
-			if readErr != nil || len(content) > 10*1024*1024 {
-				writeError(w, http.StatusBadRequest, "文件读取失败或超出大小限制")
-				return
-			}
-			if putErr := h.objects.Put(r.Context(), "products/"+filename, bytes.NewReader(content), int64(len(content)), header.Header.Get("Content-Type")); putErr != nil {
+			if putErr := h.objects.Put(r.Context(), "products/"+filename, bytes.NewReader(content), int64(len(content)), detectedMIME); putErr != nil {
 				writeError(w, http.StatusInternalServerError, "文件保存失败")
 				return
 			}
@@ -179,16 +253,7 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 			dir := filepath.Join(h.uploadDir, "products")
 			_ = os.MkdirAll(dir, 0o755)
 			target := filepath.Join(dir, filename)
-			out, err := os.Create(target)
-			if err != nil {
-				_ = file.Close()
-				writeError(w, http.StatusInternalServerError, "文件保存失败")
-				return
-			}
-			_, err = io.Copy(out, file)
-			_ = out.Close()
-			_ = file.Close()
-			if err != nil {
+			if writeErr := os.WriteFile(target, content, 0o644); writeErr != nil {
 				writeError(w, http.StatusInternalServerError, "文件保存失败")
 				return
 			}
@@ -279,18 +344,63 @@ func (h *UploadHandler) ServeObject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimPrefix(r.URL.Path, "/uploads/")
-	if strings.Contains(key, "..") {
+	if key == "" || strings.Contains(key, "..") {
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
 	}
-	object, err := h.objects.Get(r.Context(), key)
-	if err != nil {
+
+	ext := strings.ToLower(filepath.Ext(key))
+	candidates := make([]struct {
+		key         string
+		contentType string
+	}, 0, 3)
+
+	if ext == ".jpg" || ext == ".jpeg" || ext == ".png" {
+		w.Header().Add("Vary", "Accept")
+		accept := r.Header.Get("Accept")
+		stem := strings.TrimSuffix(key, filepath.Ext(key))
+		if acceptsMediaType(accept, "image/avif") {
+			candidates = append(candidates, struct{ key, contentType string }{stem + ".avif", "image/avif"})
+		}
+		if acceptsMediaType(accept, "image/webp") {
+			candidates = append(candidates, struct{ key, contentType string }{stem + ".webp", "image/webp"})
+		}
+	}
+	candidates = append(candidates, struct{ key, contentType string }{key, contentTypeFromExt(ext)})
+
+	var (
+		object      io.ReadCloser
+		contentType string
+		size        int64
+		openErr     error
+	)
+	for _, candidate := range candidates {
+		object, contentType, size, openErr = h.objects.Open(r.Context(), candidate.key)
+		if openErr == nil {
+			if contentType == "" || contentType == "application/octet-stream" {
+				contentType = candidate.contentType
+			}
+			break
+		}
+		if !errors.Is(openErr, objectstore.ErrNotFound) {
+			http.Error(w, "object storage error", http.StatusBadGateway)
+			return
+		}
+	}
+	if openErr != nil || object == nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer object.Close()
-	if info, statErr := object.Stat(); statErr == nil && info.ContentType != "" {
-		w.Header().Set("Content-Type", info.ContentType)
+
+	w.Header().Set("Content-Type", contentType)
+	if size >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
 	}
 	_, _ = io.Copy(w, object)
 }

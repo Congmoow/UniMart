@@ -2,8 +2,10 @@ package objectstore
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -11,6 +13,8 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
+
+var ErrNotFound = errors.New("object not found")
 
 type Options struct {
 	Endpoint       string
@@ -95,6 +99,25 @@ func (s *Store) Put(ctx context.Context, key string, reader io.Reader, size int6
 
 func (s *Store) Get(ctx context.Context, key string) (*minio.Object, error) {
 	return s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+}
+
+// Open fetches an object and verifies it exists via Stat before returning the stream,
+// mapping missing keys to ErrNotFound so HTTP handlers never emit empty 200 responses.
+func (s *Store) Open(ctx context.Context, key string) (io.ReadCloser, string, int64, error) {
+	object, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, "", 0, err
+	}
+	info, statErr := object.Stat()
+	if statErr != nil {
+		_ = object.Close()
+		resp := minio.ToErrorResponse(statErr)
+		if resp.Code == "NoSuchKey" || resp.Code == "NoSuchBucket" || resp.StatusCode == http.StatusNotFound {
+			return nil, "", 0, ErrNotFound
+		}
+		return nil, "", 0, statErr
+	}
+	return object, info.ContentType, info.Size, nil
 }
 
 func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
