@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript"/>
   <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black" alt="React"/>
   <img src="https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white" alt="Vite"/>
-  <img src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white" alt="Go"/>
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go"/>
   <img src="https://img.shields.io/badge/Rust-codec-B7410E?logo=rust&logoColor=white" alt="Rust"/>
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL"/>
   <img src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" alt="Redis"/>
@@ -77,13 +77,14 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 
 **四层自动化质量保障：**
 
-| 层级           | 工具                         | 覆盖                                                                              |
-| -------------- | ---------------------------- | --------------------------------------------------------------------------------- |
-| Go API         | `go test ./...`（`api/`）    | 55 条用例：认证/令牌生命周期、各业务域 Handler 契约、Meilisearch 客户端、迁移器   |
-| Go 图片 Worker | `go test ./...`（`worker/`） | 8 条用例：缩放/压缩、不变大才覆盖、路径穿越拦截、损坏文件安全处理、事件契约校验   |
-| 前端组件/逻辑  | Vitest 1 + Testing Library   | 74 条用例（14 个文件）                                                            |
-| 契约层         | `node --test` + Ajv 2020     | 13 条用例：OpenAPI/JSON Schema 示例、生成类型与 Zod 一致性                        |
-| 整栈 API 回归  | Docker Compose + Node fetch  | `npm run test:acceptance` 启动 nginx + Go 各服务 + PostgreSQL，从客户端逐接口验收 |
+| 层级                    | 工具                           | 覆盖                                                                                                             |
+| ----------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Go API                  | `go test ./...`（`api/`）      | 认证/令牌生命周期、各业务域 Handler 契约、Meilisearch 客户端、配置解析、迁移器及 pgx PostgreSQL 集成测试         |
+| Go 实时网关             | `go test ./...`（`realtime/`） | WebSocket 握手/JWT/黑名单、Origin 校验、双端广播、重连与 OTLP 遥测                                               |
+| Go Worker & Rust 编解码 | `go test` + `cargo test`       | 图片缩放/压缩、不变大才覆盖、路径穿越拦截、损坏文件安全处理、事件契约校验与 AVIF/WebP 编码 sidecar               |
+| 前端组件/逻辑           | Vitest 1 + Testing Library     | 组件渲染、服务端登出、分页加载、个人资料编辑、管理后台与 API 客户端测试                                          |
+| 契约层                  | `node --test` + Ajv 2020       | OpenAPI/JSON Schema 请求与响应示例、生成类型及严格 Zod 一致性校验                                                |
+| 整栈 API 与 E2E 回归    | Docker Compose + Playwright    | `npm run test:acceptance` 与 `npm run test:e2e` 验收 nginx、预签名 MinIO 直传、AVIF/WebP 协商、搜索、WS 与持久化 |
 
 ---
 
@@ -131,19 +132,19 @@ UniMart 是一个面向高校学生的校园二手商品交易平台。学生可
 
 | 分类        | 技术                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------- |
-| 前端        | React 18、Vite 5、TypeScript 5、Tailwind CSS 3、React Router v6、Axios、Framer Motion |
-| 公共 API    | Go 1.23、chi v5、pgx v5、OpenAPI 生成类型、JWT + bcrypt                               |
-| 实时网关    | Go WebSocket 网关、Redis Pub/Sub                                                      |
-| 搜索        | Meilisearch 1.13 + Go 同步 Worker（定期 PostgreSQL 快照）                             |
+| 前端        | React 18、Vite 5、TypeScript 5、Tailwind CSS 3、React Router v7、Axios、Framer Motion |
+| 公共 API    | Go 1.26、chi v5、pgx v5、OpenAPI 生成类型、JWT + bcrypt                               |
+| 实时网关    | Go 1.26 WebSocket 网关、Redis Pub/Sub                                                 |
+| 搜索        | Meilisearch 1.13 + Go 同步 Worker（定期 PostgreSQL 快照与失效文档清理）               |
 | 数据库      | PostgreSQL 16，版本化 SQL 迁移由 `api/cmd/migrate` 执行                               |
 | 缓存与安全  | Redis 7、固定窗口限流、JWT `jti` 黑名单                                               |
-| 对象存储    | MinIO（S3 兼容）、预签名 PUT 上传、Worker 读写                                        |
+| 对象存储    | MinIO（S3 兼容）、预签名 PUT 直传、AVIF/WebP 协商分发                                 |
 | 认证        | JWT（`golang-jwt/jwt/v5`）、bcrypt、httpOnly Cookie                                   |
-| 异步 Worker | Go 1.23、`go-redis` v9、`golang.org/x/image`（CatmullRom 缩放）、Redis Streams        |
+| 异步 Worker | Go 1.26、`go-redis` v9、`golang.org/x/image`（CatmullRom 缩放）、Redis Streams        |
 | 编解码      | Rust AVIF/WebP sidecar（`ravif`、`webp`），由 Go Worker 调用                          |
-| 共享契约    | `packages/shared`、Zod 3、OpenAPI 3.0.3、JSON Schema 2020-12、生成的 TS/Go 类型       |
+| 共享契约    | `packages/shared`、Zod 4、OpenAPI 3.0.3、JSON Schema 2020-12、生成的 TS/Go 类型       |
 | 测试        | Go `testing`、Vitest 1、@testing-library/react、`node --test` + Ajv、Playwright、k6   |
-| 可观测性    | Prometheus、Grafana、Loki                                                             |
+| 可观测性    | OpenTelemetry Collector、Tempo、Prometheus、Grafana、Loki                             |
 | 工程化      | ESLint 8、Prettier 3、Husky 9、lint-staged 15、Turborepo                              |
 | 容器化      | Docker、Docker Compose、nginx                                                         |
 | CI/CD       | GitHub Actions、CodeQL、Trivy、govulncheck                                            |
@@ -271,7 +272,7 @@ UniMart/
 
 - Node.js 20+（仅前端与工具链，生产无 Node 运行时）
 - npm 10+
-- Go 1.23+（`api/`、`realtime/`、`worker/`）
+- Go 1.26+（`api/`、`realtime/`、`worker/`）
 - PostgreSQL 16 与 Redis 7（或直接使用 Docker 方案）
 
 ### 1. 安装依赖

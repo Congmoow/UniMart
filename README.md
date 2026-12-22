@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript"/>
   <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black" alt="React"/>
   <img src="https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white" alt="Vite"/>
-  <img src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white" alt="Go"/>
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go"/>
   <img src="https://img.shields.io/badge/Rust-codec-B7410E?logo=rust&logoColor=white" alt="Rust"/>
   <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL"/>
   <img src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" alt="Redis"/>
@@ -77,13 +77,14 @@ UniMart is a second-hand goods trading platform for university students. Users c
 
 **Four-layer automated quality gate:**
 
-| Layer                     | Tool                        | Coverage                                                                                                              |
-| ------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Go API                    | `go test ./...` (`api/`)    | 55 tests: auth/token lifecycle, handler contracts for every domain, Meilisearch client, migration runner              |
-| Go image worker           | `go test ./...` (`worker/`) | 8 tests for resize/compression, no-op guard, path traversal rejection, corrupt-file safety, event contract validation |
-| Frontend component/logic  | Vitest 1 + Testing Library  | 74 tests (14 files)                                                                                                   |
-| Contract layer            | `node --test` + Ajv 2020    | 13 tests validating OpenAPI/JSON Schema examples, generated types and Zod parity                                      |
-| Full-stack API regression | Docker Compose + Node fetch | `npm run test:acceptance` boots nginx + Go services + PostgreSQL and validates endpoints from the client side         |
+| Layer                        | Tool                          | Coverage                                                                                                                                   |
+| ---------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Go API                       | `go test ./...` (`api/`)      | Auth/token lifecycle, handler contracts for every domain, Meilisearch client, config parsing, migrator, and pgx integration tests          |
+| Go realtime gateway          | `go test ./...` (`realtime/`) | WebSocket handshake/JWT/denylist, origin allowlist, two-client broadcast, disconnect/reconnect, OTLP telemetry                             |
+| Go image worker & Rust codec | `go test` + `cargo test`      | Resize/compression, no-op guard, path traversal rejection, corrupt-file safety, event contract validation, AVIF/WebP codec sidecar         |
+| Frontend component/logic     | Vitest 1 + Testing Library    | Component rendering, auth session/logout, pagination, profile editing, admin dashboard, and API client tests                               |
+| Contract layer               | `node --test` + Ajv 2020      | OpenAPI/JSON Schema request & response examples, generated TS/Go types, and strict Zod parity                                              |
+| Full-stack API & E2E         | Docker Compose + Playwright   | `npm run test:acceptance` and `npm run test:e2e` validate nginx, presigned MinIO uploads, AVIF/WebP negotiation, search, WS, & persistence |
 
 ---
 
@@ -131,19 +132,19 @@ UniMart is a second-hand goods trading platform for university students. Users c
 
 | Category         | Technologies                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------- |
-| Frontend         | React 18, Vite 5, TypeScript 5, Tailwind CSS 3, React Router v6, Axios, Framer Motion |
-| Public API       | Go 1.23, chi v5, pgx v5, OpenAPI-generated types, JWT + bcrypt                        |
-| Realtime         | Go WebSocket gateway, Redis Pub/Sub                                                   |
-| Search           | Meilisearch 1.13 + Go sync worker (periodic PostgreSQL snapshot)                      |
+| Frontend         | React 18, Vite 5, TypeScript 5, Tailwind CSS 3, React Router v7, Axios, Framer Motion |
+| Public API       | Go 1.26, chi v5, pgx v5, OpenAPI-generated types, JWT + bcrypt                        |
+| Realtime         | Go 1.26 WebSocket gateway, Redis Pub/Sub                                              |
+| Search           | Meilisearch 1.13 + Go sync worker (periodic PostgreSQL snapshot + stale pruning)      |
 | Database         | PostgreSQL 16, versioned SQL migrations applied by `api/cmd/migrate`                  |
 | Cache & Security | Redis 7, fixed-window rate limiting, JWT `jti` denylist                               |
-| Object Storage   | MinIO (S3-compatible), presigned PUT uploads, worker read/write                       |
+| Object Storage   | MinIO (S3-compatible), presigned PUT uploads, AVIF/WebP content negotiation           |
 | Auth             | JWT (`golang-jwt/jwt/v5`), bcrypt, httpOnly Cookie                                    |
-| Async Worker     | Go 1.23, `go-redis` v9, `golang.org/x/image` (CatmullRom resize), Redis Streams       |
+| Async Worker     | Go 1.26, `go-redis` v9, `golang.org/x/image` (CatmullRom resize), Redis Streams       |
 | Codec            | Rust AVIF/WebP sidecar (`ravif`, `webp`), invoked by the Go worker                    |
-| Shared Contract  | `packages/shared`, Zod 3, OpenAPI 3.0.3, JSON Schema 2020-12, generated TS/Go types   |
+| Shared Contract  | `packages/shared`, Zod 4, OpenAPI 3.0.3, JSON Schema 2020-12, generated TS/Go types   |
 | Testing          | Go `testing`, Vitest 1, @testing-library/react, `node --test` + Ajv, Playwright, k6   |
-| Observability    | Prometheus, Grafana, Loki                                                             |
+| Observability    | OpenTelemetry Collector, Tempo, Prometheus, Grafana, Loki                             |
 | Tooling          | ESLint 8, Prettier 3, Husky 9, lint-staged 15, Turborepo                              |
 | Containers       | Docker, Docker Compose, nginx                                                         |
 | CI/CD            | GitHub Actions, CodeQL, Trivy, govulncheck                                            |
@@ -271,7 +272,7 @@ Sub-module architecture docs:
 
 - Node.js 20+ (frontend + tooling only — no Node runtime in production)
 - npm 10+
-- Go 1.23+ for `api/`, `realtime/` and `worker/`
+- Go 1.26+ for `api/`, `realtime/` and `worker/`
 - PostgreSQL 16 and Redis 7 — or skip both and use the Docker setup below
 
 ### 1. Install Dependencies

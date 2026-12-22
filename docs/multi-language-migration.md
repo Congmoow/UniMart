@@ -3,7 +3,7 @@
 > Execution plan for the polyglot end state. Cost is not the constraint; final system quality is.
 > Contract layer (`contracts/`) is complete and is the prerequisite for every phase below.
 >
-> **Implementation status:** Phases 1–7 and all Phase 7 follow-ups are implemented on branch `refactor/unimart-rebrand`.
+> **Implementation status:** Phases 1–7 are merged on `main`, with post-audit runtime/contract hardening on `fix/refactor-audit-gaps`.
 > The Node.js workspace has been deleted: `api/` serves every REST domain, `realtime/` owns WebSockets,
 > `search-sync` keeps Meilisearch current, `worker/` + `codec-rust/` handle image encoding, and the
 > database is migrated by `api/cmd/migrate` (versioned SQL + `schema_migrations` + category seeding)
@@ -88,7 +88,7 @@
 
 ## Phase 6 — observability and engineering (implemented)
 
-**Scope:** OpenTelemetry v1.34.0 SDK (`internal/telemetry`) across `api/`, `search-sync`, `realtime/`, and `worker/` with W3C `traceparent` extraction/injection and structured JSON `slog` logs carrying `trace_id`/`span_id`; frontend `http.ts` injects W3C `traceparent`; OTel Collector + Tempo + Prometheus + Loki + provisioned Grafana datasources/dashboard (`observability/`); GitHub Actions runs Go tests (with Postgres service for `store` integration), Rust codec tests, contract drift check, Compose config validation, Docker acceptance, Playwright E2E, k6 smoke, and security scans (`security.yml`).
+**Scope:** OpenTelemetry v1.47.0 SDK (`internal/telemetry`) across `api/`, `search-sync`, `realtime/`, and `worker/` with W3C `traceparent` extraction/injection and OTLP trace + structured JSON log export (`otlploghttp`) carrying `trace_id`/`span_id`; frontend `http.ts` injects W3C `traceparent`; OTel Collector (`otlphttp/loki` + `otlp/tempo`) + Tempo + Prometheus + Loki + provisioned Grafana datasources/dashboard (`observability/`); GitHub Actions runs Go tests (with Postgres service for `store` integration), Rust codec tests, contract drift check, Compose config validation, Docker acceptance, Playwright E2E, k6 smoke, and security scans (`security.yml`).
 
 **Acceptance:**
 
