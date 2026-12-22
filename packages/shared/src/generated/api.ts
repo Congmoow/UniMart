@@ -308,7 +308,11 @@ export interface paths {
         /** Get latest on-sale products */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    size?: number;
+                    /** @description Compatibility alias for size */
+                    limit?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2146,7 +2150,12 @@ export interface components {
             phone?: string | null;
             role?: string;
             name?: string;
+            avatar?: string;
             avatarUrl?: string;
+            campus?: string;
+            major?: string;
+            grade?: string;
+            bio?: string;
             credit?: number;
             /** Format: int64 */
             sellingCount?: number;
@@ -2299,6 +2308,20 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            product?: components["schemas"]["Product"];
+            buyer?: components["schemas"]["User"];
+            seller?: components["schemas"]["User"];
+            /** Format: int64 */
+            partnerId?: number;
+            partnerName?: string;
+            partnerAvatar?: string;
+            productTitle?: string;
+            productThumbnail?: string;
+            productPrice?: number;
+            lastMessage?: components["schemas"]["ChatMessage"];
+            /** Format: date-time */
+            lastTime?: string;
+            unreadCount?: number;
         };
         ChatMessage: {
             /** Format: int64 */
@@ -2504,7 +2527,7 @@ export interface components {
         OrderListEnvelope: {
             success: boolean;
             message?: string;
-            data: components["schemas"]["Order"][];
+            data: components["schemas"]["OrderDetail"][];
         };
         ChatSessionEnvelope: {
             success: boolean;

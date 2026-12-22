@@ -424,7 +424,17 @@ components:
           type: string
         name:
           type: string
+        avatar:
+          type: string
         avatarUrl:
+          type: string
+        campus:
+          type: string
+        major:
+          type: string
+        grade:
+          type: string
+        bio:
           type: string
         credit:
           type: integer
@@ -731,6 +741,32 @@ components:
         updatedAt:
           type: string
           format: date-time
+        product:
+          $ref: '#/components/schemas/Product'
+        buyer:
+          $ref: '#/components/schemas/User'
+        seller:
+          $ref: '#/components/schemas/User'
+        partnerId:
+          type: integer
+          format: int64
+        partnerName:
+          type: string
+        partnerAvatar:
+          type: string
+        productTitle:
+          type: string
+        productThumbnail:
+          type: string
+        productPrice:
+          type: number
+        lastMessage:
+          $ref: '#/components/schemas/ChatMessage'
+        lastTime:
+          type: string
+          format: date-time
+        unreadCount:
+          type: integer
     ChatMessage:
       type: object
       required: [id, sessionId, senderId, content, type, isRecalled, isRead, createdAt]
@@ -1146,7 +1182,7 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/Order'
+            $ref: '#/components/schemas/OrderDetail'
     ChatSessionEnvelope:
       type: object
       required: [success, data]
@@ -1497,6 +1533,21 @@ paths:
     get:
       summary: Get latest on-sale products
       tags: [products]
+      parameters:
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 8
+        - name: limit
+          in: query
+          description: Compatibility alias for size
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
       responses:
         '200':
           description: Latest product list

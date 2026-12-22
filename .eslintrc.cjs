@@ -1,6 +1,12 @@
 module.exports = {
   root: true,
-  ignorePatterns: ['**/dist/**', '**/coverage/**', '**/node_modules/**', '**/.husky/**'],
+  ignorePatterns: [
+    '**/dist/**',
+    '**/coverage/**',
+    '**/node_modules/**',
+    '**/.husky/**',
+    'packages/shared/src/generated/**',
+  ],
   overrides: [
     {
       files: ['packages/shared/**/*.ts'],
@@ -25,7 +31,7 @@ module.exports = {
       },
     },
     {
-      files: ['scripts/**/*.mjs'],
+      files: ['scripts/**/*.mjs', 'contracts/**/*.mjs'],
       parserOptions: {
         ecmaVersion: 'latest',
         sourceType: 'module',

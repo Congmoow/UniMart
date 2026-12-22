@@ -104,3 +104,13 @@ export const updateProfileSchema = z.object({
   bio: z.string().trim().max(500, '个人简介长度不能超过 500 个字符').optional(),
   avatarUrl: z.string().trim().max(255, '头像地址长度不能超过 255 个字符').optional(),
 });
+
+export const startChatSchema = z.object({
+  productId: z.coerce.number().int().positive(),
+});
+
+export const sendMessageSchema = z.object({
+  sessionId: z.coerce.number().int().positive(),
+  content: trimmedString('消息内容', 2000),
+  type: z.enum(['TEXT', 'IMAGE', 'SYSTEM']).optional().default('TEXT'),
+});

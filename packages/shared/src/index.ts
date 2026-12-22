@@ -119,7 +119,17 @@ export interface OrderWithDetails extends Order {
 
 export type CreateOrderRequest = ApiSchemas['CreateOrderRequest'];
 
-export interface ChatSession extends Omit<ApiSchemas['ChatSession'], 'createdAt' | 'updatedAt'> {
+export interface ChatSession extends Omit<
+  ApiSchemas['ChatSession'],
+  | 'createdAt'
+  | 'updatedAt'
+  | 'product'
+  | 'buyer'
+  | 'seller'
+  | 'lastMessage'
+  | 'lastTime'
+  | 'partnerAvatar'
+> {
   createdAt: Date | string;
   updatedAt: Date | string;
 }

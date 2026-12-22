@@ -361,12 +361,24 @@ type ChatMessageListEnvelope struct {
 
 // ChatSession defines model for ChatSession.
 type ChatSession struct {
-	BuyerId   int64     `json:"buyerId"`
-	CreatedAt time.Time `json:"createdAt"`
-	Id        int64     `json:"id"`
-	ProductId int64     `json:"productId"`
-	SellerId  int64     `json:"sellerId"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Buyer            *User        `json:"buyer,omitempty"`
+	BuyerId          int64        `json:"buyerId"`
+	CreatedAt        time.Time    `json:"createdAt"`
+	Id               int64        `json:"id"`
+	LastMessage      *ChatMessage `json:"lastMessage,omitempty"`
+	LastTime         *time.Time   `json:"lastTime,omitempty"`
+	PartnerAvatar    *string      `json:"partnerAvatar,omitempty"`
+	PartnerId        *int64       `json:"partnerId,omitempty"`
+	PartnerName      *string      `json:"partnerName,omitempty"`
+	Product          *Product     `json:"product,omitempty"`
+	ProductId        int64        `json:"productId"`
+	ProductPrice     *float32     `json:"productPrice,omitempty"`
+	ProductThumbnail *string      `json:"productThumbnail,omitempty"`
+	ProductTitle     *string      `json:"productTitle,omitempty"`
+	Seller           *User        `json:"seller,omitempty"`
+	SellerId         int64        `json:"sellerId"`
+	UnreadCount      *int         `json:"unreadCount,omitempty"`
+	UpdatedAt        time.Time    `json:"updatedAt"`
 }
 
 // ChatSessionEnvelope defines model for ChatSessionEnvelope.
@@ -524,9 +536,9 @@ type OrderDetailEnvelope struct {
 
 // OrderListEnvelope defines model for OrderListEnvelope.
 type OrderListEnvelope struct {
-	Data    []Order `json:"data"`
-	Message *string `json:"message,omitempty"`
-	Success bool    `json:"success"`
+	Data    []OrderDetail `json:"data"`
+	Message *string       `json:"message,omitempty"`
+	Success bool          `json:"success"`
 }
 
 // PresignUploadEnvelope defines model for PresignUploadEnvelope.
@@ -629,11 +641,16 @@ type ProductPageEnvelope struct {
 
 // PublicUserProfile defines model for PublicUserProfile.
 type PublicUserProfile struct {
+	Avatar       *string      `json:"avatar,omitempty"`
 	AvatarUrl    *string      `json:"avatarUrl,omitempty"`
+	Bio          *string      `json:"bio,omitempty"`
+	Campus       *string      `json:"campus,omitempty"`
 	CreatedAt    time.Time    `json:"createdAt"`
 	Credit       *int         `json:"credit,omitempty"`
+	Grade        *string      `json:"grade,omitempty"`
 	Id           int64        `json:"id"`
 	JoinAt       *time.Time   `json:"joinAt,omitempty"`
+	Major        *string      `json:"major,omitempty"`
 	Name         *string      `json:"name,omitempty"`
 	Phone        *string      `json:"phone"`
 	Profile      *UserProfile `json:"profile,omitempty"`
@@ -892,6 +909,14 @@ type GetProductsParams struct {
 
 // GetProductsParamsSort defines parameters for GetProducts.
 type GetProductsParamsSort string
+
+// GetProductsLatestParams defines parameters for GetProductsLatest.
+type GetProductsLatestParams struct {
+	Size *int `form:"size,omitempty" json:"size,omitempty"`
+
+	// Limit Compatibility alias for size
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // GetProductsMyParams defines parameters for GetProductsMy.
 type GetProductsMyParams struct {

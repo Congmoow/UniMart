@@ -4,3 +4,4 @@ coverage/
 .husky/_/
 frontend/dist/
 frontend/public/uploads/
+packages/shared/src/generated/

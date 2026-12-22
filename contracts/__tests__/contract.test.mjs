@@ -197,13 +197,12 @@ const payloadExamples = [
 
 for (const example of payloadExamples) {
   test(`example for ${example.schema} satisfies both Zod and OpenAPI`, () => {
-    if (shared[example.zod]) {
-      assert.equal(
-        shared[example.zod].safeParse(example.value).success,
-        true,
-        `Zod rejected example for ${example.schema}`,
-      );
-    }
+    assert.ok(shared[example.zod], `missing Zod schema ${example.zod} in @unimart/shared`);
+    assert.equal(
+      shared[example.zod].safeParse(example.value).success,
+      true,
+      `Zod rejected example for ${example.schema}`,
+    );
 
     const validate = ajvOpenApi.compile(spec.components.schemas[example.schema]);
     assert.equal(validate(example.value), true, ajvOpenApi.errorsText(validate.errors));
@@ -240,7 +239,7 @@ const responseExamples = [
         totalPages: 1,
         size: 20,
         number: 0,
-        facets: { categoryId: { '1': 1 }, location: { 北门: 1 } },
+        facets: { categoryId: { 1: 1 }, location: { 北门: 1 } },
       },
     },
   },
@@ -299,6 +298,74 @@ const responseExamples = [
       },
     },
   },
+  {
+    schema: 'ChatSessionListEnvelope',
+    value: {
+      success: true,
+      data: [
+        {
+          id: 5,
+          productId: 1,
+          buyerId: 2,
+          sellerId: 3,
+          partnerId: 3,
+          partnerName: 'Seller A',
+          partnerAvatar: '/uploads/avatars/s.png',
+          productTitle: 'Desk lamp',
+          productThumbnail: '/uploads/products/a.jpg',
+          productPrice: 35,
+          unreadCount: 1,
+          lastTime: '2026-12-21T10:05:00Z',
+          lastMessage: {
+            id: 9,
+            sessionId: 5,
+            senderId: 3,
+            content: 'Still available',
+            type: 'TEXT',
+            isRecalled: false,
+            isRead: false,
+            createdAt: '2026-12-21T10:05:00Z',
+          },
+          createdAt: '2026-12-21T10:00:00Z',
+          updatedAt: '2026-12-21T10:05:00Z',
+        },
+      ],
+    },
+  },
+  {
+    schema: 'OrderListEnvelope',
+    value: {
+      success: true,
+      data: [
+        {
+          id: 11,
+          orderNo: 'ORD-20261221-001',
+          productId: 1,
+          buyerId: 2,
+          sellerId: 3,
+          priceSnapshot: 35,
+          status: 'PENDING',
+          productTitle: 'Desk lamp',
+          buyerName: 'Buyer B',
+          sellerName: 'Seller A',
+          buyer: {
+            id: 2,
+            studentId: '20240002',
+            createdAt: '2026-12-21T09:00:00Z',
+            updatedAt: '2026-12-21T09:00:00Z',
+          },
+          seller: {
+            id: 3,
+            studentId: '20240003',
+            createdAt: '2026-12-21T09:00:00Z',
+            updatedAt: '2026-12-21T09:00:00Z',
+          },
+          createdAt: '2026-12-21T10:00:00Z',
+          updatedAt: '2026-12-21T10:00:00Z',
+        },
+      ],
+    },
+  },
 ];
 
 for (const example of responseExamples) {
@@ -340,28 +407,16 @@ test('generated TS event validator enforces cross-field invariants', () => {
   };
 
   assert.equal(shared.validateImageOptimizeEvent(validEvent), true);
-  assert.equal(
-    shared.validateImageOptimizeEvent({ ...validEvent, filename: 'other.jpg' }),
-    false,
-  );
-  assert.equal(
-    shared.validateImageOptimizeEvent({ ...validEvent, version: 2 }),
-    false,
-  );
+  assert.equal(shared.validateImageOptimizeEvent({ ...validEvent, filename: 'other.jpg' }), false);
+  assert.equal(shared.validateImageOptimizeEvent({ ...validEvent, version: 2 }), false);
 });
 
 test('generated TypeScript and Go event types follow the JSON Schema', () => {
   const schema = JSON.parse(
     readFileSync(path.join(root, 'contracts/events/image-optimize.v1.schema.json'), 'utf8'),
   );
-  const eventTs = readFileSync(
-    path.join(root, 'packages/shared/src/generated/events.ts'),
-    'utf8',
-  );
-  const eventGo = readFileSync(
-    path.join(root, 'worker/internal/contract/events_gen.go'),
-    'utf8',
-  );
+  const eventTs = readFileSync(path.join(root, 'packages/shared/src/generated/events.ts'), 'utf8');
+  const eventGo = readFileSync(path.join(root, 'worker/internal/contract/events_gen.go'), 'utf8');
 
   assert.match(eventTs, /export interface ImageOptimizeEventV1/);
   assert.match(eventTs, /version: 1;/);
