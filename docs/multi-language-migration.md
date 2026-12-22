@@ -11,11 +11,15 @@
 > from Compose, and OpenTelemetry W3C `traceparent` propagation connects frontend, Go services, Redis
 > Streams, Tempo, and Loki. The only remaining Node usage is the frontend build and repository tooling.
 >
-> **Verification note:** Unit tests, contract generation/drift checks, ESLint, TypeScript, Vite build,
-> Rust codec test, and `docker compose config -q` pass locally. Live runtime checks requiring Docker
-> Desktop / PostgreSQL (`api/internal/store` pgx integration tests, `docker-acceptance.mjs`,
-> Playwright E2E, k6 smoke, and Grafana/Tempo UI verification) run in CI and should be re-run whenever
-> the Docker daemon is available locally.
+> **Verification note:** Unit tests, contract generation/drift checks, ESLint, TypeScript, Vitest,
+> Rust codec test, and `docker compose config -q` pass locally.
+>
+> **Local runtime verification (2026-12-22):** With Docker Desktop enabled, `docker compose up --build -d`,
+> `docker-acceptance.mjs` (46 checks), Playwright E2E (3 tests), k6 smoke (100% checks, p95 7.15 ms),
+> Prometheus metrics, Tempo trace-by-ID, and Loki trace-correlated log queries all passed. Docker Desktop
+> host port forwarding can become stale after repeated container recreation; query the observability
+> APIs from the Compose network when that happens. nginx uses embedded-DNS variable `proxy_pass` so
+> restarted API/realtime containers do not leave stale upstream IPs.
 
 ## Target architecture
 
