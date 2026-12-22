@@ -280,4 +280,45 @@ describe('Marketplace', () => {
     expect(categoryList.className).toContain('max-h-24');
     expect(categoryButtons).toEqual(publishCategoryOrder);
   });
+
+  it('loads the next page and appends products when clicking load more', async () => {
+    const user = userEvent.setup();
+
+    apiMocks.productApi.getList
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          content: mockProducts.slice(0, 2),
+          totalElements: 4,
+          totalPages: 2,
+          size: 2,
+          number: 0,
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          content: mockProducts.slice(2, 4),
+          totalElements: 4,
+          totalPages: 2,
+          size: 2,
+          number: 1,
+        },
+      });
+
+    render(<Marketplace />);
+
+    expect(await screen.findByText('低价商品')).toBeInTheDocument();
+    const loadMoreBtn = await screen.findByRole('button', { name: '加载更多商品' });
+    await user.click(loadMoreBtn);
+
+    expect(await screen.findByText('高价商品')).toBeInTheDocument();
+    expect(screen.getByText('低价商品')).toBeInTheDocument();
+    expect(apiMocks.productApi.getList).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1 }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '加载更多商品' })).not.toBeInTheDocument();
+    });
+  });
 });

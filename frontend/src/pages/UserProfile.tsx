@@ -177,11 +177,6 @@ const UserProfile: React.FC = () => {
     setShowAuthModal(true);
   };
 
-  const handleLoginSuccess = () => {
-    setShowAuthModal(false);
-    window.location.reload();
-  };
-
   const handleContactSeller = async () => {
     if (!isAuthenticated()) {
       setShowAuthModal(true);
@@ -286,6 +281,11 @@ const UserProfile: React.FC = () => {
       setProfileLoading(false);
     }
   }, [currentUser, id, loadProductsByStatus]);
+
+  const handleLoginSuccess = () => {
+    setShowAuthModal(false);
+    void loadData();
+  };
 
   const handleProductTabClick = (tab: ProductTab) => {
     if (tab === activeProductTab) return;

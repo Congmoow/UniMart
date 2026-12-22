@@ -18,7 +18,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import AuthModal from './AuthModal';
 import { chatApi } from '../api';
-import { clearAuthState, useAuthSession } from '../lib/auth';
+import { logout, useAuthSession } from '../lib/auth';
 import { getUserDisplayName } from '../lib/user-display';
 import type { ChatSessionWithDetails } from '@unimart/shared';
 
@@ -109,7 +109,8 @@ const Navbar: React.FC = () => {
             const avatar =
               s.partnerAvatar ||
               `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(seed)}`;
-            const preview = s.lastMessage?.content || '暂无聊天记录';
+            const preview =
+              s.lastMessage?.type === 'IMAGE' ? '[图片]' : s.lastMessage?.content || '暂无聊天记录';
             return {
               id: s.id,
               sessionId: s.id,
@@ -140,8 +141,9 @@ const Navbar: React.FC = () => {
     setShowAuthModal(false);
   };
 
-  const handleLogout = () => {
-    clearAuthState('logout');
+  const handleLogout = async () => {
+    setIsMobileMenuOpen(false);
+    await logout();
     navigate('/');
   };
 
@@ -174,7 +176,7 @@ const Navbar: React.FC = () => {
                   isScrolled ? 'text-slate-900' : 'text-slate-800',
                 )}
               >
-                校园<span className="text-blue-600">集市</span>
+                Uni<span className="text-blue-600">Mart</span>
               </span>
             </Link>
 
@@ -572,9 +574,16 @@ const Navbar: React.FC = () => {
                     <User size={20} /> 登录 / 注册
                   </button>
                 )}
-                <div className="p-3 hover:bg-slate-50 rounded-lg flex items-center gap-3 text-slate-700">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    navigate('/chat');
+                  }}
+                  className="p-3 hover:bg-slate-50 rounded-lg flex items-center gap-3 text-slate-700 text-left"
+                >
                   <Bell size={20} /> 消息通知
-                </div>
+                </button>
               </div>
             </div>
           </motion.div>

@@ -3,13 +3,9 @@ import { useCallback } from 'react';
 import Navbar from '../components/Navbar';
 import { Link, useLocation } from 'react-router-dom';
 import { Send, Image as ImageIcon, Smile, ChevronDown, MessageCircle } from 'lucide-react';
-import { chatApi } from '../api';
+import { chatApi, fileApi } from '../api';
 import { getAccessToken, getCurrentUser } from '../lib/auth';
-import type {
-  ChatMessage,
-  ChatMessageWithSender,
-  ChatSessionWithDetails,
-} from '@unimart/shared';
+import type { ChatMessage, ChatMessageWithSender, ChatSessionWithDetails } from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 
 const EmojiPicker = React.lazy(() => import('@emoji-mart/react'));
@@ -139,13 +135,48 @@ const Chat: React.FC = () => {
         const payload = JSON.parse(event.data) as {
           type?: string;
           sessionId?: number;
+          messageId?: number;
           message?: ChatMessageWithSender;
         };
-        if (payload.type !== 'message' || !payload.message || Number(payload.sessionId) !== currentSessionId) {
+        if (Number(payload.sessionId) !== currentSessionId) {
+          return;
+        }
+        if (payload.type === 'recall') {
+          const recalledId = payload.message?.id ?? payload.messageId;
+          if (!recalledId) {
+            return;
+          }
+          setMessages((prev) =>
+            prev.map((item) =>
+              item.id === recalledId
+                ? payload.message || { ...item, isRecalled: true, content: '消息已撤回' }
+                : item,
+            ),
+          );
+          setSessions((prev) =>
+            prev.map((session) =>
+              session.id === currentSessionId
+                ? {
+                    ...session,
+                    lastMessage:
+                      currentUser &&
+                      payload.message &&
+                      String(payload.message.senderId) === String(currentUser.id)
+                        ? '你撤回了一条消息'
+                        : '对方撤回了一条消息',
+                  }
+                : session,
+            ),
+          );
+          return;
+        }
+        if (payload.type !== 'message' || !payload.message) {
           return;
         }
         const incoming = payload.message;
-        setMessages((prev) => (prev.some((item) => item.id === incoming.id) ? prev : [...prev, incoming]));
+        setMessages((prev) =>
+          prev.some((item) => item.id === incoming.id) ? prev : [...prev, incoming],
+        );
         setSessions((prev) =>
           prev.map((session) =>
             session.id === currentSessionId
@@ -165,7 +196,7 @@ const Chat: React.FC = () => {
     return () => {
       socket.close();
     };
-  }, [currentSessionId]);
+  }, [currentSessionId, currentUser]);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -202,6 +233,14 @@ const Chat: React.FC = () => {
       const res = await chatApi.getMessages(sessionId);
       if (res.success) {
         setMessages(res.data || []);
+        setSessions((prev) =>
+          prev.map((session) =>
+            session.id === sessionId ? { ...session, unreadCount: 0 } : session,
+          ),
+        );
+        void chatApi.markAsRead(sessionId).catch(() => {
+          // ignore best-effort read receipt errors
+        });
       } else {
         alert(res.message || '加载消息失败');
       }
@@ -289,7 +328,9 @@ const Chat: React.FC = () => {
         content: message.trim(),
       });
       if (res.success) {
-        setMessages((prev) => (prev.some((item) => item.id === res.data.id) ? prev : [...prev, res.data]));
+        setMessages((prev) =>
+          prev.some((item) => item.id === res.data.id) ? prev : [...prev, res.data],
+        );
         setMessage('');
         setSessions((prev) =>
           prev.map((session) =>
@@ -345,25 +386,21 @@ const Chat: React.FC = () => {
     try {
       setSending(true);
 
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = (caughtError) => reject(caughtError);
-        reader.readAsDataURL(file);
-      });
-
-      if (!dataUrl) {
-        alert('读取图片失败，请稍后重试');
+      const uploadRes = await fileApi.uploadImage(file, 'chat');
+      if (!uploadRes.success || !uploadRes.data?.url) {
+        alert(uploadRes.message || '上传图片失败，请稍后重试');
         return;
       }
 
       const sendRes = await chatApi.sendMessage(currentSessionId, {
         type: 'IMAGE',
-        content: dataUrl,
+        content: uploadRes.data.url,
       });
 
       if (sendRes.success) {
-        setMessages((prev) => (prev.some((item) => item.id === sendRes.data.id) ? prev : [...prev, sendRes.data]));
+        setMessages((prev) =>
+          prev.some((item) => item.id === sendRes.data.id) ? prev : [...prev, sendRes.data],
+        );
         setSessions((prev) =>
           prev.map((session) =>
             session.id === currentSessionId
@@ -484,7 +521,9 @@ const Chat: React.FC = () => {
                         <p className="text-sm text-slate-500 truncate">
                           {typeof session.lastMessage === 'string'
                             ? session.lastMessage
-                            : session.lastMessage?.content || '暂无聊天记录'}
+                            : session.lastMessage?.type === 'IMAGE'
+                              ? '[图片]'
+                              : session.lastMessage?.content || '暂无聊天记录'}
                         </p>
                       </div>
                     </div>

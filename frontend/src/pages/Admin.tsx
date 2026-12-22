@@ -385,7 +385,7 @@ const Dashboard: React.FC<{ toast: AdminToast }> = ({ toast }) => {
         color: 'blue',
       },
       {
-        label: '在售商品',
+        label: '商品总数',
         value: statistics.totalProducts.toLocaleString('zh-CN'),
         change: statistics.todayProducts > 0 ? `+${statistics.todayProducts}` : '+0',
         icon: ShoppingCart,

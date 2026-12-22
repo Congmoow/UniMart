@@ -121,7 +121,6 @@ const Home: React.FC = () => {
 
   const handleLoginSuccess = () => {
     setShowAuthModal(false);
-    window.location.reload();
   };
 
   return (
@@ -184,7 +183,9 @@ const Home: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
             {loading ? (
-              <div className="col-span-full text-center text-slate-400 text-sm">正在加载最新商品...</div>
+              <div className="col-span-full text-center text-slate-400 text-sm">
+                正在加载最新商品...
+              </div>
             ) : latestProducts.length === 0 ? (
               <div className="col-span-full text-center text-slate-400 text-sm">
                 暂时还没有商品，去发布一个吧。

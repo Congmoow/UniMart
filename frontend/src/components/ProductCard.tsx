@@ -40,7 +40,7 @@ const loadFavoriteIds = async (): Promise<Set<number>> => {
           const ids = new Set(
             (res.data || [])
               .map((favorite: any) => favorite?.product?.id ?? favorite?.productId)
-              .filter((id: unknown): id is number => typeof id === 'number')
+              .filter((id: unknown): id is number => typeof id === 'number'),
           );
           favoriteIdsCache = ids;
           return ids;
@@ -64,6 +64,18 @@ export const invalidateFavoriteIdsCache = () => {
 const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNeedLogin }) => {
   const [isFavorite, setIsFavorite] = useState(false);
   const [favoriteTip, setFavoriteTip] = useState('');
+  const [authVersion, setAuthVersion] = useState(0);
+
+  useEffect(() => {
+    const handleAuthChanged = () => {
+      invalidateFavoriteIdsCache();
+      setAuthVersion((version) => version + 1);
+    };
+    window.addEventListener('auth:changed', handleAuthChanged);
+    return () => {
+      window.removeEventListener('auth:changed', handleAuthChanged);
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -80,7 +92,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNe
     return () => {
       mounted = false;
     };
-  }, [product?.id]);
+  }, [product?.id, authVersion]);
 
   const handleToggleFavorite = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();

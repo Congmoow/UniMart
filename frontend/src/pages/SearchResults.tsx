@@ -99,6 +99,7 @@ const SearchResults: FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [reloadTick, setReloadTick] = useState<number>(0);
 
   useEffect(() => {
     setInputValue(query);
@@ -143,7 +144,6 @@ const SearchResults: FC = () => {
 
   const handleLoginSuccess = () => {
     setShowAuthModal(false);
-    window.location.reload();
   };
 
   const applyFilter = (updates: { q?: string; categoryId?: number; location?: string }) => {
@@ -204,7 +204,7 @@ const SearchResults: FC = () => {
     };
 
     void fetchResults();
-  }, [query, selectedCategoryId, selectedLocation]);
+  }, [query, selectedCategoryId, selectedLocation, reloadTick]);
 
   const categoryNameById = new Map(
     categories.map((category) => [String(category.id), category.name]),
@@ -376,7 +376,8 @@ const SearchResults: FC = () => {
               </div>
               <p className="text-slate-600 mb-2">{error}</p>
               <button
-                onClick={() => window.location.reload()}
+                type="button"
+                onClick={() => setReloadTick((tick) => tick + 1)}
                 className="text-blue-600 hover:underline"
               >
                 刷新试试

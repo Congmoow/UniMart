@@ -93,7 +93,10 @@ const Marketplace: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOption>('最新发布');
   const [priceRange, setPriceRange] = useState<[number, number]>(DEFAULT_PRICE_RANGE);
   const [products, setProducts] = useState<ProductListItem[]>([]);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -106,16 +109,21 @@ const Marketplace: React.FC = () => {
 
   const handleLoginSuccess = () => {
     setShowAuthModal(false);
-    window.location.reload();
   };
 
   const loadProducts = async (
     categoryId: number | null,
     sortLabel: SortOption,
     currentPriceRange: [number, number],
+    targetPage = 0,
+    append = false,
   ) => {
     try {
-      setLoading(true);
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
       setError('');
 
       const [currentMinPrice, currentMaxPrice] = currentPriceRange;
@@ -128,7 +136,7 @@ const Marketplace: React.FC = () => {
         maxPrice?: number;
       } = {
         sort: sortKey(sortLabel),
-        page: 0,
+        page: targetPage,
         size: 20,
       };
 
@@ -146,14 +154,25 @@ const Marketplace: React.FC = () => {
 
       const res = await productApi.getList(params);
       if (res.success) {
-        setProducts(res.data?.content || []);
+        const nextItems = res.data?.content || [];
+        setProducts((prev) => {
+          if (!append) return nextItems;
+          const seen = new Set(prev.map((item) => item.id));
+          return [...prev, ...nextItems.filter((item) => !seen.has(item.id))];
+        });
+        setPage(res.data?.number ?? targetPage);
+        setTotalPages(res.data?.totalPages ?? 1);
       } else {
         setError(res.message || '加载商品列表失败');
       }
     } catch {
       setError('加载商品列表失败，请稍后重试');
     } finally {
-      setLoading(false);
+      if (append) {
+        setLoadingMore(false);
+      } else {
+        setLoading(false);
+      }
     }
   };
 
@@ -371,10 +390,17 @@ const Marketplace: React.FC = () => {
           )}
         </div>
 
-        {!loading && filteredProducts.length > 8 && (
+        {!loading && page + 1 < totalPages && (
           <div className="mt-16 text-center">
-            <button className="px-8 py-3 bg-white border border-slate-200 rounded-full text-slate-600 font-medium hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm hover:shadow-md">
-              加载更多商品
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() =>
+                void loadProducts(selectedCategoryId, sortBy, priceRange, page + 1, true)
+              }
+              className="px-8 py-3 bg-white border border-slate-200 rounded-full text-slate-600 font-medium hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {loadingMore ? '加载中...' : '加载更多商品'}
             </button>
           </div>
         )}

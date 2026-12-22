@@ -63,6 +63,7 @@ const ProductDetail: React.FC = () => {
   const [isFavorite, setIsFavorite] = useState<boolean>(false);
   const [favoriteTip, setFavoriteTip] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
+  const [authRefreshTick, setAuthRefreshTick] = useState<number>(0);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -84,8 +85,8 @@ const ProductDetail: React.FC = () => {
             getUserAvatarUrl(
               rawProduct.seller,
               `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
-                String(rawProduct.sellerId || rawProduct.seller?.studentId || rawProduct.id)
-              )}`
+                String(rawProduct.sellerId || rawProduct.seller?.studentId || rawProduct.id),
+              )}`,
             ) || '';
 
           setProduct({
@@ -155,7 +156,7 @@ const ProductDetail: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, authRefreshTick]);
 
   const handleToggleFavorite = async () => {
     if (!isAuthenticated()) {
@@ -219,7 +220,7 @@ const ProductDetail: React.FC = () => {
 
   const handleLoginSuccess = () => {
     setShowAuthModal(false);
-    window.location.reload();
+    setAuthRefreshTick((tick) => tick + 1);
   };
 
   return (
@@ -262,14 +263,16 @@ const ProductDetail: React.FC = () => {
             <div className="space-y-8">
               <div>
                 <div className="flex items-start justify-between mb-4">
-                  <h1 className="text-3xl font-bold text-slate-900 leading-tight">{product.title}</h1>
+                  <h1 className="text-3xl font-bold text-slate-900 leading-tight">
+                    {product.title}
+                  </h1>
                   <div className="flex gap-2 items-center">
                     <span
                       className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 text-sm text-slate-600 shadow-sm"
                       title="浏览量"
                     >
                       <Eye size={16} />
-                      {(product.viewCount ?? 0)} 人看过
+                      {product.viewCount ?? 0} 人看过
                     </span>
                     <button className="p-2.5 rounded-full bg-slate-100 text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition-colors">
                       <Share2 size={20} />
@@ -297,7 +300,9 @@ const ProductDetail: React.FC = () => {
                 <div className="flex items-baseline gap-4 mb-6">
                   <span className="text-4xl font-bold text-blue-600">¥{product.price}</span>
                   {product.originalPrice && (
-                    <span className="text-lg text-slate-400 line-through">原价 ¥{product.originalPrice}</span>
+                    <span className="text-lg text-slate-400 line-through">
+                      原价 ¥{product.originalPrice}
+                    </span>
                   )}
                 </div>
 

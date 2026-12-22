@@ -150,7 +150,7 @@ export const chatApi = {
   markAsRead: (sessionId: number): Promise<ApiResponse<void>> =>
     request.post(`/chat/sessions/${sessionId}/read`),
 
-  recallMessage: (messageId: number): Promise<ApiResponse<void>> =>
+  recallMessage: (messageId: number): Promise<ApiResponse<ChatMessageWithSender | null>> =>
     request.post(`/chat/messages/${messageId}/recall`),
 };
 

@@ -127,6 +127,9 @@ const OrderDetail: React.FC = () => {
   const [shipLoading, setShipLoading] = useState<boolean>(false);
   const [cancelLoading, setCancelLoading] = useState<boolean>(false);
   const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
+  const [showReportModal, setShowReportModal] = useState<boolean>(false);
+  const [reportReason, setReportReason] = useState<string>('');
+  const [reportSubmitted, setReportSubmitted] = useState<boolean>(false);
   const [statusAnimationData, setStatusAnimationData] = useState<Record<string, unknown> | null>(
     null,
   );
@@ -572,7 +575,15 @@ const OrderDetail: React.FC = () => {
                   </button>
                 )}
 
-                <button className="w-full py-3.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl font-medium transition-colors flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReportReason('');
+                    setReportSubmitted(false);
+                    setShowReportModal(true);
+                  }}
+                  className="w-full py-3.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl font-medium transition-colors flex items-center justify-center gap-2"
+                >
                   <AlertCircle size={18} />
                   举报 / 投诉
                 </button>
@@ -589,6 +600,67 @@ const OrderDetail: React.FC = () => {
           </div>
         </div>
       </motion.div>
+
+      <AnimatePresence>
+        {showReportModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm px-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="w-full max-w-md bg-white rounded-3xl shadow-xl overflow-hidden"
+            >
+              <div className="p-6">
+                <div className="w-14 h-14 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <AlertCircle size={28} />
+                </div>
+                <h3 className="text-xl font-bold text-slate-900 text-center mb-2">订单异常反馈</h3>
+                <p className="text-slate-500 text-sm text-center mb-4">
+                  订单编号{' '}
+                  <span className="font-mono text-slate-700">{order.orderNo || order.id}</span>
+                </p>
+                {reportSubmitted ? (
+                  <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-4 text-sm text-emerald-700 text-center">
+                    反馈记录已保存，建议先通过站内聊天保留沟通凭证，并联系校园平台管理员介入。
+                  </div>
+                ) : (
+                  <textarea
+                    rows={4}
+                    value={reportReason}
+                    onChange={(event) => setReportReason(event.target.value)}
+                    placeholder="请简要说明遇到的问题（如商品与描述不符、爽约、疑似欺诈等）..."
+                    className="w-full rounded-2xl border border-slate-200 p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                )}
+              </div>
+              <div className="p-6 pt-0 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowReportModal(false)}
+                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition-colors"
+                >
+                  {reportSubmitted ? '关闭' : '取消'}
+                </button>
+                {!reportSubmitted && (
+                  <button
+                    type="button"
+                    disabled={!reportReason.trim()}
+                    onClick={() => setReportSubmitted(true)}
+                    className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    提交反馈
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {showCancelModal && (
