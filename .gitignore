@@ -239,6 +239,7 @@ nul
 # Local AI/IDE artifacts
 .codex-artifacts/
 .kiro/
+.workbuddy/
 .npm-cache/
 .husky/_/
 .ci-tools/
