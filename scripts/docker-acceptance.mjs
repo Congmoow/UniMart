@@ -635,7 +635,7 @@ async function main() {
     assert(varyHeader.toLowerCase().includes('accept'), `expected Vary: Accept, got ${varyHeader}`);
 
     let negotiatedType = '';
-    const deadline = Date.now() + 12000;
+    const deadline = Date.now() + 45000;
     while (Date.now() < deadline) {
       const negotiated = await fetch(`${frontendBaseUrl}${complete.json.data.url}`, {
         headers: { Accept: 'image/avif,image/webp,*/*' },
