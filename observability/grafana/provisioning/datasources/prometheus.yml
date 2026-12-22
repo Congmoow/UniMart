@@ -14,6 +14,11 @@ datasources:
     jsonData:
       derivedFields:
         - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          url: '$${__value.raw}'
+          datasourceUid: tempo
+        - name: TraceIDRegex
           matcherRegex: '"trace_id":"([0-9a-f]+)"'
           url: '$${__value.raw}'
           datasourceUid: tempo
@@ -27,4 +32,4 @@ datasources:
         datasourceUid: loki
         filterByTraceID: true
         customQuery: true
-        query: '{job=~".+"} |= "$${__trace.traceId}"'
+        query: '{service_name=~".+"} | trace_id = "$${__trace.traceId}"'

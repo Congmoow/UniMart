@@ -185,12 +185,19 @@ jobs:
         run: |
           docker compose --env-file .env.docker.example up -d --build
           trap 'docker compose --env-file .env.docker.example down -v --remove-orphans' EXIT
+          ready=0
           for i in $(seq 1 30); do
             if curl -sf http://localhost/healthz >/dev/null && curl -sf http://localhost/health >/dev/null; then
+              ready=1
               break
             fi
             sleep 2
           done
+          if [ "$ready" -ne 1 ]; then
+            echo "Compose stack failed to become healthy within timeout" >&2
+            docker compose --env-file .env.docker.example ps >&2 || true
+            exit 1
+          fi
           npm run test:e2e
           mkdir -p reports/perf
           k6 run --summary-export reports/perf/k6-summary.json perf/k6-smoke.js
