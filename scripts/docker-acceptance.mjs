@@ -193,11 +193,14 @@ async function waitForServices() {
       const frontendHome = await fetch(`${frontendBaseUrl}`, {
         signal: AbortSignal.timeout(5000),
       });
-      if (backendHealth.ok && frontendHome.ok) {
+      const categoriesHealth = await fetch(`${frontendBaseUrl}/api/categories`, {
+        signal: AbortSignal.timeout(5000),
+      });
+      if (backendHealth.ok && frontendHome.ok && categoriesHealth.ok) {
         return;
       }
 
-      lastError = `health=${backendHealth.status}, frontend=${frontendHome.status}`;
+      lastError = `health=${backendHealth.status}, frontend=${frontendHome.status}, categories=${categoriesHealth.status}`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }

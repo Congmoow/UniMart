@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -613,6 +614,16 @@ func TestProductGetMapsMissingProductToNotFound(t *testing.T) {
 	h.Get(response, withParams(httptest.NewRequest(http.MethodGet, "/api/products/abc", nil), map[string]string{"id": "abc"}))
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for invalid id, got %d", response.Code)
+	}
+}
+
+func TestProductGetMapsStoreErrorToInternalServerError(t *testing.T) {
+	h := NewProductHandler(&productStore{getErr: errors.New("connection refused")}, nil)
+
+	response := httptest.NewRecorder()
+	h.Get(response, withParams(httptest.NewRequest(http.MethodGet, "/api/products/9", nil), map[string]string{"id": "9"}))
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 for store error, got %d", response.Code)
 	}
 }
 

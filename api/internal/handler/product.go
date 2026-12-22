@@ -287,7 +287,11 @@ func (h *ProductHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	product, err := h.store.GetProduct(r.Context(), id)
 	if err != nil {
-		writeError(w, http.StatusNotFound, "商品不存在")
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "商品不存在")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "查询商品失败")
 		return
 	}
 	writeJSON(w, http.StatusOK, "", toProductResponse(product))
