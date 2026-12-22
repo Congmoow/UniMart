@@ -16,7 +16,7 @@ mkdir -p "${acceptance_report_dir}" "${docker_report_dir}"
 
 export CI=true
 export DOCKER_ACCEPTANCE_FRONTEND_URL="${DOCKER_ACCEPTANCE_FRONTEND_URL:-http://localhost}"
-export DOCKER_ACCEPTANCE_BACKEND_URL="${DOCKER_ACCEPTANCE_BACKEND_URL:-http://localhost:8080}"
+export DOCKER_ACCEPTANCE_BACKEND_URL="${DOCKER_ACCEPTANCE_BACKEND_URL:-http://localhost}"
 
 compose_args=(compose --env-file .env.docker.example)
 acceptance_exit_code=0

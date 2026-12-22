@@ -10,7 +10,7 @@ const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
 
 const frontendBaseUrl = process.env.DOCKER_ACCEPTANCE_FRONTEND_URL || 'http://localhost';
-const backendBaseUrl = process.env.DOCKER_ACCEPTANCE_BACKEND_URL || 'http://localhost:8080';
+const backendBaseUrl = process.env.DOCKER_ACCEPTANCE_BACKEND_URL || 'http://localhost';
 
 const reporter = createAcceptanceReporter({
   repoRoot,

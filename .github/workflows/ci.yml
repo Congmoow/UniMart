@@ -158,7 +158,7 @@ jobs:
       CI: true
       JWT_SECRET: codex-ci-jwt-secret
       DOCKER_ACCEPTANCE_FRONTEND_URL: http://localhost
-      DOCKER_ACCEPTANCE_BACKEND_URL: http://localhost:8080
+      DOCKER_ACCEPTANCE_BACKEND_URL: http://localhost
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -186,7 +186,7 @@ jobs:
           docker compose --env-file .env.docker.example up -d --build
           trap 'docker compose --env-file .env.docker.example down -v --remove-orphans' EXIT
           for i in $(seq 1 30); do
-            if curl -sf http://localhost/healthz >/dev/null && curl -sf http://localhost:8080/health >/dev/null; then
+            if curl -sf http://localhost/healthz >/dev/null && curl -sf http://localhost/health >/dev/null; then
               break
             fi
             sleep 2
