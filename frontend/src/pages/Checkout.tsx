@@ -15,8 +15,9 @@ import {
 import { motion } from 'framer-motion';
 import { productApi, orderApi, userApi } from '../api';
 import { getCurrentUser, isAuthenticated } from '../lib/auth';
+import { appQueryClient, queryKeys } from '../lib/queryClient';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
-import type { ProductWithDetails, User } from '@unimart/shared';
+import { createOrderSchema, type ProductWithDetails, type User } from '@unimart/shared';
 
 interface ProductDisplay {
   id: number;
@@ -175,17 +176,25 @@ const Checkout: React.FC = () => {
         ? product.location
         : buyerContact.campus || '校内送货上门，具体地点请在聊天中确认';
 
+    const parsed = createOrderSchema.safeParse({
+      productId: product.id,
+      meetLocation,
+      contactPhone: buyerContact.phone,
+      contactName: buyerContact.name,
+      remark: `tradeMethod=${tradeMethod};paymentMethod=${paymentMethod}`,
+    });
+    if (!parsed.success) {
+      setSubmitError(parsed.error.issues[0]?.message || '请完善下单联系信息');
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError('');
     try {
-      const res = await orderApi.create({
-        productId: product.id,
-        meetLocation,
-        contactPhone: buyerContact.phone,
-        contactName: buyerContact.name,
-        remark: `tradeMethod=${tradeMethod};paymentMethod=${paymentMethod}`,
-      });
+      const res = await orderApi.create(parsed.data);
       if (res.success && res.data) {
+        void appQueryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
+        void appQueryClient.invalidateQueries({ queryKey: queryKeys.products.all });
         navigate(res.data.id ? `/order-success?orderId=${res.data.id}` : '/order-success');
       } else {
         setSubmitError(res.message || '提交订单失败，请稍后重试');

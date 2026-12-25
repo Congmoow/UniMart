@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FileText, GraduationCap, MapPin, School, User, X } from 'lucide-react';
+import { updateProfileSchema } from '@unimart/shared';
 import { fileApi, userApi } from '../api';
 import { mergeUpdatedProfile, type ProfileContainer } from '../lib/profile-update';
 
@@ -111,6 +112,21 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
+
+    const parsed = updateProfileSchema.safeParse({
+      name: formData.name,
+      studentId: formData.studentId.trim() || undefined,
+      major: formData.major,
+      grade: formData.grade,
+      campus: formData.campus,
+      bio: formData.bio,
+      avatarUrl: formData.avatarUrl,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message || '请检查个人资料输入');
+      return;
+    }
+
     setLoading(true);
 
     try {

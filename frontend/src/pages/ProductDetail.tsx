@@ -1,4 +1,5 @@
 ﻿import React, { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Navbar from '../components/Navbar';
 import AuthModal from '../components/AuthModal';
 import { useParams, Link, useNavigate } from 'react-router-dom';
@@ -15,6 +16,8 @@ import {
 import { productApi, chatApi, favoriteApi } from '../api';
 import { invalidateFavoriteIdsCache } from '../components/ProductCard';
 import { isAuthenticated } from '../lib/auth';
+import { notify } from '../lib/notify';
+import { queryKeys } from '../lib/queryClient';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 import type { ProductWithDetails } from '@unimart/shared';
 
@@ -55,70 +58,65 @@ interface ProductDetailState {
   };
 }
 
+const mapProductDetail = (rawProduct: ProductWithDetails): ProductDetailState => {
+  const images = rawProduct.images.length
+    ? rawProduct.images.map((image) => image.url)
+    : ['https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800'];
+  const sellerAvatar =
+    getUserAvatarUrl(
+      rawProduct.seller,
+      `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
+        String(rawProduct.sellerId || rawProduct.seller?.studentId || rawProduct.id),
+      )}`,
+    ) || '';
+
+  return {
+    id: rawProduct.id,
+    title: rawProduct.title,
+    price: rawProduct.price,
+    originalPrice: rawProduct.originalPrice,
+    description: rawProduct.description,
+    images,
+    location: rawProduct.location || '校内',
+    timeAgo: formatTimeFromString(rawProduct.createdAt),
+    viewCount: rawProduct.viewCount ?? 0,
+    seller: {
+      id: rawProduct.sellerId,
+      name: getUserDisplayName(rawProduct.seller, '同学'),
+      major: rawProduct.seller?.profile?.major || '在校学生',
+      credit: '信用良好',
+      avatar: sellerAvatar,
+    },
+  };
+};
+
 const ProductDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const [product, setProduct] = useState<ProductDetailState | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string>('');
+  const productId = Number(id);
+  const queryClient = useQueryClient();
   const [isFavorite, setIsFavorite] = useState<boolean>(false);
   const [favoriteTip, setFavoriteTip] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [authRefreshTick, setAuthRefreshTick] = useState<number>(0);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const loadDetail = async () => {
-      if (!id) return;
-
-      try {
-        setLoading(true);
-        setError('');
-        const res = await productApi.getDetail(Number(id));
-        if (res.success) {
-          const rawProduct: ProductWithDetails = res.data;
-          const images = rawProduct.images.length
-            ? rawProduct.images.map((image) => image.url)
-            : [
-                'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800',
-              ];
-          const sellerAvatar =
-            getUserAvatarUrl(
-              rawProduct.seller,
-              `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(
-                String(rawProduct.sellerId || rawProduct.seller?.studentId || rawProduct.id),
-              )}`,
-            ) || '';
-
-          setProduct({
-            id: rawProduct.id,
-            title: rawProduct.title,
-            price: rawProduct.price,
-            originalPrice: rawProduct.originalPrice,
-            description: rawProduct.description,
-            images,
-            location: rawProduct.location || '校内',
-            timeAgo: formatTimeFromString(rawProduct.createdAt),
-            viewCount: rawProduct.viewCount ?? 0,
-            seller: {
-              id: rawProduct.sellerId,
-              name: getUserDisplayName(rawProduct.seller, '同学'),
-              major: rawProduct.seller?.profile?.major || '在校学生',
-              credit: '信用良好',
-              avatar: sellerAvatar,
-            },
-          });
-        } else {
-          setError(res.message || '加载商品详情失败');
-        }
-      } catch {
-        setError('加载商品详情失败，请稍后重试');
-      } finally {
-        setLoading(false);
+  const {
+    data: product = null,
+    isLoading: loading,
+    error: queryError,
+  } = useQuery<ProductDetailState>({
+    queryKey: queryKeys.products.detail(productId),
+    enabled: Boolean(id) && Number.isFinite(productId) && productId > 0,
+    queryFn: async () => {
+      const res = await productApi.getDetail(productId);
+      if (!res.success) {
+        throw new Error(res.message || '加载商品详情失败');
       }
-    };
+      return mapProductDetail(res.data);
+    },
+  });
 
-    void loadDetail();
-  }, [id]);
+  const error = queryError instanceof Error ? queryError.message : '';
 
   useEffect(() => {
     if (!id) return;
@@ -175,6 +173,7 @@ const ProductDetail: React.FC = () => {
         await favoriteApi.remove(product.id);
       }
       invalidateFavoriteIdsCache();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.favorites.all });
       setFavoriteTip(next ? '已加入收藏' : '已取消收藏');
       window.setTimeout(() => setFavoriteTip(''), 1500);
     } catch (caughtError) {
@@ -199,11 +198,11 @@ const ProductDetail: React.FC = () => {
         const sessionId = res.data.id;
         navigate(sessionId ? `/chat?sessionId=${sessionId}` : '/chat');
       } else {
-        alert(res.message || '发起聊天失败，请稍后重试');
+        notify.error(res.message || '发起聊天失败，请稍后重试');
       }
     } catch (caughtError) {
       console.error('发起聊天失败', caughtError);
-      alert('发起聊天失败，请稍后重试');
+      notify.error('发起聊天失败，请稍后重试');
     }
   };
 

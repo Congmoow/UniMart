@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useState } from 'react';
+﻿import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import Navbar from '../components/Navbar';
 import AuthModal from '../components/AuthModal';
 import Hero from '../components/Hero';
@@ -7,6 +8,7 @@ import { Zap, Shield, RefreshCw, Clock4 } from 'lucide-react';
 import { Logout } from '@icon-park/react';
 import { Link } from 'react-router-dom';
 import { productApi } from '../api';
+import { queryKeys } from '../lib/queryClient';
 import { getUserDisplayName } from '../lib/user-display';
 import type { ProductListItem } from '@unimart/shared';
 import type { LucideIcon } from 'lucide-react';
@@ -89,31 +91,24 @@ const mapToCardProduct = (product: ProductListItem): CardProduct => {
 };
 
 const Home: React.FC = () => {
-  const [latestProducts, setLatestProducts] = useState<ProductListItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
 
-  useEffect(() => {
-    const fetchLatest = async () => {
-      try {
-        setLoading(true);
-        setError('');
-        const res = await productApi.getLatest();
-        if (res.success) {
-          setLatestProducts(res.data || []);
-        } else {
-          setError(res.message || '加载最新商品失败');
-        }
-      } catch {
-        setError('加载最新商品失败，请稍后重试');
-      } finally {
-        setLoading(false);
+  const {
+    data: latestProducts = [],
+    isLoading: loading,
+    error: queryError,
+  } = useQuery<ProductListItem[]>({
+    queryKey: queryKeys.products.latest(),
+    queryFn: async () => {
+      const res = await productApi.getLatest();
+      if (!res.success) {
+        throw new Error(res.message || '加载最新商品失败');
       }
-    };
+      return res.data || [];
+    },
+  });
 
-    fetchLatest();
-  }, []);
+  const error = queryError instanceof Error ? queryError.message : '';
 
   const handleNeedLogin = () => {
     setShowAuthModal(true);

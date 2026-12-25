@@ -36,27 +36,28 @@ The frontend is a client-side React SPA bundled by Vite. All page transitions ha
 └────────────────────────┬────────────────────────────────┘
                          │
 ┌────────────────────────▼────────────────────────────────┐
-│                  App.tsx  (Router)                        │
-│   Route guards: ProtectedRoute | AdminRoute               │
-│   All pages are React.lazy() — code-split per route       │
+│                  App.tsx  (Shell)                        │
+│   ErrorBoundary + QueryClientProvider + GlobalNotifyHost │
+│   Route guards: ProtectedRoute | AdminRoute              │
+│   All pages are React.lazy() — code-split per route      │
 └──────┬────────────────────────────────────────┬──────────┘
        │ pages/                                  │ components/
 ┌──────▼──────────┐                   ┌──────────▼──────────┐
 │  Page Components │                   │  Shared UI Components│
 │  (route-scoped)  │                   │  Navbar, ProductCard │
-│  Home, Market,   │                   │  AuthModal, Toast    │
-│  ProductDetail,  │                   │  EditProductModal …  │
-│  Orders, Admin … │                   └─────────────────────┘
-└──────┬──────────┘
-       │ lib/  +  api/
+│  Home, Market,   │                   │  ErrorBoundary,      │
+│  ProductDetail,  │                   │  GlobalNotifyHost,   │
+│  Orders, Admin … │                   │  admin/* tabs …      │
+└──────┬──────────┘                   └─────────────────────┘
+       │ lib/  +  hooks/  +  api/
 ┌──────▼──────────────────────────────────────────────────┐
-│  lib/auth.ts       Module-level auth session singleton   │
-│  lib/http.ts       Axios instance + interceptors         │
-│  lib/http.ts       → auto-attach Bearer token            │
-│  lib/http.ts       → silent refresh on 401               │
-│  api/index.ts      Typed API request functions           │
-│  lib/utils.ts      General-purpose helpers               │
-│  lib/user-display.ts, product-categories.ts …            │
+│  lib/queryClient.ts TanStack Query client + query keys   │
+│  lib/notify.ts      Global Toast & Confirm event bus     │
+│  lib/auth.ts        Module-level auth session singleton  │
+│  lib/http.ts        Axios instance + 401 silent refresh  │
+│  hooks/useChatSocket.ts WS single-use ticket + backoff   │
+│  api/index.ts       Typed API request functions          │
+│  @unimart/shared    OpenAPI DTOs + runtime Zod schemas   │
 └──────┬──────────────────────────────────────────────────┘
        │ VITE_API_URL  (default /api  →  nginx proxy)
 ┌──────▼──────────────────────────────────────────────────┐
@@ -80,7 +81,7 @@ index.html
 
 ## Routing
 
-All routes are declared in `src/App.tsx` using **React Router v6**.
+All routes are declared in `src/App.tsx` using **React Router v7**.
 
 | Route            | Component       | Guard            |
 | ---------------- | --------------- | ---------------- |
@@ -233,7 +234,7 @@ uploadProductImage(file); // POST /upload/product
 
 ## Pages
 
-Each file in `src/pages/` maps 1-to-1 with a route. Pages own their local data-fetching logic (typically `useEffect` + `useState`), form state, and display logic.
+Each file in `src/pages/` maps 1-to-1 with a route. Core server-state pages (`Home`, `ProductDetail`, `MyFavorites`, `MyOrders`) use **TanStack Query** (`useQuery` / `useMutation` + shared `queryKeys`) for caching, deduplication, and cache invalidation; `Admin` is split into modular tab components under `src/components/admin/`. Form flows (`Publish`, `Checkout`, `EditProductModal`, `EditProfileModal`) validate payloads with runtime Zod schemas from `@unimart/shared`.
 
 | Page            | Responsibility                                            |
 | --------------- | --------------------------------------------------------- |
@@ -260,16 +261,19 @@ Each file in `src/pages/` maps 1-to-1 with a route. Pages own their local data-f
 
 Shared UI components in `src/components/`:
 
-| Component                  | Purpose                                            |
-| -------------------------- | -------------------------------------------------- |
-| `Navbar`                   | Top navigation bar — search, auth state, user menu |
-| `ProductCard`              | Reusable product tile used in listing pages        |
-| `AuthModal`                | Login / register modal form                        |
-| `EditProductModal`         | Modal form to edit an existing product             |
-| `EditProfileModal`         | Modal form to update user profile                  |
-| `Hero`                     | Landing page hero section                          |
-| `LazyLottie`               | Lazy-loaded Lottie animation wrapper               |
-| `Toast` / `ToastContainer` | Ephemeral notification messages                    |
+| Component                  | Purpose                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| `Navbar`                   | Top navigation bar — search, auth state, user menu                            |
+| `ProductCard`              | Reusable product tile used in listing pages                                   |
+| `AuthModal`                | Login / register modal form                                                   |
+| `EditProductModal`         | Modal form to edit an existing product                                        |
+| `EditProfileModal`         | Modal form to update user profile                                             |
+| `Hero`                     | Landing page hero section                                                     |
+| `LazyLottie`               | Lazy-loaded Lottie animation wrapper                                          |
+| `Toast` / `ToastContainer` | Ephemeral notification messages                                               |
+| `GlobalNotifyHost`         | App-level Toast & Confirm modal host (`lib/notify`)                           |
+| `ErrorBoundary`            | Top-level render crash fallback with retry                                    |
+| `admin/*`                  | Modular admin tabs (`Dashboard`, `Users`, `Products`, `Orders`, `Categories`) |
 
 ---
 
@@ -277,8 +281,11 @@ Shared UI components in `src/components/`:
 
 | File                        | Exports                                                                      |
 | --------------------------- | ---------------------------------------------------------------------------- |
+| `lib/queryClient.ts`        | Shared `QueryClient` instance and hierarchical `queryKeys` factory           |
+| `lib/notify.ts`             | Context-free pub/sub `notify.*` toasts and async `confirmAction()` dialog    |
 | `lib/auth.ts`               | Auth session singleton (see [Authentication System](#authentication-system)) |
 | `lib/http.ts`               | Axios wrapper (see [HTTP Layer](#http-layer))                                |
+| `hooks/useChatSocket.ts`    | Short-lived WS ticket handshake + exponential backoff reconnection           |
 | `lib/utils.ts`              | `cn()` — Tailwind class merge helper                                         |
 | `lib/user-display.ts`       | Helpers for rendering user names and avatars                                 |
 | `lib/product-categories.ts` | Static category list and label lookups                                       |
@@ -310,12 +317,14 @@ Global base styles are in `src/index.css`.
 
 ## Key Design Decisions
 
-| Decision                                 | Rationale                                                                                               |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| In-memory access token                   | Prevents XSS token theft; refresh token stays in `httpOnly` cookie                                      |
-| `useSyncExternalStore` for auth          | No Context provider needed; avoids unnecessary re-renders from context propagation                      |
-| Module-level auth singleton              | Simple, predictable, zero dependency on React render cycle for token management                         |
-| Single Axios instance with interceptors  | Centralizes auth attachment and retry logic; all API modules share one configuration                    |
-| `React.lazy()` for all pages             | Keeps initial bundle small; each route chunk loads on demand                                            |
-| No global state library                  | Auth state is the only cross-cutting state; a custom store is sufficient without Redux/Zustand overhead |
-| Zod schemas from `@unimart/shared` | Enforces identical data shapes between frontend and backend at compile time                             |
+| Decision                                | Rationale                                                                                                                           |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| In-memory access token                  | Prevents XSS token theft; refresh token stays in `httpOnly` cookie                                                                  |
+| `useSyncExternalStore` for auth         | No Context provider needed; avoids unnecessary re-renders from context propagation                                                  |
+| Module-level auth singleton             | Simple, predictable, zero dependency on React render cycle for token management                                                     |
+| Single Axios instance with interceptors | Centralizes auth attachment and retry logic; all API modules share one configuration                                                |
+| `React.lazy()` for all pages            | Keeps initial bundle small; each route chunk loads on demand                                                                        |
+| No global state library                 | Auth state uses `useSyncExternalStore`; server cache uses TanStack Query (`@tanstack/react-query`) without Redux/Zustand overhead   |
+| Single-use WebSocket tickets            | `useChatSocket` exchanges JWT for a 30 s Redis ticket (`POST /api/chat/ws-ticket`) so bearer tokens never appear in WS URLs or logs |
+| Global Toast & Confirm bus              | `lib/notify.ts` + `GlobalNotifyHost` eliminate blocking `window.alert()` / `window.confirm()` calls without Context boilerplate     |
+| Zod schemas from `@unimart/shared`      | Enforces identical data shapes at compile time and validates user forms at runtime before hitting the API                           |

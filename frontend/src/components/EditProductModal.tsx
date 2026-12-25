@@ -2,7 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Upload, Trash2, Save, Loader2, ChevronDown } from 'lucide-react';
+import { updateProductSchema } from '@unimart/shared';
 import { fileApi } from '../api';
+import { notify } from '../lib/notify';
 import { PUBLISH_CATEGORY_ORDER, sortCategoriesByPublishOrder } from '../lib/product-categories';
 
 interface Category {
@@ -133,32 +135,40 @@ const EditProductModal: React.FC<EditProductModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim()) {
-      alert('请输入商品标题');
+      notify.warning('请输入商品标题');
       return;
     }
     if (!formData.price || parseFloat(formData.price) <= 0) {
-      alert('请输入有效的价格');
+      notify.warning('请输入有效的价格');
       return;
     }
     if (!formData.location) {
-      alert('请选择发布地点');
+      notify.warning('请选择发布地点');
+      return;
+    }
+
+    const payload = {
+      title: formData.title.trim(),
+      description: formData.description.trim(),
+      price: parseFloat(formData.price),
+      originalPrice: formData.originalPrice ? parseFloat(formData.originalPrice) : null,
+      categoryName: formData.categoryName || null,
+      location: formData.location,
+      images: imageUrls,
+    };
+
+    const parsed = updateProductSchema.safeParse(payload);
+    if (!parsed.success) {
+      notify.warning(parsed.error.issues[0]?.message || '请检查商品信息');
       return;
     }
 
     setLoading(true);
     try {
-      await onSave({
-        title: formData.title,
-        description: formData.description,
-        price: parseFloat(formData.price),
-        originalPrice: formData.originalPrice ? parseFloat(formData.originalPrice) : null,
-        categoryName: formData.categoryName || null,
-        location: formData.location,
-        images: imageUrls,
-      });
+      await onSave(payload);
       onClose();
-    } catch (error) {
-      alert('更新失败，请重试');
+    } catch {
+      notify.error('更新失败，请重试');
     } finally {
       setLoading(false);
     }
@@ -186,14 +196,14 @@ const EditProductModal: React.FC<EditProductModalProps> = ({
         if (imageUrl) {
           setImageUrls((prev) => [...prev, imageUrl]);
         } else {
-          alert('上传成功但未返回图片地址');
+          notify.error('上传成功但未返回图片地址');
         }
       } else {
-        alert(res.message || '上传图片失败');
+        notify.error(res.message || '上传图片失败');
       }
     } catch (error) {
       console.error('上传图片失败', error);
-      alert('上传图片失败，请稍后重试');
+      notify.error('上传图片失败，请稍后重试');
     } finally {
       setUploading(false);
       event.target.value = '';

@@ -5,6 +5,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Send, Image as ImageIcon, Smile, ChevronDown, MessageCircle } from 'lucide-react';
 import { chatApi, fileApi } from '../api';
 import { getCurrentUser } from '../lib/auth';
+import { notify } from '../lib/notify';
 import { useChatSocket } from '../hooks/useChatSocket';
 import type { ChatMessage, ChatMessageWithSender, ChatSessionWithDetails } from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
@@ -219,11 +220,11 @@ const Chat: React.FC = () => {
           // ignore best-effort read receipt errors
         });
       } else {
-        alert(res.message || '加载消息失败');
+        notify.error(res.message || '加载消息失败');
       }
     } catch (caughtError) {
       console.error('加载消息失败', caughtError);
-      alert('加载消息失败，请稍后重试');
+      notify.error('加载消息失败，请稍后重试');
     } finally {
       setLoadingMessages(false);
     }
@@ -250,11 +251,11 @@ const Chat: React.FC = () => {
             await loadMessages(target.id);
           }
         } else {
-          alert(res.message || '加载会话列表失败');
+          notify.error(res.message || '加载会话列表失败');
         }
       } catch (caughtError) {
         console.error('加载会话列表失败', caughtError);
-        alert('加载会话列表失败，请稍后重试');
+        notify.error('加载会话列表失败，请稍后重试');
       } finally {
         setLoadingSessions(false);
       }
@@ -317,11 +318,11 @@ const Chat: React.FC = () => {
           ),
         );
       } else {
-        alert(res.message || '发送消息失败');
+        notify.error(res.message || '发送消息失败');
       }
     } catch (caughtError) {
       console.error('发送消息失败', caughtError);
-      alert('发送消息失败，请稍后重试');
+      notify.error('发送消息失败，请稍后重试');
     } finally {
       setSending(false);
     }
@@ -365,7 +366,7 @@ const Chat: React.FC = () => {
 
       const uploadRes = await fileApi.uploadImage(file, 'chat');
       if (!uploadRes.success || !uploadRes.data?.url) {
-        alert(uploadRes.message || '上传图片失败，请稍后重试');
+        notify.error(uploadRes.message || '上传图片失败，请稍后重试');
         return;
       }
 
@@ -386,11 +387,11 @@ const Chat: React.FC = () => {
           ),
         );
       } else {
-        alert(sendRes.message || '发送图片失败');
+        notify.error(sendRes.message || '发送图片失败');
       }
     } catch (caughtError) {
       console.error('发送图片失败', caughtError);
-      alert('发送图片失败，请稍后重试');
+      notify.error('发送图片失败，请稍后重试');
     } finally {
       setSending(false);
     }
@@ -424,12 +425,12 @@ const Chat: React.FC = () => {
           );
         }
       } else {
-        alert(res.message || '撤回失败，请稍后重试');
+        notify.error(res.message || '撤回失败，请稍后重试');
       }
     } catch (caughtError: unknown) {
       console.error('撤回消息失败', caughtError);
       const errorLike = caughtError as ApiErrorLike;
-      alert(errorLike.response?.data?.message || '撤回失败，可能已超过可撤回时间');
+      notify.error(errorLike.response?.data?.message || '撤回失败，可能已超过可撤回时间');
     }
   };
 

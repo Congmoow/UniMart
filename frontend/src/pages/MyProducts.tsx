@@ -3,11 +3,18 @@ import Navbar from '../components/Navbar';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Package, Clock, Eye, Edit, Trash2, Plus, Search, MoreVertical } from 'lucide-react';
 import { userApi, productApi } from '../api';
+import { confirmAction, notify } from '../lib/notify';
 import { Link, useNavigate } from 'react-router-dom';
 import EditProductModal from '../components/EditProductModal';
 import LazyLottie from '../components/LazyLottie';
 import loaderCat from '../assets/Loader-cat.json';
-import type { Category, ProductListItem, ProductStatus, ProductWithDetails, UpdateProductRequest } from '@unimart/shared';
+import type {
+  Category,
+  ProductListItem,
+  ProductStatus,
+  ProductWithDetails,
+  UpdateProductRequest,
+} from '@unimart/shared';
 
 const formatTime = (timeStr: string | Date): string => {
   if (!timeStr) return '';
@@ -107,11 +114,11 @@ const MyProducts: FC = () => {
         setEditingProduct(res.data);
         setShowEditModal(true);
       } else {
-        alert(res.message || '加载商品详情失败');
+        notify.error(res.message || '加载商品详情失败');
       }
     } catch (caughtError) {
       console.error('加载商品详情失败', caughtError);
-      alert('加载商品详情失败，请稍后重试');
+      notify.error('加载商品详情失败，请稍后重试');
     }
   };
 
@@ -135,21 +142,26 @@ const MyProducts: FC = () => {
   };
 
   const handleDelete = async (product: ProductListItem) => {
-    const confirmText = '确认删除该商品？删除后将不再显示在列表中。';
-    if (!window.confirm(confirmText)) return;
+    const confirmed = await confirmAction({
+      title: '确认删除商品',
+      description: '确认删除该商品？删除后将不再显示在列表中。',
+      confirmText: '确认删除',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
 
     setDeletingId(product.id);
     try {
       const res = await productApi.delete(product.id);
       if (res.success) {
         setProducts((prev) => prev.filter((item) => item.id !== product.id));
-        alert('商品已删除');
+        notify.success('商品已删除');
       } else {
-        alert(res.message || '删除商品失败');
+        notify.error(res.message || '删除商品失败');
       }
     } catch (caughtError) {
       console.error('删除商品失败', caughtError);
-      alert('删除商品失败，请稍后重试');
+      notify.error('删除商品失败，请稍后重试');
     } finally {
       setDeletingId(null);
       setShowActionMenu(null);
@@ -183,7 +195,12 @@ const MyProducts: FC = () => {
                 管理你发布的所有商品，查看状态和浏览数据。
               </motion.p>
               <div className="w-40 h-40 absolute -top-24 left-56 z-10">
-                <LazyLottie animationData={loaderCat} loop autoplay style={{ width: '100%', height: '100%' }} />
+                <LazyLottie
+                  animationData={loaderCat}
+                  loop
+                  autoplay
+                  style={{ width: '100%', height: '100%' }}
+                />
               </div>
             </div>
           </div>
@@ -236,11 +253,18 @@ const MyProducts: FC = () => {
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {[1, 2, 3, 4].map((index) => (
-              <div key={index} className="bg-white rounded-2xl h-80 animate-pulse shadow-sm border border-slate-100"></div>
+              <div
+                key={index}
+                className="bg-white rounded-2xl h-80 animate-pulse shadow-sm border border-slate-100"
+              ></div>
             ))}
           </div>
         ) : filteredProducts.length > 0 ? (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
+          >
             {filteredProducts.map((product, index) => (
               <motion.div
                 key={product.id}
@@ -283,7 +307,9 @@ const MyProducts: FC = () => {
                   </p>
 
                   <div className="flex items-center justify-between pt-4 border-t border-slate-50">
-                    <span className="text-xl font-bold text-red-500 font-mono">¥{product.price}</span>
+                    <span className="text-xl font-bold text-red-500 font-mono">
+                      ¥{product.price}
+                    </span>
                     <div className="flex items-center gap-2">
                       <div className="flex items-center text-slate-400 text-xs gap-3">
                         <span className="flex items-center gap-1" title="发布时间">
@@ -320,7 +346,8 @@ const MyProducts: FC = () => {
                               onClick={() => handleToggleStatus(product)}
                               className="w-full px-4 py-2 text-left text-sm hover:bg-blue-50 text-slate-700 flex items-center gap-2"
                             >
-                              <Package size={14} /> {product.status === 'ON_SALE' ? '标记已售' : '重新上架'}
+                              <Package size={14} />{' '}
+                              {product.status === 'ON_SALE' ? '标记已售' : '重新上架'}
                             </button>
                             <div className="h-px bg-slate-100 my-1" />
                             <button
@@ -389,13 +416,17 @@ const MyProducts: FC = () => {
             >
               <button
                 className="absolute top-3 right-3 text-slate-400 hover:text-slate-600 text-sm"
-                onClick={() => !confirmLoading && (setConfirmingProduct(null), setConfirmNewStatus(null))}
+                onClick={() =>
+                  !confirmLoading && (setConfirmingProduct(null), setConfirmNewStatus(null))
+                }
               >
                 关闭
               </button>
 
               <div className="flex items-center gap-3 mb-4">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${confirmNewStatus === 'SOLD' ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
+                <div
+                  className={`w-10 h-10 rounded-full flex items-center justify-center ${confirmNewStatus === 'SOLD' ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}
+                >
                   <Package size={20} />
                 </div>
                 <div className="text-left">
@@ -411,10 +442,13 @@ const MyProducts: FC = () => {
               </div>
 
               <div className="bg-slate-50 rounded-2xl px-4 py-3 text-left text-sm text-slate-600 mb-4">
-                <div className="line-clamp-1 font-medium text-slate-900 mb-1">{confirmingProduct.title}</div>
+                <div className="line-clamp-1 font-medium text-slate-900 mb-1">
+                  {confirmingProduct.title}
+                </div>
                 <div className="flex justify-between text-xs text-slate-500">
                   <span>
-                    价格：<span className="font-semibold text-slate-900">¥{confirmingProduct.price}</span>
+                    价格：
+                    <span className="font-semibold text-slate-900">¥{confirmingProduct.price}</span>
                   </span>
                   {confirmingProduct.createdAt && (
                     <span>{new Date(confirmingProduct.createdAt).toLocaleDateString('zh-CN')}</span>
@@ -422,12 +456,16 @@ const MyProducts: FC = () => {
                 </div>
               </div>
 
-              {confirmError && <div className="mb-3 text-xs text-red-500 text-left">{confirmError}</div>}
+              {confirmError && (
+                <div className="mb-3 text-xs text-red-500 text-left">{confirmError}</div>
+              )}
 
               <div className="flex justify-end gap-3 mt-4">
                 <button
                   className="px-4 py-2 rounded-full bg-slate-100 text-slate-600 text-sm font-medium hover:bg-slate-200 transition-colors"
-                  onClick={() => !confirmLoading && (setConfirmingProduct(null), setConfirmNewStatus(null))}
+                  onClick={() =>
+                    !confirmLoading && (setConfirmingProduct(null), setConfirmNewStatus(null))
+                  }
                 >
                   再想想
                 </button>
@@ -439,14 +477,17 @@ const MyProducts: FC = () => {
                     try {
                       setConfirmLoading(true);
                       setConfirmError('');
-                      const res = await productApi.updateStatus(confirmingProduct.id, confirmNewStatus);
+                      const res = await productApi.updateStatus(
+                        confirmingProduct.id,
+                        confirmNewStatus,
+                      );
                       if (res.success) {
                         setProducts((prev) =>
                           prev.map((product) =>
                             product.id === confirmingProduct.id
                               ? { ...product, status: confirmNewStatus }
-                              : product
-                          )
+                              : product,
+                          ),
                         );
                         setConfirmingProduct(null);
                         setConfirmNewStatus(null);
@@ -461,7 +502,11 @@ const MyProducts: FC = () => {
                     }
                   }}
                 >
-                  {confirmLoading ? '处理中...' : confirmNewStatus === 'SOLD' ? '标记已售' : '重新上架'}
+                  {confirmLoading
+                    ? '处理中...'
+                    : confirmNewStatus === 'SOLD'
+                      ? '标记已售'
+                      : '重新上架'}
                 </button>
               </div>
             </motion.div>

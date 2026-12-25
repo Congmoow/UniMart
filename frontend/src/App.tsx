@@ -1,6 +1,10 @@
 import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { lazy, ReactNode, Suspense, useEffect } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { restoreAuthSession, useAuthSession } from './lib/auth';
+import { appQueryClient } from './lib/queryClient';
+import ErrorBoundary from './components/ErrorBoundary';
+import GlobalNotifyHost from './components/GlobalNotifyHost';
 
 const Home = lazy(() => import('./pages/Home'));
 const Marketplace = lazy(() => import('./pages/Marketplace'));
@@ -80,92 +84,97 @@ function App() {
   }, []);
 
   return (
-    <Router>
-      <Suspense fallback={<AppFallback />}>
-        <ScrollToTop />
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/market" element={<Marketplace />} />
-          <Route path="/search" element={<SearchResults />} />
-          <Route path="/product/:id" element={<ProductDetail />} />
-          <Route
-            path="/publish"
-            element={
-              <ProtectedRoute>
-                <Publish />
-              </ProtectedRoute>
-            }
-          />
-          <Route path="/user/:id" element={<UserProfile />} />
-          <Route
-            path="/checkout/:id"
-            element={
-              <ProtectedRoute>
-                <Checkout />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/order-success"
-            element={
-              <ProtectedRoute>
-                <OrderSuccess />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/order/:id"
-            element={
-              <ProtectedRoute>
-                <OrderDetail />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/my-products"
-            element={
-              <ProtectedRoute>
-                <MyProducts />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/my-orders"
-            element={
-              <ProtectedRoute>
-                <MyOrders />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/my-favorites"
-            element={
-              <ProtectedRoute>
-                <MyFavorites />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/chat"
-            element={
-              <ProtectedRoute>
-                <Chat />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <AdminRoute>
-                <Admin />
-              </AdminRoute>
-            }
-          />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </Suspense>
-    </Router>
+    <ErrorBoundary>
+      <QueryClientProvider client={appQueryClient}>
+        <GlobalNotifyHost />
+        <Router>
+          <Suspense fallback={<AppFallback />}>
+            <ScrollToTop />
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/market" element={<Marketplace />} />
+              <Route path="/search" element={<SearchResults />} />
+              <Route path="/product/:id" element={<ProductDetail />} />
+              <Route
+                path="/publish"
+                element={
+                  <ProtectedRoute>
+                    <Publish />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="/user/:id" element={<UserProfile />} />
+              <Route
+                path="/checkout/:id"
+                element={
+                  <ProtectedRoute>
+                    <Checkout />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/order-success"
+                element={
+                  <ProtectedRoute>
+                    <OrderSuccess />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/order/:id"
+                element={
+                  <ProtectedRoute>
+                    <OrderDetail />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/my-products"
+                element={
+                  <ProtectedRoute>
+                    <MyProducts />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/my-orders"
+                element={
+                  <ProtectedRoute>
+                    <MyOrders />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/my-favorites"
+                element={
+                  <ProtectedRoute>
+                    <MyFavorites />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/chat"
+                element={
+                  <ProtectedRoute>
+                    <Chat />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <AdminRoute>
+                    <Admin />
+                  </AdminRoute>
+                }
+              />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
+        </Router>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

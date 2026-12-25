@@ -1,4 +1,5 @@
-﻿import { useState, useEffect, FC } from 'react';
+﻿import { useState, FC } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Navbar from '../components/Navbar';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -15,6 +16,8 @@ import {
 import { useNavigate } from 'react-router-dom';
 import type { OrderStatus, OrderWithDetails } from '@unimart/shared';
 import { orderApi, chatApi } from '../api';
+import { notify } from '../lib/notify';
+import { queryKeys } from '../lib/queryClient';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 
 interface StatusConfig {
@@ -47,7 +50,7 @@ const getCounterparty = (order: OrderWithDetails, isBuy: boolean) => {
   const avatar =
     getUserAvatarUrl(
       otherUser,
-      `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(seed))}`
+      `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(seed))}`,
     ) || '';
 
   return { otherName, avatar };
@@ -71,9 +74,6 @@ const getStatusConfig = (status: OrderStatus | string): StatusConfig => {
 const MyOrders: FC = () => {
   const [activeTab, setActiveTab] = useState<'BUY' | 'SELL'>('BUY');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
-  const [orders, setOrders] = useState<OrderWithDetails[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string>('');
   const [confirmingOrder, setConfirmingOrder] = useState<OrderWithDetails | null>(null);
   const [confirmLoading, setConfirmLoading] = useState<boolean>(false);
   const [confirmError, setConfirmError] = useState<string>('');
@@ -81,28 +81,26 @@ const MyOrders: FC = () => {
   const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
   const [cancelTarget, setCancelTarget] = useState<OrderWithDetails | null>(null);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  useEffect(() => {
-    const loadOrders = async () => {
-      try {
-        setLoading(true);
-        setError('');
-        const status = selectedStatus === 'ALL' ? undefined : selectedStatus;
-        const res = await orderApi.getMyOrders(activeTab, status);
-        if (res.success) {
-          setOrders(res.data || []);
-        } else {
-          setError(res.message || '加载订单失败');
-        }
-      } catch {
-        setError('加载订单失败，请稍后重试');
-      } finally {
-        setLoading(false);
+  const ordersQueryKey = queryKeys.orders.mine(activeTab, selectedStatus);
+  const {
+    data: orders = [],
+    isLoading: loading,
+    error: queryError,
+  } = useQuery<OrderWithDetails[]>({
+    queryKey: ordersQueryKey,
+    queryFn: async () => {
+      const status = selectedStatus === 'ALL' ? undefined : selectedStatus;
+      const res = await orderApi.getMyOrders(activeTab, status);
+      if (!res.success) {
+        throw new Error(res.message || '加载订单失败');
       }
-    };
+      return res.data || [];
+    },
+  });
 
-    loadOrders();
-  }, [activeTab, selectedStatus]);
+  const error = queryError instanceof Error ? queryError.message : '';
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
@@ -188,7 +186,9 @@ const MyOrders: FC = () => {
                         <span className="w-1 h-1 bg-slate-300 rounded-full" />
                         <span>{new Date(order.createdAt).toLocaleString('zh-CN')}</span>
                       </div>
-                      <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${statusCfg.bg} ${statusCfg.color}`}>
+                      <div
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${statusCfg.bg} ${statusCfg.color}`}
+                      >
                         <StatusIcon size={14} />
                         <span className="text-xs font-bold">{statusCfg.label}</span>
                       </div>
@@ -206,7 +206,9 @@ const MyOrders: FC = () => {
                       <div className="flex-1 flex flex-col justify-between">
                         <div>
                           <div className="flex justify-between items-start mb-2">
-                            <h3 className="text-lg font-bold text-slate-900 line-clamp-1">{productTitle}</h3>
+                            <h3 className="text-lg font-bold text-slate-900 line-clamp-1">
+                              {productTitle}
+                            </h3>
                             <span className="text-lg font-bold text-slate-900">¥{orderAmount}</span>
                           </div>
 
@@ -314,13 +316,18 @@ const MyOrders: FC = () => {
                 </div>
                 <div className="flex justify-between text-xs text-slate-500">
                   <span>
-                    金额：<span className="font-semibold text-slate-900">¥{getOrderAmount(confirmingOrder)}</span>
+                    金额：
+                    <span className="font-semibold text-slate-900">
+                      ¥{getOrderAmount(confirmingOrder)}
+                    </span>
                   </span>
                   <span>{new Date(confirmingOrder.createdAt).toLocaleString('zh-CN')}</span>
                 </div>
               </div>
 
-              {confirmError && <div className="mb-3 text-xs text-red-500 text-left">{confirmError}</div>}
+              {confirmError && (
+                <div className="mb-3 text-xs text-red-500 text-left">{confirmError}</div>
+              )}
 
               <div className="flex justify-end gap-3 mt-4">
                 <button
@@ -339,13 +346,14 @@ const MyOrders: FC = () => {
                       setConfirmError('');
                       const res = await orderApi.complete(confirmingOrder.id);
                       if (res.success && res.data) {
-                        setOrders((prev) =>
+                        queryClient.setQueryData<OrderWithDetails[]>(ordersQueryKey, (prev = []) =>
                           prev.map((currentOrder) =>
                             currentOrder.id === confirmingOrder.id
                               ? { ...currentOrder, status: res.data.status }
-                              : currentOrder
-                          )
+                              : currentOrder,
+                          ),
                         );
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
                         setConfirmingOrder(null);
                       } else {
                         setConfirmError(res.message || '确认收货失败，请稍后重试');
@@ -406,13 +414,14 @@ const MyOrders: FC = () => {
                       setCancelLoading(cancelTarget.id);
                       const res = await orderApi.cancel(cancelTarget.id);
                       if (res.success && res.data) {
-                        setOrders((prev) =>
+                        queryClient.setQueryData<OrderWithDetails[]>(ordersQueryKey, (prev = []) =>
                           prev.map((currentOrder) =>
                             currentOrder.id === cancelTarget.id
                               ? { ...currentOrder, status: res.data.status }
-                              : currentOrder
-                          )
+                              : currentOrder,
+                          ),
                         );
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
                         if (cancelTarget.productId) {
                           try {
                             const chatRes = await chatApi.startChat(cancelTarget.productId);
@@ -429,10 +438,10 @@ const MyOrders: FC = () => {
                         setShowCancelModal(false);
                         setCancelTarget(null);
                       } else {
-                        alert(res.message || '取消订单失败');
+                        notify.error(res.message || '取消订单失败');
                       }
                     } catch {
-                      alert('取消订单失败，请稍后重试');
+                      notify.error('取消订单失败，请稍后重试');
                     } finally {
                       setCancelLoading(null);
                     }
@@ -455,5 +464,3 @@ const MyOrders: FC = () => {
 };
 
 export default MyOrders;
-
-

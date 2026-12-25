@@ -4,6 +4,7 @@ import { CheckCircle2, MessageCircle, ArrowRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { orderApi, chatApi } from '../api';
+import { notify } from '../lib/notify';
 import type { OrderWithDetails } from '@unimart/shared';
 
 const OrderSuccess: React.FC = () => {
@@ -49,11 +50,11 @@ const OrderSuccess: React.FC = () => {
       if (res.success && res.data) {
         navigate(res.data.id ? `/chat?sessionId=${res.data.id}` : '/chat');
       } else {
-        alert(res.message || '发起聊天失败，请稍后重试');
+        notify.error(res.message || '发起聊天失败，请稍后重试');
       }
     } catch (caughtError) {
       console.error('发起聊天失败', caughtError);
-      alert('发起聊天失败，请稍后重试');
+      notify.error('发起聊天失败，请稍后重试');
     }
   };
 

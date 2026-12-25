@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { orderApi, chatApi } from '../api';
 import { getCurrentUser } from '../lib/auth';
+import { notify } from '../lib/notify';
 import type { OrderStatus, OrderWithDetails } from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 
@@ -215,11 +216,11 @@ const OrderDetail: React.FC = () => {
       if (res.success && res.data) {
         setOrder((prev) => (prev ? { ...prev, status: res.data.status } : null));
       } else {
-        alert(res.message || '发货失败');
+        notify.error(res.message || '发货失败');
       }
     } catch (caughtError) {
       console.error('发货失败', caughtError);
-      alert('发货失败，请稍后重试');
+      notify.error('发货失败，请稍后重试');
     } finally {
       setShipLoading(false);
     }
@@ -233,11 +234,11 @@ const OrderDetail: React.FC = () => {
       if (res.success && res.data) {
         setOrder((prev) => (prev ? { ...prev, status: res.data.status } : null));
       } else {
-        alert(res.message || '确认收货失败');
+        notify.error(res.message || '确认收货失败');
       }
     } catch (caughtError) {
       console.error('确认收货失败', caughtError);
-      alert('确认收货失败，请稍后重试');
+      notify.error('确认收货失败，请稍后重试');
     } finally {
       setConfirmLoading(false);
     }
@@ -265,11 +266,11 @@ const OrderDetail: React.FC = () => {
         }
         setShowCancelModal(false);
       } else {
-        alert(res.message || '取消订单失败');
+        notify.error(res.message || '取消订单失败');
       }
     } catch (caughtError) {
       console.error('取消订单失败', caughtError);
-      alert('取消订单失败，请稍后重试');
+      notify.error('取消订单失败，请稍后重试');
     } finally {
       setCancelLoading(false);
     }

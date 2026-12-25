@@ -10,8 +10,14 @@ import { useNavigate } from 'react-router-dom';
 import { productApi, fileApi } from '../api';
 import { isAuthenticated } from '../lib/auth';
 import { isUnauthorizedResponseError } from '../lib/http';
+import { appQueryClient, queryKeys } from '../lib/queryClient';
 import { PUBLISH_CATEGORY_ORDER, sortCategoriesByPublishOrder } from '../lib/product-categories';
-import type { ApiResponse, CreateProductRequest, UploadResponse } from '@unimart/shared';
+import {
+  createProductSchema,
+  type ApiResponse,
+  type CreateProductRequest,
+  type UploadResponse,
+} from '@unimart/shared';
 
 const CAMPUS_OPTIONS = ['下沙校区', '南浔校区'];
 
@@ -132,24 +138,8 @@ const Publish: FC = () => {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!title.trim()) {
-      setError('请输入商品标题');
-      return;
-    }
-    if (!description.trim()) {
-      setError('请输入商品描述');
-      return;
-    }
-    if (!price || Number(price) <= 0) {
-      setError('请输入有效的价格');
-      return;
-    }
     if (!category) {
       setError('请选择商品分类');
-      return;
-    }
-    if (!location) {
-      setError('请选择发布地点');
       return;
     }
     if (images.some((image) => image.uploading)) {
@@ -157,23 +147,38 @@ const Publish: FC = () => {
       return;
     }
 
+    const imageUrls = images.filter((image) => image.url).map((image) => image.url);
+    const parsed = createProductSchema.safeParse({
+      title,
+      description,
+      price,
+      originalPrice: originalPrice ? Number(originalPrice) : null,
+      categoryName: category || null,
+      location,
+      images: imageUrls,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message || '请检查商品信息');
+      return;
+    }
+
     setError('');
     setSubmitting(true);
 
     try {
-      const imageUrls = images.filter((image) => image.url).map((image) => image.url);
       const payload: CreateProductRequest = {
-        title,
-        description,
-        price: Number(price),
-        originalPrice: originalPrice ? Number(originalPrice) : null,
-        categoryName: category || null,
-        location: location || '校内',
-        images: imageUrls,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        price: parsed.data.price,
+        originalPrice: parsed.data.originalPrice ?? null,
+        categoryName: parsed.data.categoryName ?? null,
+        location: parsed.data.location,
+        images: parsed.data.images,
       };
 
       const res = await productApi.create(payload);
       if (res.success && res.data?.id) {
+        void appQueryClient.invalidateQueries({ queryKey: queryKeys.products.all });
         navigate(`/product/${res.data.id}`);
       } else {
         setError(res.message || '发布失败，请稍后重试');

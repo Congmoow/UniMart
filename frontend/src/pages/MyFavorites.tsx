@@ -1,10 +1,13 @@
-﻿import { useEffect, useState, FC } from 'react';
+﻿import { FC } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Navbar from '../components/Navbar';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, MapPin, Trash2, ShoppingCart } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { favoriteApi } from '../api';
 import { invalidateFavoriteIdsCache } from '../components/ProductCard';
+import { notify } from '../lib/notify';
+import { queryKeys } from '../lib/queryClient';
 import { getUserDisplayName } from '../lib/user-display';
 import type { FavoriteWithProduct } from '@unimart/shared';
 
@@ -23,59 +26,63 @@ interface FavoriteItem {
 
 const MyFavorites: FC = () => {
   const navigate = useNavigate();
-  const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string>('');
+  const queryClient = useQueryClient();
 
-  const loadFavorites = async () => {
-    try {
-      setLoading(true);
-      setError('');
+  const {
+    data: favorites = [],
+    isLoading: loading,
+    error: queryError,
+  } = useQuery<FavoriteItem[]>({
+    queryKey: queryKeys.favorites.mine(),
+    queryFn: async () => {
       const res = await favoriteApi.listMy();
-      if (res.success) {
-        const list = res.data || [];
-        const mapped: FavoriteItem[] = list.map((item: FavoriteWithProduct) => {
-          const product = item.product;
-          const imageUrl = product.images?.[0]?.url || 'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800';
-
-          return {
-            id: product.id,
-            title: product.title,
-            price: product.price,
-            image: imageUrl,
-            location: product.location || '校内',
-            seller: {
-              name: getUserDisplayName(product.seller, '同学'),
-              avatar:
-                product.seller?.avatar ||
-                `https://api.dicebear.com/7.x/avataaars/svg?seed=${product.sellerId || product.id}`,
-            },
-            originalPrice: product.originalPrice || undefined,
-          };
-        });
-        setFavorites(mapped);
-      } else {
-        setError(res.message || '加载收藏列表失败');
+      if (!res.success) {
+        throw new Error(res.message || '加载收藏列表失败');
       }
-    } catch {
-      setError('加载收藏列表失败，请稍后重试');
-    } finally {
-      setLoading(false);
-    }
-  };
+      const list = res.data || [];
+      return list.map((item: FavoriteWithProduct) => {
+        const product = item.product;
+        const imageUrl =
+          product.images?.[0]?.url ||
+          'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800';
 
-  useEffect(() => {
-    void loadFavorites();
-  }, []);
+        return {
+          id: product.id,
+          title: product.title,
+          price: product.price,
+          image: imageUrl,
+          location: product.location || '校内',
+          seller: {
+            name: getUserDisplayName(product.seller, '同学'),
+            avatar:
+              product.seller?.avatar ||
+              `https://api.dicebear.com/7.x/avataaars/svg?seed=${product.sellerId || product.id}`,
+          },
+          originalPrice: product.originalPrice || undefined,
+        };
+      });
+    },
+  });
+
+  const error = queryError instanceof Error ? queryError.message : '';
+
+  const removeMutation = useMutation({
+    mutationFn: (productId: number) => favoriteApi.remove(productId),
+    onSuccess: (_data, productId) => {
+      queryClient.setQueryData<FavoriteItem[]>(queryKeys.favorites.mine(), (prev = []) =>
+        prev.filter((item) => item.id !== productId),
+      );
+      invalidateFavoriteIdsCache();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.favorites.all });
+    },
+    onError: (caughtError) => {
+      console.error('取消收藏失败', caughtError);
+      notify.error('取消收藏失败，请稍后重试');
+    },
+  });
 
   const handleRemove = async (productId: number) => {
-    try {
-      await favoriteApi.remove(productId);
-      setFavorites((prev) => prev.filter((item) => item.id !== productId));
-      invalidateFavoriteIdsCache();
-    } catch (caughtError) {
-      console.error('取消收藏失败', caughtError);
-    }
+    await removeMutation.mutateAsync(productId).catch(() => {});
   };
 
   return (
@@ -113,7 +120,10 @@ const MyFavorites: FC = () => {
             正在加载收藏的商品...
           </div>
         ) : favorites.length > 0 ? (
-          <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <motion.div
+            layout
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
+          >
             <AnimatePresence>
               {favorites.map((item) => (
                 <motion.div
@@ -153,18 +163,28 @@ const MyFavorites: FC = () => {
                     </div>
 
                     <div className="flex items-baseline gap-2 mb-4">
-                      <span className="text-2xl font-bold text-rose-500 font-mono">¥{item.price}</span>
+                      <span className="text-2xl font-bold text-rose-500 font-mono">
+                        ¥{item.price}
+                      </span>
                       {item.originalPrice && (
-                        <span className="text-sm text-slate-400 line-through decoration-slate-300">¥{item.originalPrice}</span>
+                        <span className="text-sm text-slate-400 line-through decoration-slate-300">
+                          ¥{item.originalPrice}
+                        </span>
                       )}
                     </div>
 
                     <div className="flex items-center justify-between pt-4 border-t border-slate-50">
                       <div className="flex items-center gap-2">
                         <div className="w-6 h-6 rounded-full bg-slate-100 overflow-hidden">
-                          <img src={item.seller.avatar} alt="" className="w-full h-full object-cover" />
+                          <img
+                            src={item.seller.avatar}
+                            alt=""
+                            className="w-full h-full object-cover"
+                          />
                         </div>
-                        <span className="text-xs text-slate-500 font-medium">{item.seller.name}</span>
+                        <span className="text-xs text-slate-500 font-medium">
+                          {item.seller.name}
+                        </span>
                       </div>
                       <div className="flex items-center gap-1 text-xs text-slate-400 bg-slate-50 px-2 py-1 rounded-full">
                         <MapPin size={10} />

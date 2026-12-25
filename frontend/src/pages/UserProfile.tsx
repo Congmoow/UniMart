@@ -14,6 +14,7 @@ import {
   useAuthSession,
 } from '../lib/auth';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
+import { notify } from '../lib/notify';
 import type { ProfileContainer } from '../lib/profile-update';
 import type { ProductListItem, User, UserProfile as UserProfileType } from '@unimart/shared';
 import welcomeSvg from '../assets/welcome.svg';
@@ -185,7 +186,7 @@ const UserProfile: React.FC = () => {
 
     const targetProduct = products[0];
     if (!targetProduct) {
-      window.alert('该用户当前没有可联系的商品。');
+      notify.warning('该用户当前没有可联系的商品。');
       return;
     }
 
@@ -196,9 +197,9 @@ const UserProfile: React.FC = () => {
         return;
       }
 
-      window.alert(response.message || '打开聊天失败，请稍后重试');
+      notify.error(response.message || '打开聊天失败，请稍后重试');
     } catch {
-      window.alert('打开聊天失败，请稍后重试');
+      notify.error('打开聊天失败，请稍后重试');
     }
   };
 

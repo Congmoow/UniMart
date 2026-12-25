@@ -32,11 +32,12 @@ out/
 frontend/dist/
 frontend/build/
 
-# Go service binaries
+# Go service binaries & workspace checksums
 worker/image-worker
 worker/image-worker.exe
 api/api.exe
 realtime/realtime.exe
+go.work.sum
 
 # ==========================================
 # Environment Variables
