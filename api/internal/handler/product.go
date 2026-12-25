@@ -15,71 +15,12 @@ import (
 )
 
 type ProductHandler struct {
-	store  store.Store
+	store  store.ProductStore
 	search *search.Client
 }
 
-func NewProductHandler(s store.Store, searchClient *search.Client) *ProductHandler {
+func NewProductHandler(s store.ProductStore, searchClient *search.Client) *ProductHandler {
 	return &ProductHandler{store: s, search: searchClient}
-}
-
-type productImageResponse struct {
-	ID        int64  `json:"id"`
-	ProductID int64  `json:"productId"`
-	URL       string `json:"url"`
-}
-
-type productResponse struct {
-	ID            int64                  `json:"id"`
-	SellerID      int64                  `json:"sellerId"`
-	Title         string                 `json:"title"`
-	Description   string                 `json:"description"`
-	CategoryID    *int64                 `json:"categoryId,omitempty"`
-	Category      map[string]interface{} `json:"category,omitempty"`
-	Price         float64                `json:"price"`
-	OriginalPrice *float64               `json:"originalPrice,omitempty"`
-	Status        string                 `json:"status"`
-	Location      string                 `json:"location,omitempty"`
-	ViewCount     int64                  `json:"viewCount"`
-	CreatedAt     time.Time              `json:"createdAt"`
-	UpdatedAt     time.Time              `json:"updatedAt"`
-	Images        []productImageResponse `json:"images"`
-	Seller        map[string]interface{} `json:"seller"`
-}
-
-func toProductResponse(product store.Product) productResponse {
-	images := make([]productImageResponse, 0, len(product.Images))
-	for index, url := range product.Images {
-		images = append(images, productImageResponse{
-			ID:        int64(index + 1),
-			ProductID: product.ID,
-			URL:       url,
-		})
-	}
-	var categoryMap map[string]interface{}
-	if product.Category != nil {
-		categoryMap = map[string]interface{}{
-			"id":   product.Category.ID,
-			"name": product.Category.Name,
-		}
-	}
-	return productResponse{
-		ID:            product.ID,
-		SellerID:      product.SellerID,
-		Title:         product.Title,
-		Description:   product.Description,
-		CategoryID:    product.CategoryID,
-		Category:      categoryMap,
-		Price:         product.Price,
-		OriginalPrice: product.OriginalPrice,
-		Status:        product.Status,
-		Location:      product.Location,
-		ViewCount:     product.ViewCount,
-		CreatedAt:     product.CreatedAt,
-		UpdatedAt:     product.UpdatedAt,
-		Images:        images,
-		Seller:        userWithProfileMap(product.Seller, product.SellerID),
-	}
 }
 
 func parseIntQuery(r *http.Request, key string, fallback int) int {
@@ -210,25 +151,22 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	content := make([]productResponse, 0, len(products))
+	content := make([]contract.Product, 0, len(products))
 	for _, product := range products {
-		content = append(content, toProductResponse(product))
+		content = append(content, toContractProduct(product))
 	}
 	totalPages := 0
 	if size > 0 {
 		totalPages = int((total + int64(size) - 1) / int64(size))
 	}
-	body := map[string]interface{}{
-		"content":       content,
-		"totalElements": total,
-		"totalPages":    totalPages,
-		"size":          size,
-		"number":        page,
-	}
-	if facets != nil {
-		body["facets"] = facets
-	}
-	writeJSON(w, http.StatusOK, "", body)
+	writeJSON(w, http.StatusOK, "", contract.ProductPage{
+		Content:       content,
+		TotalElements: total,
+		TotalPages:    totalPages,
+		Size:          size,
+		Number:        page,
+		Facets:        toContractFacets(facets),
+	})
 }
 
 func (h *ProductHandler) Latest(w http.ResponseWriter, r *http.Request) {
@@ -244,9 +182,9 @@ func (h *ProductHandler) Latest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "查询最新商品失败")
 		return
 	}
-	content := make([]productResponse, 0, len(products))
+	content := make([]contract.Product, 0, len(products))
 	for _, product := range products {
-		content = append(content, toProductResponse(product))
+		content = append(content, toContractProduct(product))
 	}
 	writeJSON(w, http.StatusOK, "", content)
 }
@@ -263,7 +201,16 @@ func (h *ProductHandler) Suggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.search != nil {
 		if hits, err := h.search.Suggest(r.Context(), query, limit); err == nil {
-			writeJSON(w, http.StatusOK, "", hits)
+			out := make([]contract.SearchSuggestion, 0, len(hits))
+			for _, hit := range hits {
+				out = append(out, contract.SearchSuggestion{
+					Id:       hit.ID,
+					Title:    hit.Title,
+					Location: strPtrIfNonEmpty(hit.Location),
+					Price:    float32Ptr(hit.Price),
+				})
+			}
+			writeJSON(w, http.StatusOK, "", out)
 			return
 		}
 	}
@@ -276,13 +223,13 @@ func (h *ProductHandler) Suggestions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "查询搜索建议失败")
 		return
 	}
-	suggestions := make([]search.Suggestion, 0, len(products))
+	suggestions := make([]contract.SearchSuggestion, 0, len(products))
 	for _, product := range products {
-		suggestions = append(suggestions, search.Suggestion{
-			ID:       product.ID,
+		suggestions = append(suggestions, contract.SearchSuggestion{
+			Id:       product.ID,
 			Title:    product.Title,
-			Location: product.Location,
-			Price:    product.Price,
+			Location: strPtrIfNonEmpty(product.Location),
+			Price:    float32Ptr(product.Price),
 		})
 	}
 	writeJSON(w, http.StatusOK, "", suggestions)
@@ -307,7 +254,7 @@ func (h *ProductHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "商品不存在")
 		return
 	}
-	writeJSON(w, http.StatusOK, "", toProductResponse(product))
+	writeJSON(w, http.StatusOK, "", toContractProduct(product))
 }
 
 func (h *ProductHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -330,7 +277,7 @@ func (h *ProductHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.syncProductAsync(id, false)
-	writeJSON(w, http.StatusOK, "发布成功", map[string]int64{"id": id})
+	writeJSON(w, http.StatusOK, "发布成功", contract.ProductIdData{Id: id})
 }
 
 func writeProductError(w http.ResponseWriter, err error, fallback string) {
@@ -371,7 +318,7 @@ func (h *ProductHandler) Update(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, "更新成功", nil)
 		return
 	}
-	writeJSON(w, http.StatusOK, "更新成功", toProductResponse(product))
+	writeJSON(w, http.StatusOK, "更新成功", toContractProduct(product))
 }
 
 func (h *ProductHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -437,10 +384,10 @@ func (h *ProductHandler) IncreaseView(w http.ResponseWriter, r *http.Request) {
 }
 
 type CategoryHandler struct {
-	store store.Store
+	store store.ProductStore
 }
 
-func NewCategoryHandler(s store.Store) *CategoryHandler {
+func NewCategoryHandler(s store.ProductStore) *CategoryHandler {
 	return &CategoryHandler{store: s}
 }
 
@@ -450,9 +397,9 @@ func (h *CategoryHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "查询分类失败")
 		return
 	}
-	content := make([]map[string]interface{}, 0, len(categories))
+	content := make([]contract.Category, 0, len(categories))
 	for _, category := range categories {
-		content = append(content, map[string]interface{}{"id": category.ID, "name": category.Name})
+		content = append(content, contract.Category{Id: category.ID, Name: category.Name})
 	}
 	writeJSON(w, http.StatusOK, "", content)
 }

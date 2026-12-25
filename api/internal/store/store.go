@@ -89,7 +89,7 @@ type MessageQueryOptions struct {
 	Limit    int
 }
 
-type Store interface {
+type AuthStore interface {
 	CreateUser(ctx context.Context, studentID, phone, passwordHash, name string) (User, error)
 	FindUserByStudentIDOrPhone(ctx context.Context, identifier string) (User, error)
 	FindUserByID(ctx context.Context, id int64) (User, error)
@@ -101,7 +101,9 @@ type Store interface {
 	RotateRefreshSession(ctx context.Context, currentHash, nextHash, userAgent, ip string, expiresAt, now time.Time) error
 	RevokeRefreshSession(ctx context.Context, tokenHash string, at time.Time) error
 	RevokeAllRefreshSessions(ctx context.Context, userID int64, at time.Time) error
+}
 
+type ProductStore interface {
 	ListProducts(ctx context.Context, filter ProductFilter) ([]Product, int64, error)
 	ListProductsByIDs(ctx context.Context, ids []int64) ([]Product, error)
 	GetProduct(ctx context.Context, id int64) (Product, error)
@@ -111,15 +113,28 @@ type Store interface {
 	UpdateProductStatus(ctx context.Context, id, sellerID int64, status string) error
 	IncreaseView(ctx context.Context, id int64) error
 	ListCategories(ctx context.Context) ([]Category, error)
+}
 
+type UserStore interface {
+	FindUserByID(ctx context.Context, id int64) (User, error)
+	FindProfile(ctx context.Context, userID int64) (Profile, error)
 	UpdateUserProfile(ctx context.Context, userID int64, name, studentID, phone, campus, major, grade, bio, avatarURL *string, studentIDFallback string) error
 	CountUserProducts(ctx context.Context, userID int64) (int64, int64, error)
 	ListUserProducts(ctx context.Context, userID int64, status string, page PageOptions) ([]Product, error)
+}
+
+type FavoriteStore interface {
+	GetProduct(ctx context.Context, id int64) (Product, error)
 	ListFavorites(ctx context.Context, userID int64, page PageOptions) ([]FavoriteItem, error)
 	AddFavorite(ctx context.Context, userID, productID int64) (FavoriteItem, error)
 	RemoveFavorite(ctx context.Context, userID, productID int64) error
 	IsFavorited(ctx context.Context, userID, productID int64) (bool, error)
+}
 
+type OrderStore interface {
+	FindUserByID(ctx context.Context, id int64) (User, error)
+	FindProfile(ctx context.Context, userID int64) (Profile, error)
+	GetProduct(ctx context.Context, id int64) (Product, error)
 	CreateOrder(ctx context.Context, buyerID int64, req contract.CreateOrderRequest) (Order, error)
 	GetOrder(ctx context.Context, orderID int64) (Order, error)
 	ListOrdersByBuyer(ctx context.Context, buyerID int64, status string, page PageOptions) ([]Order, error)
@@ -127,7 +142,11 @@ type Store interface {
 	ShipOrder(ctx context.Context, userID, orderID int64) (Order, error)
 	CompleteOrder(ctx context.Context, userID, orderID int64) (Order, error)
 	CancelOrder(ctx context.Context, userID, orderID int64) (Order, error)
+	StartChatSession(ctx context.Context, userID, productID int64) (ChatSession, error)
+	SendChatMessage(ctx context.Context, userID, sessionID int64, content, msgType string) (ChatMessage, error)
+}
 
+type ChatStore interface {
 	StartChatSession(ctx context.Context, userID, productID int64) (ChatSession, error)
 	CheckChatSessionAccess(ctx context.Context, userID, sessionID int64) error
 	ListChatSessions(ctx context.Context, userID int64, page PageOptions) ([]ChatSession, error)
@@ -135,7 +154,10 @@ type Store interface {
 	SendChatMessage(ctx context.Context, userID, sessionID int64, content, msgType string) (ChatMessage, error)
 	MarkChatRead(ctx context.Context, userID, sessionID int64) error
 	RecallChatMessage(ctx context.Context, userID, messageID int64) (ChatMessage, error)
+}
 
+type AdminStore interface {
+	RevokeAllRefreshSessions(ctx context.Context, userID int64, at time.Time) error
 	AdminStatistics(ctx context.Context) (AdminStats, error)
 	AdminListUsers(ctx context.Context, keyword string, page, size int) ([]User, int64, error)
 	AdminToggleUser(ctx context.Context, userID int64) (User, error)
@@ -145,6 +167,17 @@ type Store interface {
 	AdminListCategories(ctx context.Context) ([]Category, error)
 	AdminCreateCategory(ctx context.Context, name string) (Category, error)
 	AdminDeleteCategory(ctx context.Context, categoryID int64) error
+}
+
+// Store composes all domain repositories implemented by PgxStore.
+type Store interface {
+	AuthStore
+	ProductStore
+	UserStore
+	FavoriteStore
+	OrderStore
+	ChatStore
+	AdminStore
 }
 
 type ChatSession struct {

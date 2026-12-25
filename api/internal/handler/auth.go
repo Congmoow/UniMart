@@ -22,101 +22,13 @@ const ClaimsKey contextKey = "claims"
 var phonePattern = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
 
 type AuthHandler struct {
-	store  store.Store
+	store  store.AuthStore
 	auth   *auth.Manager
 	config config.Config
 }
 
-func NewAuthHandler(s store.Store, manager *auth.Manager, cfg config.Config) *AuthHandler {
+func NewAuthHandler(s store.AuthStore, manager *auth.Manager, cfg config.Config) *AuthHandler {
 	return &AuthHandler{store: s, auth: manager, config: cfg}
-}
-
-type userResponse struct {
-	ID        int64            `json:"id"`
-	StudentID string           `json:"studentId"`
-	Phone     string           `json:"phone,omitempty"`
-	Role      string           `json:"role"`
-	Avatar    string           `json:"avatar,omitempty"`
-	CreatedAt time.Time        `json:"createdAt"`
-	UpdatedAt time.Time        `json:"updatedAt"`
-	Profile   *profileResponse `json:"profile,omitempty"`
-}
-
-type profileResponse struct {
-	ID        int64  `json:"id"`
-	UserID    int64  `json:"userId"`
-	Name      string `json:"name"`
-	StudentID string `json:"studentId,omitempty"`
-	AvatarURL string `json:"avatarUrl,omitempty"`
-	Campus    string `json:"campus,omitempty"`
-	Major     string `json:"major,omitempty"`
-	Grade     string `json:"grade,omitempty"`
-	Bio       string `json:"bio,omitempty"`
-	Credit    int    `json:"credit"`
-}
-
-func toUserResponse(user store.User, profile store.Profile) userResponse {
-	createdAt := user.CreatedAt
-	if createdAt.IsZero() {
-		createdAt = time.Now()
-	}
-	updatedAt := user.UpdatedAt
-	if updatedAt.IsZero() {
-		updatedAt = createdAt
-	}
-	return userResponse{
-		ID:        user.ID,
-		StudentID: user.StudentID,
-		Phone:     user.Phone,
-		Role:      user.Role,
-		Avatar:    profile.AvatarURL,
-		CreatedAt: createdAt,
-		UpdatedAt: updatedAt,
-		Profile: &profileResponse{
-			ID:        profile.ID,
-			UserID:    profile.UserID,
-			Name:      profile.Name,
-			StudentID: profile.StudentID,
-			AvatarURL: profile.AvatarURL,
-			Campus:    profile.Campus,
-			Major:     profile.Major,
-			Grade:     profile.Grade,
-			Bio:       profile.Bio,
-			Credit:    profile.Credit,
-		},
-	}
-}
-
-func userWithProfileMap(item *store.UserWithProfile, fallbackID int64) map[string]interface{} {
-	if item == nil {
-		now := time.Now()
-		return map[string]interface{}{
-			"id":        fallbackID,
-			"studentId": "",
-			"createdAt": now,
-			"updatedAt": now,
-		}
-	}
-	profile := store.Profile{UserID: item.User.ID, Name: item.User.StudentID, StudentID: item.User.StudentID, Credit: 700}
-	if item.Profile != nil {
-		profile = *item.Profile
-	}
-	res := toUserResponse(item.User, profile)
-	out := map[string]interface{}{
-		"id":        res.ID,
-		"studentId": res.StudentID,
-		"role":      res.Role,
-		"createdAt": res.CreatedAt,
-		"updatedAt": res.UpdatedAt,
-		"profile":   res.Profile,
-	}
-	if res.Phone != "" {
-		out["phone"] = res.Phone
-	}
-	if res.Avatar != "" {
-		out["avatar"] = res.Avatar
-	}
-	return out
 }
 
 func (h *AuthHandler) setRefreshCookie(w http.ResponseWriter, token string) {
@@ -230,9 +142,9 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "创建会话失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, "注册成功", map[string]interface{}{
-		"token": token,
-		"user":  toUserResponse(user, profile),
+	writeJSON(w, http.StatusOK, "注册成功", contract.AuthData{
+		Token: token,
+		User:  toContractUser(user, profile),
 	})
 }
 
@@ -261,9 +173,9 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "创建会话失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, "登录成功", map[string]interface{}{
-		"token": token,
-		"user":  toUserResponse(user, profile),
+	writeJSON(w, http.StatusOK, "登录成功", contract.AuthData{
+		Token: token,
+		User:  toContractUser(user, profile),
 	})
 }
 
@@ -310,7 +222,7 @@ func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.setRefreshCookie(w, nextToken)
-	writeJSON(w, http.StatusOK, "", map[string]string{"token": accessToken})
+	writeJSON(w, http.StatusOK, "", contract.AccessTokenData{Token: accessToken})
 }
 
 func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
@@ -339,7 +251,7 @@ func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		profile = store.Profile{UserID: user.ID, Name: user.StudentID, StudentID: user.StudentID, Credit: 700}
 	}
-	writeJSON(w, http.StatusOK, "", toUserResponse(user, profile))
+	writeJSON(w, http.StatusOK, "", toContractUser(user, profile))
 }
 
 func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {

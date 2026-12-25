@@ -3,7 +3,6 @@ package handler
 import (
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/contract"
 	"github.com/Congmoow/UniMart/api/internal/store"
@@ -11,54 +10,11 @@ import (
 )
 
 type UserHandler struct {
-	store store.Store
+	store store.UserStore
 }
 
-func NewUserHandler(s store.Store) *UserHandler {
+func NewUserHandler(s store.UserStore) *UserHandler {
 	return &UserHandler{store: s}
-}
-
-func (h *UserHandler) profileResponse(user store.User, profile store.Profile, selling, sold int64) map[string]interface{} {
-	createdAt := user.CreatedAt
-	if createdAt.IsZero() {
-		createdAt = time.Now()
-	}
-	updatedAt := user.UpdatedAt
-	if updatedAt.IsZero() {
-		updatedAt = createdAt
-	}
-	response := map[string]interface{}{
-		"id":           user.ID,
-		"studentId":    user.StudentID,
-		"phone":        user.Phone,
-		"role":         user.Role,
-		"avatar":       profile.AvatarURL,
-		"createdAt":    createdAt,
-		"updatedAt":    updatedAt,
-		"joinAt":       createdAt,
-		"sellingCount": selling,
-		"soldCount":    sold,
-		"name":         profile.Name,
-		"avatarUrl":    profile.AvatarURL,
-		"campus":       profile.Campus,
-		"major":        profile.Major,
-		"grade":        profile.Grade,
-		"bio":          profile.Bio,
-		"credit":       profile.Credit,
-		"profile": map[string]interface{}{
-			"id":        profile.ID,
-			"userId":    profile.UserID,
-			"name":      profile.Name,
-			"studentId": profile.StudentID,
-			"avatarUrl": profile.AvatarURL,
-			"campus":    profile.Campus,
-			"major":     profile.Major,
-			"grade":     profile.Grade,
-			"bio":       profile.Bio,
-			"credit":    profile.Credit,
-		},
-	}
-	return response
 }
 
 func (h *UserHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +37,7 @@ func (h *UserHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "查询用户商品统计失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, "", h.profileResponse(user, profile, selling, sold))
+	writeJSON(w, http.StatusOK, "", toContractPublicUserProfile(user, profile, selling, sold))
 }
 
 func (h *UserHandler) GetMyProducts(w http.ResponseWriter, r *http.Request) {
@@ -112,9 +68,9 @@ func (h *UserHandler) listProducts(w http.ResponseWriter, r *http.Request, userI
 		writeError(w, http.StatusInternalServerError, "查询用户商品失败")
 		return
 	}
-	content := make([]productResponse, 0, len(products))
+	content := make([]contract.Product, 0, len(products))
 	for _, product := range products {
-		content = append(content, toProductResponse(product))
+		content = append(content, toContractProduct(product))
 	}
 	writeJSON(w, http.StatusOK, "", content)
 }
@@ -150,25 +106,15 @@ func (h *UserHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		profile = store.Profile{UserID: claims.ID, Name: user.StudentID, StudentID: user.StudentID, Credit: 700}
 	}
 	selling, sold, _ := h.store.CountUserProducts(r.Context(), claims.ID)
-	writeJSON(w, http.StatusOK, "资料更新成功", h.profileResponse(user, profile, selling, sold))
+	writeJSON(w, http.StatusOK, "资料更新成功", toContractPublicUserProfile(user, profile, selling, sold))
 }
 
 type FavoriteHandler struct {
-	store store.Store
+	store store.FavoriteStore
 }
 
-func NewFavoriteHandler(s store.Store) *FavoriteHandler {
+func NewFavoriteHandler(s store.FavoriteStore) *FavoriteHandler {
 	return &FavoriteHandler{store: s}
-}
-
-func favoriteResponse(item store.FavoriteItem) map[string]interface{} {
-	return map[string]interface{}{
-		"id":        item.ID,
-		"userId":    item.UserID,
-		"productId": item.ProductID,
-		"createdAt": item.CreatedAt,
-		"product":   toProductResponse(item.Product),
-	}
 }
 
 func (h *FavoriteHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -182,9 +128,9 @@ func (h *FavoriteHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "查询收藏失败")
 		return
 	}
-	content := make([]map[string]interface{}, 0, len(items))
+	content := make([]contract.FavoriteItem, 0, len(items))
 	for _, item := range items {
-		content = append(content, favoriteResponse(item))
+		content = append(content, toContractFavorite(item))
 	}
 	writeJSON(w, http.StatusOK, "", content)
 }
@@ -210,7 +156,7 @@ func (h *FavoriteHandler) Check(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "查询收藏状态失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, "", map[string]bool{"isFavorited": favorited})
+	writeJSON(w, http.StatusOK, "", contract.FavoriteCheckData{IsFavorited: favorited})
 }
 
 func (h *FavoriteHandler) Add(w http.ResponseWriter, r *http.Request) {
@@ -234,7 +180,7 @@ func (h *FavoriteHandler) Add(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "收藏失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, "收藏成功", favoriteResponse(item))
+	writeJSON(w, http.StatusOK, "收藏成功", toContractFavorite(item))
 }
 
 func (h *FavoriteHandler) Remove(w http.ResponseWriter, r *http.Request) {

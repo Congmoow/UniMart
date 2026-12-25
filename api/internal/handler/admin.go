@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Congmoow/UniMart/api/internal/contract"
 	"github.com/Congmoow/UniMart/api/internal/search"
 	"github.com/Congmoow/UniMart/api/internal/store"
 )
@@ -17,12 +18,12 @@ type UserSessionRevoker interface {
 }
 
 type AdminHandler struct {
-	store   store.Store
+	store   store.AdminStore
 	search  *search.Client
 	revoker UserSessionRevoker
 }
 
-func NewAdminHandler(s store.Store, searchClient ...*search.Client) *AdminHandler {
+func NewAdminHandler(s store.AdminStore, searchClient ...*search.Client) *AdminHandler {
 	var sc *search.Client
 	if len(searchClient) > 0 {
 		sc = searchClient[0]
@@ -48,14 +49,11 @@ func pagination(r *http.Request) (int, int, string) {
 	return page, size, keyword
 }
 
-func pageMap(itemsKey string, content interface{}, total int64, page, size int) map[string]interface{} {
-	totalPages := 0
-	if size > 0 {
-		totalPages = int((total + int64(size) - 1) / int64(size))
+func calcTotalPages(total int64, size int) int {
+	if size <= 0 {
+		return 0
 	}
-	return map[string]interface{}{
-		itemsKey: content, "total": total, "page": page, "pageSize": size, "totalPages": totalPages,
-	}
+	return int((total + int64(size) - 1) / int64(size))
 }
 
 func writeAdminError(w http.ResponseWriter, err error) {
@@ -73,29 +71,39 @@ func (h *AdminHandler) Statistics(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
-	statusDist := stats.OrderStatusDistribution
-	if statusDist == nil {
-		statusDist = []store.OrderStatusCount{}
+	statusDist := make([]contract.AdminOrderStatusDistributionItem, 0, len(stats.OrderStatusDistribution))
+	for _, item := range stats.OrderStatusDistribution {
+		statusDist = append(statusDist, contract.AdminOrderStatusDistributionItem{
+			Status: item.Status,
+			Count:  item.Count,
+		})
 	}
-	salesTrend := stats.SalesTrend
-	if salesTrend == nil {
-		salesTrend = []store.SalesTrendPoint{}
+	salesTrend := make([]contract.AdminSalesTrendPoint, 0, len(stats.SalesTrend))
+	for _, item := range stats.SalesTrend {
+		salesTrend = append(salesTrend, contract.AdminSalesTrendPoint{
+			Date:   item.Date,
+			Amount: float32(item.Amount),
+		})
 	}
-	userGrowth := stats.UserGrowthTrend
-	if userGrowth == nil {
-		userGrowth = []store.UserGrowthPoint{}
+	userGrowth := make([]contract.AdminUserGrowthTrendPoint, 0, len(stats.UserGrowthTrend))
+	for _, item := range stats.UserGrowthTrend {
+		userGrowth = append(userGrowth, contract.AdminUserGrowthTrendPoint{
+			Month:    item.Month,
+			Users:    item.Users,
+			NewUsers: item.NewUsers,
+		})
 	}
-	writeJSON(w, http.StatusOK, "", map[string]interface{}{
-		"totalUsers":              stats.TotalUsers,
-		"totalProducts":           stats.TotalProducts,
-		"totalOrders":             stats.TotalOrders,
-		"activeUsers":             stats.ActiveUsers,
-		"todayUsers":              stats.TodayUsers,
-		"todayProducts":           stats.TodayProducts,
-		"todayOrders":             stats.TodayOrders,
-		"orderStatusDistribution": statusDist,
-		"salesTrend":              salesTrend,
-		"userGrowthTrend":         userGrowth,
+	writeJSON(w, http.StatusOK, "", contract.AdminStatistics{
+		TotalUsers:              stats.TotalUsers,
+		TotalProducts:           stats.TotalProducts,
+		TotalOrders:             stats.TotalOrders,
+		ActiveUsers:             stats.ActiveUsers,
+		TodayUsers:              stats.TodayUsers,
+		TodayProducts:           stats.TodayProducts,
+		TodayOrders:             stats.TodayOrders,
+		OrderStatusDistribution: statusDist,
+		SalesTrend:              salesTrend,
+		UserGrowthTrend:         userGrowth,
 	})
 }
 
@@ -106,7 +114,7 @@ func (h *AdminHandler) Users(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
-	content := make([]map[string]interface{}, 0, len(users))
+	content := make([]contract.AdminUserItem, 0, len(users))
 	for _, user := range users {
 		createdAt := user.CreatedAt
 		if createdAt.IsZero() {
@@ -116,17 +124,23 @@ func (h *AdminHandler) Users(w http.ResponseWriter, r *http.Request) {
 		if updatedAt.IsZero() {
 			updatedAt = createdAt
 		}
-		var phone interface{}
-		if user.Phone != "" {
-			phone = user.Phone
-		}
-		content = append(content, map[string]interface{}{
-			"id": user.ID, "studentId": user.StudentID, "phone": phone,
-			"role": user.Role, "enabled": user.Enabled,
-			"createdAt": createdAt, "updatedAt": updatedAt,
+		content = append(content, contract.AdminUserItem{
+			Id:        user.ID,
+			StudentId: user.StudentID,
+			Phone:     strPtrIfNonEmpty(user.Phone),
+			Role:      user.Role,
+			Enabled:   user.Enabled,
+			CreatedAt: createdAt,
+			UpdatedAt: updatedAt,
 		})
 	}
-	writeJSON(w, http.StatusOK, "", pageMap("users", content, total, page, size))
+	writeJSON(w, http.StatusOK, "", contract.AdminUserList{
+		Users:      content,
+		Total:      total,
+		Page:       page,
+		PageSize:   size,
+		TotalPages: calcTotalPages(total, size),
+	})
 }
 
 func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
@@ -148,8 +162,10 @@ func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
 	} else if h.revoker != nil {
 		h.revoker.EnableUser(r.Context(), user.ID)
 	}
-	writeJSON(w, http.StatusOK, "状态已更新", map[string]interface{}{
-		"id": user.ID, "studentId": user.StudentID, "enabled": user.Enabled,
+	writeJSON(w, http.StatusOK, "状态已更新", contract.AdminUserStatusUpdate{
+		Id:        user.ID,
+		StudentId: user.StudentID,
+		Enabled:   user.Enabled,
 	})
 }
 
@@ -160,24 +176,37 @@ func (h *AdminHandler) Products(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
-	content := make([]map[string]interface{}, 0, len(products))
+	content := make([]contract.AdminProductItem, 0, len(products))
 	for _, product := range products {
 		images := product.Images
 		if images == nil {
 			images = []string{}
 		}
-		item := map[string]interface{}{
-			"id": product.ID, "sellerId": product.SellerID, "title": product.Title,
-			"description": product.Description, "price": product.Price, "status": product.Status,
-			"categoryId": product.CategoryID, "viewCount": product.ViewCount,
-			"createdAt": product.CreatedAt, "images": images,
+		imagesCopy := images
+		item := contract.AdminProductItem{
+			Id:          product.ID,
+			SellerId:    product.SellerID,
+			Title:       product.Title,
+			Description: product.Description,
+			Price:       float32(product.Price),
+			Status:      product.Status,
+			CategoryId:  product.CategoryID,
+			ViewCount:   product.ViewCount,
+			CreatedAt:   product.CreatedAt,
+			Images:      &imagesCopy,
 		}
 		if len(images) > 0 {
-			item["imageUrl"] = images[0]
+			item.ImageUrl = strPtr(images[0])
 		}
 		content = append(content, item)
 	}
-	writeJSON(w, http.StatusOK, "", pageMap("products", content, total, page, size))
+	writeJSON(w, http.StatusOK, "", contract.AdminProductList{
+		Products:   content,
+		Total:      total,
+		Page:       page,
+		PageSize:   size,
+		TotalPages: calcTotalPages(total, size),
+	})
 }
 
 func (h *AdminHandler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
@@ -207,11 +236,17 @@ func (h *AdminHandler) Orders(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
-	content := make([]map[string]interface{}, 0, len(orders))
+	content := make([]contract.Order, 0, len(orders))
 	for _, order := range orders {
-		content = append(content, orderMap(order))
+		content = append(content, toContractOrder(order))
 	}
-	writeJSON(w, http.StatusOK, "", pageMap("orders", content, total, page, size))
+	writeJSON(w, http.StatusOK, "", contract.AdminOrderList{
+		Orders:     content,
+		Total:      total,
+		Page:       page,
+		PageSize:   size,
+		TotalPages: calcTotalPages(total, size),
+	})
 }
 
 func (h *AdminHandler) Categories(w http.ResponseWriter, r *http.Request) {
@@ -220,21 +255,19 @@ func (h *AdminHandler) Categories(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
-	content := make([]map[string]interface{}, 0, len(categories))
+	content := make([]contract.AdminCategoryItem, 0, len(categories))
 	for _, category := range categories {
-		content = append(content, map[string]interface{}{
-			"id":           category.ID,
-			"name":         category.Name,
-			"productCount": category.ProductCount,
+		content = append(content, contract.AdminCategoryItem{
+			Id:           category.ID,
+			Name:         category.Name,
+			ProductCount: category.ProductCount,
 		})
 	}
 	writeJSON(w, http.StatusOK, "", content)
 }
 
 func (h *AdminHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name string `json:"name"`
-	}
+	var body contract.CreateCategoryRequest
 	if !decodeJSON(w, r, &body) {
 		return
 	}
@@ -247,9 +280,9 @@ func (h *AdminHandler) CreateCategory(w http.ResponseWriter, r *http.Request) {
 		writeAdminError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, "分类创建成功", map[string]interface{}{
-		"id":   category.ID,
-		"name": category.Name,
+	writeJSON(w, http.StatusOK, "分类创建成功", contract.Category{
+		Id:   category.ID,
+		Name: category.Name,
 	})
 }
 

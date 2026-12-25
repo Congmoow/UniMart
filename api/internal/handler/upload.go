@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Congmoow/UniMart/api/internal/contract"
 	"github.com/Congmoow/UniMart/pkg/objectstore"
 	"github.com/Congmoow/UniMart/pkg/telemetry"
 	"github.com/redis/go-redis/v9"
@@ -211,48 +212,48 @@ func (h *UploadHandler) enqueueOptimize(ctx context.Context, kind, filename stri
 	}).Err()
 }
 
-func (h *UploadHandler) saveFile(r *http.Request, field, kind string) (map[string]string, error) {
+func (h *UploadHandler) saveFile(r *http.Request, field, kind string) (contract.UploadResult, error) {
 	file, header, err := r.FormFile(field)
 	if err != nil {
-		return nil, &uploadError{400, "请选择要上传的文件"}
+		return contract.UploadResult{}, &uploadError{400, "请选择要上传的文件"}
 	}
 	defer file.Close()
 
 	ext := strings.ToLower(filepath.Ext(header.Filename))
 	if !allowedUploadExt[ext] {
-		return nil, &uploadError{400, "不支持的文件类型"}
+		return contract.UploadResult{}, &uploadError{400, "不支持的文件类型"}
 	}
-	if header.Size > 10*1024*1024 {
-		return nil, &uploadError{400, "文件大小超出限制"}
+	if header.Size > maxUploadSize {
+		return contract.UploadResult{}, &uploadError{400, "文件大小超出限制"}
 	}
 
-	content, readErr := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
-	if readErr != nil || len(content) == 0 || len(content) > 10*1024*1024 {
-		return nil, &uploadError{400, "文件读取失败或超出大小限制"}
+	content, readErr := io.ReadAll(io.LimitReader(file, maxUploadSize+1))
+	if readErr != nil || len(content) == 0 || len(content) > maxUploadSize {
+		return contract.UploadResult{}, &uploadError{400, "文件读取失败或超出大小限制"}
 	}
 	detectedMIME, validMIME := detectImageContentType(content)
 	if !validMIME {
-		return nil, &uploadError{400, "文件内容不是有效的图片格式"}
+		return contract.UploadResult{}, &uploadError{400, "文件内容不是有效的图片格式"}
 	}
 
 	filename := fmt.Sprintf("%d-%s%s", time.Now().UnixMilli(), randomSuffix(), ext)
 	if h.objects != nil {
 		if err = h.objects.Put(r.Context(), kind+"/"+filename, bytes.NewReader(content), int64(len(content)), detectedMIME); err != nil {
-			return nil, err
+			return contract.UploadResult{}, err
 		}
 	} else {
 		dir := filepath.Join(h.uploadDir, kind)
 		if err = os.MkdirAll(dir, 0o755); err != nil {
-			return nil, err
+			return contract.UploadResult{}, err
 		}
 		target := filepath.Join(dir, filename)
 		if err = os.WriteFile(target, content, 0o644); err != nil {
-			return nil, err
+			return contract.UploadResult{}, err
 		}
 	}
 
 	h.enqueueOptimize(r.Context(), kind, filename)
-	return map[string]string{"url": "/uploads/" + kind + "/" + filename, "filename": filename}, nil
+	return contract.UploadResult{Url: "/uploads/" + kind + "/" + filename, Filename: filename}, nil
 }
 
 type uploadError struct {
@@ -301,7 +302,7 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "请选择要上传的文件")
 		return
 	}
-	results := make([]map[string]string, 0, len(headers))
+	results := make([]contract.UploadResult, 0, len(headers))
 	for _, header := range headers {
 		file, err := header.Open()
 		if err != nil {
@@ -314,9 +315,9 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "不支持的文件类型")
 			return
 		}
-		content, readErr := io.ReadAll(io.LimitReader(file, 10*1024*1024+1))
+		content, readErr := io.ReadAll(io.LimitReader(file, maxUploadSize+1))
 		_ = file.Close()
-		if readErr != nil || len(content) == 0 || len(content) > 10*1024*1024 {
+		if readErr != nil || len(content) == 0 || len(content) > maxUploadSize {
 			writeError(w, http.StatusBadRequest, "文件读取失败或超出大小限制")
 			return
 		}
@@ -341,7 +342,7 @@ func (h *UploadHandler) ProductImages(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		h.enqueueOptimize(r.Context(), "products", filename)
-		results = append(results, map[string]string{"url": "/uploads/products/" + filename, "filename": filename})
+		results = append(results, contract.UploadResult{Url: "/uploads/products/" + filename, Filename: filename})
 	}
 	writeJSON(w, http.StatusOK, "商品图片批量上传成功", results)
 }
@@ -385,9 +386,13 @@ func (h *UploadHandler) Presign(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "记录上传票据失败")
 		return
 	}
-	writeJSON(w, http.StatusOK, "", map[string]interface{}{
-		"uploadUrl": uploadURL, "url": "/uploads/" + key, "key": key, "filename": filename,
-		"method": "PUT", "expiresIn": int(presignExpiry.Seconds()),
+	writeJSON(w, http.StatusOK, "", contract.PresignUploadResult{
+		UploadUrl: uploadURL,
+		Url:       "/uploads/" + key,
+		Key:       key,
+		Filename:  filename,
+		Method:    contract.PUT,
+		ExpiresIn: int(presignExpiry.Seconds()),
 	})
 }
 
@@ -401,14 +406,11 @@ func (h *UploadHandler) Complete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
 		return
 	}
-	var body struct {
-		Kind     string `json:"kind"`
-		Filename string `json:"filename"`
-	}
+	var body contract.CompleteUploadRequest
 	if !decodeJSON(w, r, &body) {
 		return
 	}
-	kind := strings.TrimSpace(body.Kind)
+	kind := strings.TrimSpace(string(body.Kind))
 	filename := strings.TrimSpace(body.Filename)
 	if !allowedUploadKinds[kind] || filename == "" || strings.Contains(filename, "/") || strings.Contains(filename, "\\") || strings.Contains(filename, "..") {
 		writeError(w, http.StatusBadRequest, "无效的文件参数")
@@ -458,8 +460,9 @@ func (h *UploadHandler) Complete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.enqueueOptimize(r.Context(), kind, filename)
-	writeJSON(w, http.StatusOK, "上传完成", map[string]string{
-		"url": "/uploads/" + key, "filename": filename,
+	writeJSON(w, http.StatusOK, "上传完成", contract.UploadResult{
+		Url:      "/uploads/" + key,
+		Filename: filename,
 	})
 }
 

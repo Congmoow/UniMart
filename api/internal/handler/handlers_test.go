@@ -1739,7 +1739,7 @@ func TestSoftDeletedProductReturns404PubliclyButRemainsVisibleInOrderDetail(t *t
 	})
 	order := store.Order{ID: 9, OrderNo: "ORD-ARCHIVED", ProductID: 33, BuyerID: 7, SellerID: 8, PriceSnapshot: 180, Status: "COMPLETED"}
 	detail := oh.detail(httptest.NewRequest(http.MethodGet, "/api/orders/9", nil), order)
-	if detail["productTitle"] != "Archived Bike" {
+	if detail.ProductTitle == nil || *detail.ProductTitle != "Archived Bike" {
 		t.Fatalf("expected historical order to retain soft-deleted product title, got %+v", detail)
 	}
 }
