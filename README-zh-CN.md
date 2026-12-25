@@ -1,447 +1,415 @@
+<div align="center">
+
 # UniMart
 
-<p align="center">
-  <strong>多语言后端驱动的校园二手交易平台</strong>
+**工程级校园二手交易平台 · Go / Rust / TypeScript 多语言全栈架构**
+
+[![CI](https://github.com/Congmoow/UniMart/actions/workflows/ci.yml/badge.svg)](https://github.com/Congmoow/UniMart/actions/workflows/ci.yml)
+[![Security](https://github.com/Congmoow/UniMart/actions/workflows/security.yml/badge.svg)](https://github.com/Congmoow/UniMart/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](./LICENSE)
+
+<p>
+  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go 1.26" />
+  <img src="https://img.shields.io/badge/Rust-AVIF%2FWebP_Codec-B7410E?logo=rust&logoColor=white" alt="Rust Codec" />
+  <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black" alt="React 18" />
+  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5" />
+  <img src="https://img.shields.io/badge/TanStack_Query-v5-FF4154?logo=reactquery&logoColor=white" alt="TanStack Query v5" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
+  <img src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" alt="Redis 7" />
+  <img src="https://img.shields.io/badge/Meilisearch-1.13-FF5CAA?logo=meilisearch&logoColor=white" alt="Meilisearch 1.13" />
+  <img src="https://img.shields.io/badge/MinIO-S3-C72E49?logo=minio&logoColor=white" alt="MinIO" />
+  <img src="https://img.shields.io/badge/OpenTelemetry-Grafana%2FPrometheus-F46800?logo=grafana&logoColor=white" alt="Observability" />
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript"/>
-  <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black" alt="React"/>
-  <img src="https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white" alt="Vite"/>
-  <img src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white" alt="Go"/>
-  <img src="https://img.shields.io/badge/Rust-codec-B7410E?logo=rust&logoColor=white" alt="Rust"/>
-  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL"/>
-  <img src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" alt="Redis"/>
-  <img src="https://img.shields.io/badge/Meilisearch-1.13-FF5CAA?logo=meilisearch&logoColor=white" alt="Meilisearch"/>
-  <img src="https://img.shields.io/badge/MinIO-S3-005C99?logo=minio&logoColor=white" alt="MinIO"/>
-  <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker"/>
-  <img src="https://img.shields.io/badge/GitHub_Actions-CI-2088FF?logo=githubactions&logoColor=white" alt="GitHub Actions"/>
+<p>
+  <a href="#-产品界面与可观测性展示">效果展示</a> ·
+  <a href="#-系统架构">系统架构</a> ·
+  <a href="#-核心链路设计">核心链路</a> ·
+  <a href="#-工程亮点与架构演进">工程亮点</a> ·
+  <a href="#-压测基准与质量门禁">压测与验收</a> ·
+  <a href="#-快速开始">快速开始</a> ·
+  <a href="./README.md">English</a>
 </p>
 
-**语言：** [English](./README.md) | 简体中文
+</div>
 
 ---
 
-## 目录
+## 项目定位
 
-- [项目简介](#项目简介)
-- [项目截图](#项目截图)
-- [工程决策亮点](#工程决策亮点)
-- [功能模块](#功能模块)
-- [技术栈](#技术栈)
-- [系统架构](#系统架构)
-- [目录结构](#目录结构)
-- [快速开始](#快速开始)
-- [Docker 部署](#docker-部署)
-- [测试与质量保障](#测试与质量保障)
-- [CI/CD](#cicd)
-- [数据库设计](#数据库设计)
-- [后续规划](#后续规划)
-- [简历描述参考](#简历描述参考)
-- [License](#license)
+**UniMart** 是一个按生产级分布式架构标准打磨的校园二手交易平台。除了完整的发布、分面搜索、实时聊天、下单履约与后台治理业务闭环外，项目重点围绕**多语言微服务协同、并发一致性、纵深安全、契约驱动开发、全栈可观测性与自动化回归体系**进行工程落地。
+
+| 核心维度              | 已落地并实测验证的能力                                                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **多语言后端服务**    | Go 1.26 REST API（`chi` + `pgx`）、Go WebSocket 实时网关、Go 增量搜索同步器、Go Redis Streams 图片 Worker + **Rust** AVIF/WebP 编解码 sidecar（生产环境零 Node 运行时）           |
+| **契约优先强类型**    | `contracts/openapi.yaml` + JSON Schema 2020-12 唯一事实源 → 自动生成 Go `contract.*` 结构体（零手写弱类型响应 Map）与 `@unimart/shared` TS/Zod 运行时校验                         |
+| **并发安全与防线**    | `SELECT ... FOR UPDATE` 行锁防超卖（k6 8 并发实测**零超卖**）、30s 单次消费 WS Ticket + 封禁秒级断连、双 Token + Redis `jti` 黑名单、直传图片魔数/大小校验                        |
+| **全链路可观测与 CI** | Prometheus RED + `pgxpool` + 运行时指标（4 抓取目标全绿）、12 面板 Grafana + OTel/Tempo + Loki；7 Job GitHub Actions CI（`-race`、PG16、Docker 验收、Playwright、k6）+ 安全流水线 |
 
 ---
 
-## 项目简介
+## 📸 产品界面与可观测性展示
 
-UniMart 是一个面向高校学生的校园二手商品交易平台。学生可以在平台上发布闲置物品、浏览商品列表、通过分类和关键词筛选商品、完成交易并管理订单，买卖双方还可以通过站内消息沟通交易细节。
+### 核心业务界面
 
-**这不是一个纯页面展示项目**，而是一个包含以下能力的完整全栈工程：
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/HomePage.png" alt="UniMart 首页" />
+      <p align="center"><strong>首页与发现</strong> — 顶部快捷检索入口与基于 TanStack Query 缓存的最新闲置列表</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/ProductList.png" alt="UniMart 商品集市" />
+      <p align="center"><strong>分面检索集市</strong> — 分类与价格区间筛选、Meilisearch 拼写容错检索及 AVIF/WebP 图片内容协商</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/PublishPage.png" alt="UniMart 发布闲置" />
+      <p align="center"><strong>商品发布与对象直传</strong> — 运行时 Zod 校验、MinIO 预签名直传、魔数检测与异步转码压缩</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/BackgroundManagement.png" alt="UniMart 管理后台" />
+      <p align="center"><strong>模块化管理后台</strong> — 管理员鉴权、趋势看板、用户封禁实时踢线、商品/订单/分类独立 Tab 管理</p>
+    </td>
+  </tr>
+</table>
 
-- **前后端分离**：React SPA 通过 nginx 访问 Go REST API（`/api`），访问令牌只在内存中，刷新令牌走 httpOnly Cookie
-- **共享契约层**：`contracts/openapi.yaml` 是 REST 契约源，TypeScript 与 Go 类型均由它生成；`packages/shared` 持有 Zod Schema 与前端 DTO
-- **多语言后端**：Go API（chi + pgx）、Go WebSocket 网关（Redis Pub/Sub）、Go 搜索同步（Meilisearch）、Go 图片 Worker + Rust AVIF/WebP 编解码 sidecar；生产环境没有 Node 运行时
-- **数据库驱动**：PostgreSQL 16，版本化 SQL 迁移由 Go 迁移器执行，含索引设计与幂等分类种子
-- **多层测试**：各 Go 服务的单元/Handler 测试 + 前端 Vitest + 契约测试（`node --test` + Ajv）+ Docker API 端到端回归
-- **容器化部署**：Docker Compose 编排 nginx、Go 各服务、Meilisearch、MinIO、Redis、PostgreSQL 与可观测性栈，一条命令本地拉起全栈
+### 实时 12 面板可观测性看板（Prometheus + Grafana + Tempo + Loki）
 
----
+<p align="center">
+  <img src="docs/images/GrafanaObservability.png" alt="UniMart 12 面板 Grafana 可观测性看板" />
+</p>
 
-## 项目截图
-
-### 首页
-
-![首页](docs/images/HomePage.png)
-
-### 商品列表
-
-![商品列表](docs/images/ProductList.png)
-
-### 发布商品
-
-![发布商品](docs/images/PublishPage.png)
-
-### 后台管理
-
-![后台管理](docs/images/BackgroundManagement.png)
-
-**四层自动化质量保障：**
-
-| 层级                    | 工具                           | 覆盖                                                                                                             |
-| ----------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| Go API                  | `go test ./...`（`api/`）      | 认证/令牌生命周期、各业务域 Handler 契约、Meilisearch 客户端、配置解析、迁移器及 pgx PostgreSQL 集成测试         |
-| Go 实时网关             | `go test ./...`（`realtime/`） | WebSocket 握手/JWT/黑名单、Origin 校验、双端广播、重连与 OTLP 遥测                                               |
-| Go Worker & Rust 编解码 | `go test` + `cargo test`       | 图片缩放/压缩、不变大才覆盖、路径穿越拦截、损坏文件安全处理、事件契约校验与 AVIF/WebP 编码 sidecar               |
-| 前端组件/逻辑           | Vitest 1 + Testing Library     | 组件渲染、服务端登出、分页加载、个人资料编辑、管理后台与 API 客户端测试                                          |
-| 契约层                  | `node --test` + Ajv 2020       | OpenAPI/JSON Schema 请求与响应示例、生成类型及严格 Zod 一致性校验                                                |
-| 整栈 API 与 E2E 回归    | Docker Compose + Playwright    | `npm run test:acceptance` 与 `npm run test:e2e` 验收 nginx、预签名 MinIO 直传、AVIF/WebP 协商、搜索、WS 与持久化 |
+> 通过 `observability/grafana/provisioning/` 自动预置，实时采集 **4 个核心服务目标**（`unimart-api:8080`、`unimart-realtime:8081`、`unimart-image-worker:8082`、`unimart-search-sync:8083`）：覆盖 HTTP QPS、5xx 比率、低基数 chi 路由维度 P50/P95/P99 延迟直方图、PostgreSQL `pgxpool` 连接池水位、WebSocket 鉴权拒接与封禁踢线计数、图片 Worker PEL 恢复与节省字节数、增量搜索同步频率及 Go 运行时协程数。
 
 ---
 
-## 工程决策亮点
-
-> 每条都按「问题 → 决策 → 结果」组织，而不是罗列技术名词。
-
-| 决策                               | 解决的问题                                               | 落地方式与结果                                                                                                                                                                                                                                                           |
-| ---------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **共享契约层（TypeScript + Zod）** | 前后端字段与校验规则漂移                                 | `@unimart/shared` 导出 DTO 与 Zod Schema 供前端表单 `safeParse`；Go Handler 使用由 OpenAPI 生成的类型，契约测试校验 Zod 示例仍满足 OpenAPI 定义                                                                                                                          |
-| **契约优先的 REST + 事件层**       | 多语言服务之间字段漂移、无版本约束                       | `contracts/openapi.yaml` 与带版本的 Redis Stream 事件 JSON Schema 作为契约源；TS/Go 类型生成并提交，CI 校验生成新鲜度并用 Ajv 验证示例与 Zod 一致性                                                                                                                      |
-| **双 Token 认证**                  | XSS 窃取令牌与无感刷新的权衡                             | 访问令牌只存内存；刷新令牌放 `httpOnly` Cookie，哈希落库并支持轮转（rotation）与吊销                                                                                                                                                                                     |
-| **Redis 限流与访问令牌吊销**       | 登录接口被暴力尝试、登出后 access token 在有效期内仍可用 | 认证路由使用基于 Redis 的固定窗口限流（按 `X-Forwarded-For` 真实 IP，返回 `RateLimit-*` / `Retry-After` 响应头，超限返回 429）；登出时把 access token 的 `jti` 写入 Redis 黑名单（TTL = 剩余有效期），改密码时吊销全部 refresh session。Redis 故障时降级放行以保证可用性 |
-| **Go API + Redis Stream**          | 大图上传阻塞接口、浪费带宽与存储                         | 上传接口落盘（MinIO 预签名上传或本地兜底）后向 Redis Stream `XADD` 任务（best-effort，不影响上传成功）；Go 消费组异步将宽度超过 1600px 的 JPEG/PNG 缩放并重新压缩，先写临时文件且仅在体积变小时原子替换；失败任务写入死信流。队列中的路径会校验目录穿越                  |
-| **Go 单一公共 API**                | 两套 API 实现难以保持一致                                | `api/` 用 chi + pgx 与 OpenAPI 生成类型提供全部 REST 业务域（认证、商品、分类、用户、收藏、订单、聊天、后台、上传）；nginx 将 `/api/*`、`/uploads/*` 转给它，`/ws` 转给实时网关。平价达成后 Node 工作区已删除                                                            |
-| **订单状态机 + 事务保护**          | 并发下单超卖、非法状态流转                               | 状态迁移在 pgx 事务内用带条件的 `UPDATE ... WHERE status = $expected` 完成；价格写入 `snapshot` 保证历史准确                                                                                                                                                             |
-| **Store/Handler 分层**             | 业务逻辑与 HTTP 耦合，难以单测                           | chi 路由 → Handler（校验、响应包裹、错误映射）→ `store.Store` 接口（pgx 实现）；Handler 用内存替身单测，SQL 集中在一处                                                                                                                                                   |
-| **数据库建模与索引**               | 列表筛选/排序在数据量增大后变慢                          | 针对 `status + createdAt`、`sellerId + createdAt`、`status + price` 等查询路径建复合索引；`ProductImage` 带 `sort_order`                                                                                                                                                 |
-| **工程化与 CI**                    | 提交质量参差、集成回归靠手测                             | ESLint + Prettier + Husky/lint-staged 本地守门；GitHub Actions 依次执行 lint → typecheck → test → build，再用 Docker Compose 拉起整栈跑 API 验收回归                                                                                                                     |
-
----
-
-## 功能模块
-
-| 模块        | 功能说明                                                                                                  | 状态      |
-| ----------- | --------------------------------------------------------------------------------------------------------- | --------- |
-| 用户认证    | 注册、登录、登出、JWT + 刷新令牌、Cookie 管理、认证接口限流、已吊销令牌拦截                               | ✅ 已实现 |
-| 用户资料    | 头像上传、昵称/院系/年级/简介编辑                                                                         | ✅ 已实现 |
-| 商品发布    | 商品创建、多图上传、分类选择、价格设置                                                                    | ✅ 已实现 |
-| 商品管理    | 编辑、下架/重新上架、删除                                                                                 | ✅ 已实现 |
-| 商品浏览    | 列表分页、分类筛选、价格区间、关键词搜索、商品详情                                                        | ✅ 已实现 |
-| 收藏夹      | 收藏/取消收藏、收藏列表                                                                                   | ✅ 已实现 |
-| 订单管理    | 创建订单、订单列表、状态流转（待发货 PENDING→已发货 SHIPPED→已完成 COMPLETED/已取消 CANCELLED）、价格快照 | ✅ 已实现 |
-| 站内消息    | 买卖双方围绕商品建立会话、发送消息、消息已读/撤回                                                         | ✅ 已实现 |
-| 文件上传    | 商品图片/头像上传、MinIO 预签名直传、Go Worker 异步压缩                                                   | ✅ 已实现 |
-| 后台管理    | 用户列表与管理、商品列表与管理、订单列表查看                                                              | ✅ 已实现 |
-| 搜索        | Meilisearch 关键词检索、分面与拼写容错，由 PostgreSQL 定期同步                                            | ✅ 已实现 |
-| 实时聊天    | WebSocket 网关 + Redis Pub/Sub 广播，REST 兜底                                                            | ✅ 已实现 |
-| 自动化测试  | 各 Go 服务测试、前端 Vitest、契约测试、Docker API 回归                                                    | ✅ 已实现 |
-| Docker 部署 | 一键 Compose 启动，nginx 反向代理 `/api`、`/uploads`、`/ws`                                               | ✅ 已实现 |
-
----
-
-## 技术栈
-
-| 分类        | 技术                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------- |
-| 前端        | React 18、Vite 5、TypeScript 5、Tailwind CSS 3、React Router v7、Axios、Framer Motion |
-| 公共 API    | Go 1.26、chi v5、pgx v5、OpenAPI 生成类型、JWT + bcrypt                               |
-| 实时网关    | Go 1.26 WebSocket 网关、Redis Pub/Sub                                                 |
-| 搜索        | Meilisearch 1.13 + Go 同步 Worker（定期 PostgreSQL 快照与失效文档清理）               |
-| 数据库      | PostgreSQL 16，版本化 SQL 迁移由 `api/cmd/migrate` 执行                               |
-| 缓存与安全  | Redis 7、固定窗口限流、JWT `jti` 黑名单                                               |
-| 对象存储    | MinIO（S3 兼容）、预签名 PUT 直传、AVIF/WebP 协商分发                                 |
-| 认证        | JWT（`golang-jwt/jwt/v5`）、bcrypt、httpOnly Cookie                                   |
-| 异步 Worker | Go 1.26、`go-redis` v9、`golang.org/x/image`（CatmullRom 缩放）、Redis Streams        |
-| 编解码      | Rust AVIF/WebP sidecar（`ravif`、`webp`），由 Go Worker 调用                          |
-| 共享契约    | `packages/shared`、Zod 4、OpenAPI 3.0.3、JSON Schema 2020-12、生成的 TS/Go 类型       |
-| 测试        | Go `testing`、Vitest 1、@testing-library/react、`node --test` + Ajv、Playwright、k6   |
-| 可观测性    | OpenTelemetry Collector、Tempo、Prometheus、Grafana、Loki                             |
-| 工程化      | ESLint 8、Prettier 3、Husky 9、lint-staged 15、Turborepo                              |
-| 容器化      | Docker、Docker Compose、nginx                                                         |
-| CI/CD       | GitHub Actions、CodeQL、Trivy、govulncheck                                            |
-
----
-
-## 系统架构
-
-```
-                              ┌─────────────────────────────────────────────┐
-                              │             contracts/                      │
-                              │   OpenAPI 3.0.3  ·  事件 JSON Schema         │
-                              └───────────────┬─────────────────┬───────────┘
-                                              │ 生成             │ 生成
-                         ┌────────────────────┘                 └─────────────────────┐
-                         ▼                                                             ▼
-  ┌──────────┐    ┌──────────────────────────┐   HTTP /api/*   ┌─────────────────────────────┐
-  │          │    │        frontend/          │ ─────────────► │            api/             │
-  │  用户浏览器 │───►│  React 18 · Vite · TS     │                │  Go · chi · pgx · JWT       │
-  │          │    │  Tailwind CSS · Router v6  │ ◄─────────────│  OpenAPI 生成类型            │
-  └──────────┘    └──────────────────────────┘   JSON 响应     └──────────┬──────────────────┘
-         │                                                                 │
-         │ /ws                                          ┌──────────────────┼──────────────────┐
-         ▼                                              ▼                  ▼                  ▼
-  ┌───────────────┐                            ┌───────────────┐  ┌───────────────┐  ┌───────────────┐
-  │  realtime/    │◄──── Redis Pub/Sub ────────│  PostgreSQL   │  │     Redis     │  │  Meilisearch  │
-  │  Go WS 网关   │                            │  16 + SQL 迁移│  │ 限流/黑名单   │  │  + 同步任务   │
-  └───────────────┘                            └───────┬───────┘  │ 队列/pub-sub  │  └───────────────┘
-                                                       │          └───────┬───────┘
-                                                       │                  │ XREADGROUP
-                                                       │          ┌───────▼────────┐
-                                                       │          │  worker/ (Go)  │──► codec-rust（AVIF/WebP）
-                                                       └─────────►│  MinIO / S3    │
-                                                                  └────────────────┘
-
-  ╔══════════════════════════════════════════════════════════════════════════════════╗
-  ║  DevOps                                                                          ║
-  ║                                                                                  ║
-  ║  Docker Compose ──► nginx (80) · api (8080) · realtime (8081) · migrate（一次性）║
-  ║                     postgres · redis · meilisearch · minio · worker · loki        ║
-  ║                                                                                  ║
-  ║  GitHub Actions  ──► lint → typecheck → 契约 → 测试 → build                      ║
-  ║                            └──► Docker API 回归测试 (docker-acceptance.mjs)        ║
-  ╚══════════════════════════════════════════════════════════════════════════════════╝
-```
-
-> 交互图（GitHub 原生渲染）：
+## 🏗 系统架构
 
 ```mermaid
-flowchart LR
-  subgraph Client["浏览器 / Browser"]
-    SPA["React 18 SPA<br/>Vite · Tailwind · React Router"]
+flowchart TB
+  subgraph Client["浏览器客户端"]
+    SPA["React 18 SPA<br/>Vite 5 · TypeScript · Tailwind<br/>TanStack Query v5 · Zod 4"]
   end
 
-  subgraph Sources["契约源"]
-    Contract["contracts/openapi.yaml<br/>+ 事件 JSON Schema"]
+  subgraph Edge["接入层"]
+    Nginx["nginx :80<br/>静态资源 + 反向代理<br/>/api · /uploads · /minio · /ws"]
   end
 
-  subgraph Stack["Docker Compose 运行栈"]
-    Nginx["nginx :80<br/>静态资源 + 反向代理"]
-    Migrate["migrate（一次性）<br/>SQL 迁移 + 种子"]
-    GoAPI["Go API :8080<br/>chi · pgx · MinIO"]
-    Realtime["Go realtime :8081<br/>WebSocket 网关"]
-    SearchSync["search-sync<br/>PostgreSQL → Meilisearch"]
-    DB[("PostgreSQL 16")]
-    Redis[("Redis 7<br/>限流 · 黑名单 · Streams · Pub/Sub")]
-    Meili[("Meilisearch 1.13")]
-    Minio[("MinIO / S3")]
-    Worker["Go 图片 Worker<br/>+ Rust codec sidecar"]
+  subgraph Shared["共享契约与 Go Workspace"]
+    Contracts["contracts/<br/>OpenAPI 3.0.3 · JSON Schema 2020-12"]
+    Pkg["pkg/ (go.work)<br/>auth · metrics · objectstore · telemetry"]
   end
 
-  SPA -->|"HTTP /api/* (JWT / Cookie)"| Nginx
-  Nginx -->|"/api/* + /uploads/*"| GoAPI
-  Nginx -->|"/ws"| Realtime
-  GoAPI -->|"pgx"| DB
-  GoAPI -->|"INCR / SETEX / PUBLISH / XADD"| Redis
-  GoAPI -->|"预签名 PUT / 对象读取"| Minio
-  Realtime -->|"SUBSCRIBE"| Redis
-  SearchSync -->|"快照读取"| DB
-  SearchSync -->|"写入索引"| Meili
-  Redis -->|"XREADGROUP"| Worker
-  Worker -->|"优化后对象"| Minio
-  Migrate -->|"建表 + 种子"| DB
-  SPA -.->|"import 生成类型与 Zod schema"| Contract
-  GoAPI -.->|"生成的 Go 类型"| Contract
+  subgraph Services["多语言后端服务（生产无 Node 运行时）"]
+    API["Go API :8080<br/>chi · pgx · OrderService · /metrics"]
+    RT["Go Realtime :8081<br/>WebSocket 网关 · /metrics"]
+    Sync["Go Search-Sync :8083<br/>增量水位线 + 定期全量对账"]
+    Worker["Go Image Worker :8082<br/>有界并发池 · XAUTOCLAIM · DLQ"]
+    Codec["Rust Codec Sidecar<br/>ravif (AVIF) · webp"]
+    Migrate["Go Migrator (一次性)<br/>版本化 SQL 迁移 + 校验和防篡改"]
+  end
+
+  subgraph Data["存储与消息中间件"]
+    PG[("PostgreSQL 16<br/>行级锁 · 完整性约束")]
+    Redis[("Redis 7<br/>限流 · jti 黑名单<br/>WS Ticket · Pub/Sub · Streams")]
+    Meili[("Meilisearch 1.13<br/>拼写容错 · 分面检索")]
+    MinIO[("MinIO (S3)<br/>原图 + AVIF/WebP 衍生图")]
+  end
+
+  subgraph Obs["可观测性平台"]
+    Prom["Prometheus :9090<br/>4 抓取目标"]
+    OTel["OTel Collector :4317/4318"]
+    Tempo["Tempo :3200 (链路追踪)"]
+    Loki["Loki :3100 (日志)"]
+    Grafana["Grafana :3001<br/>12 面板看板"]
+  end
+
+  SPA --> Nginx
+  Nginx -->|"/api/* · /uploads/*"| API
+  Nginx -->|"/minio/*"| MinIO
+  Nginx -->|"/ws?ticket=..."| RT
+
+  API --> PG
+  API --> Redis
+  API --> Meili
+  API --> MinIO
+
+  RT -->|"GETDEL 票据 / PubSub / 封禁订阅"| Redis
+  RT --> PG
+
+  Sync -->|"updated_at 水位线"| PG
+  Sync -->|"增量写入 / 过期清理"| Meili
+
+  Redis -->|"XREADGROUP / XAUTOCLAIM"| Worker
+  Worker --> Codec
+  Worker --> MinIO
+
+  Migrate --> PG
+
+  Contracts -.->|"生成 TS + Go 类型"| SPA
+  Contracts -.->|"生成 Go 结构体"| API
+  Pkg -.-> API
+  Pkg -.-> RT
+  Pkg -.-> Worker
+
+  Prom -->|"抓取 /metrics"| API
+  Prom -->|"抓取 /metrics"| RT
+  Prom -->|"抓取 /metrics"| Worker
+  Prom -->|"抓取 /metrics"| Sync
+  API -.->|"OTLP"| OTel
+  RT -.->|"OTLP"| OTel
+  Worker -.->|"OTLP"| OTel
+  OTel --> Tempo
+  Prom --> Grafana
+  Tempo --> Grafana
+  Loki --> Grafana
 ```
 
 ---
 
-## 目录结构
+## 🔄 核心链路设计
+
+### 1. 并发下单防超卖与搜索异步同步
+
+在单件二手商品高并发抢购场景下，通过 PostgreSQL 事务行级锁保障零超卖，同时将搜索索引同步从写路径解耦。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B1 as 买家 A
+  participant B2 as 买家 B（并发）
+  participant API as Go API (OrderService)
+  participant PG as PostgreSQL 16
+  participant MS as Meilisearch
+
+  par 并发提交订单
+    B1->>API: POST /api/orders (productId=42)
+    B2->>API: POST /api/orders (productId=42)
+  end
+
+  API->>PG: BEGIN + SELECT status FROM product WHERE id=42 FOR UPDATE
+  Note over PG: 买家 A 获取行锁；<br/>买家 B 阻塞等待事务提交
+  API->>PG: UPDATE product SET status='RESERVED' + INSERT orders (价格快照)
+  PG-->>API: COMMIT (订单 #101)
+  API-->>B1: 200 OK (强类型 contract.Order)
+  API--)MS: 异步触发搜索同步（下架已预订商品）
+
+  PG-->>API: 买家 B 读到 status='RESERVED'
+  API-->>B2: 400 / 409 Conflict（商品已被预订或售出）
+```
+
+### 2. 短效单次 WebSocket Ticket 与封禁即时断连
+
+避免将长期 Bearer JWT 暴露在 WebSocket URL 查询串或代理访问日志中，并在管理员封禁用户时立即切断其活跃长连接。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant FE as 前端 (useChatSocket)
+  participant API as Go API
+  participant Redis as Redis 7
+  participant RT as Go 实时网关
+
+  FE->>API: POST /api/chat/ws-ticket { sessionId } (Bearer JWT)
+  API->>Redis: SET ws:ticket:<rand> { userId, sessionId } EX 30
+  API-->>FE: 200 { ticket, expiresIn: 30 }
+
+  FE->>RT: WS Upgrade /ws?ticket=<rand>&sessionId=7
+  RT->>Redis: GETDEL ws:ticket:<rand>（原子单次消费，重放即 401）
+  RT->>Redis: 校验封禁状态 + SUBSCRIBE chat:session:7 & auth:revoke
+  RT-->>FE: 101 Switching Protocols
+
+  Note over API,RT: 管理员封禁用户 → API 写入 Redis 吊销态并广播 auth:revoke
+  API->>Redis: PUBLISH auth:revoke { userId }
+  Redis-->>RT: 推送吊销事件
+  RT-->>FE: 主动关闭连接 (4001) 并累加 unimart_realtime_revoked_disconnects_total
+```
+
+### 3. MinIO 预签名直传与容错图片异步流水线
+
+图片字节流不经过 API 服务内存，同时在完成确认阶段进行魔数与大小校验，并由 Go 并发池 + Rust 编解码侧车可靠生成 AVIF/WebP 衍生图。
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant FE as 浏览器
+  participant API as Go API
+  participant MinIO as MinIO (S3)
+  participant Redis as Redis Streams
+  participant Worker as Go Worker 并发池 (N=4)
+  participant Rust as Rust Codec Sidecar
+
+  FE->>API: POST /api/upload/presign
+  API-->>FE: 预签名 PUT URL + objectKey
+  FE->>MinIO: 直传原始文件（经 /minio 代理）
+  FE->>API: POST /api/upload/complete { objectKey }
+  API->>MinIO: Stat + 魔数嗅探（JPEG/PNG/WebP/GIF，≤10 MB）
+  alt 伪装文件或超限
+    API->>MinIO: DeleteObject（立即清理脏对象）
+    API-->>FE: 400 Bad Request
+  else 校验通过
+    API->>Redis: XADD unimart:image:optimize（携带 OTel traceparent）
+    API-->>FE: 200 { url }
+  end
+
+  loop 有界并发池 + 定时 XAUTOCLAIM PEL 故障恢复
+    Worker->>Redis: XREADGROUP / XAUTOCLAIM 认领超时悬挂任务
+    Worker->>MinIO: 拉取原图
+    Worker->>Rust: 编码生成 AVIF + WebP
+    alt 压缩后体积更小
+      Worker->>MinIO: 上传优化图与 .avif / .webp
+      Worker->>Redis: XACK
+    else 超过最大重试次数 (3)
+      Worker->>Redis: 投递死信流 (DLQ) + XACK
+    end
+  end
+```
+
+---
+
+## 💡 工程亮点与架构演进
+
+| 工程领域                     | 解决的真实痛点                                                          | 落地实现与可验证收益                                                                                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **共享 `pkg/` 与 `go.work`** | 遥测、JWT 认证、MinIO 客户端在 3 个 Go 服务间重复维护                   | 抽离统一 `pkg/` 模块（`auth`、`metrics`、`objectstore`、`telemetry`），移除 11 份重复源码；通过本地 `replace` 保持 Docker/CI 独立构建（`GOWORK=off`）                                                       |
+| **领域分层与强类型契约**     | 48 方法 God Interface、跨领域逻辑耦合在 Handler、手写 Map 响应          | 将 `store.Store` 拆分为 7 个领域接口，提炼 `service.OrderService`，将全部 58 处 `map[string]interface{}` 响应重构为 OpenAPI 生成的 `contract.*` 结构体                                                      |
+| **性能治理与增量同步**       | 订单列表 N+1 查询、无界列表分页、全表周期扫描同步 Meilisearch           | `hydrateOrders` 批量预加载 + SQL 状态过滤与有界分页（`limit`/`offset`/`beforeId`）；`search-sync` 升级为 `updated_at` 增量水位线同步 + 定期全量对账                                                         |
+| **纵深安全加固**             | 伪装图片上传、伪造代理 IP 绕过限流、WS Token 泄露、封禁延迟生效         | 上传魔数校验与脏文件自动清理、1 MB JSON 体积护栏、可信代理感知限流、封禁即时写入 Redis 吊销并踢出 WS、30s 单次 WS Ticket + 指数退避重连                                                                     |
+| **高可靠异步 Worker**        | 进程崩溃导致 Redis Stream PEL 悬挂消息、无界并发打满 CPU                | 有界并发池（`IMAGE_WORKER_CONCURRENCY=4`）、定时 `XAUTOCLAIM` 恢复、`XPendingExt` 计数重试（`MAX_RETRIES=3`）后入 DLQ、优雅关闭排空与 `/health`/`/metrics`                                                  |
+| **前端架构现代化**           | 手写 `useEffect` 缓存缺失、39 处阻塞 `alert`/`confirm`、千行 Admin 文件 | 接入 **TanStack Query v5**（统一 `queryKeys` 与失效刷新）、全局 `ErrorBoundary` + 无 Context 通知/确认总线（原生弹窗归零）、`Admin.tsx` 拆分为 5 个独立 Tab、全面启用 `@unimart/shared` 运行时 Zod 表单校验 |
+
+---
+
+## 📊 压测基准与质量门禁
+
+### 实时 k6 混合负载与并发防超卖压测（`perf/k6-mixed-workload.js`）
+
+针对运行中的完整 Docker Compose 栈（经 nginx `BASE_URL=http://frontend/api`），8 个浏览/搜索并发 VU 与 8 个抢购同一件单库存商品的买家 VU 同时压测：
+
+| 指标项                                    | 门禁阈值     | 实测结果                    | 状态 |
+| ----------------------------------------- | ------------ | --------------------------- | :--: |
+| 全部业务断言通过率                        | `100%`       | **490 / 490（100%）**       |  ✅  |
+| 8 并发抢购单库存下单成功数                | `count == 1` | **1**                       |  ✅  |
+| 8 并发抢购冲突拦截数                      | `count >= 1` | **7（零超卖）**             |  ✅  |
+| 浏览与搜索延迟（`browse_latency_ms` P95） | `< 400 ms`   | **6.79 ms**（均值 3.26 ms） |  ✅  |
+| 全请求 HTTP 延迟 P95（498 reqs）          | —            | **8.51 ms**                 |  ✅  |
+
+### 五层自动化质量与安全门禁
+
+| 门禁层级               | 工具链                                                      | 验证覆盖面                                                                                                  |
+| ---------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Go 多模块（×4）**    | `gofmt` + `go vet` + `go test -race`                        | `pkg`、`api`（含 PostgreSQL 16 实库事务防超卖与迁移集成测试）、`realtime`、`worker`                         |
+| **Rust 编解码侧车**    | `cargo test --locked`                                       | AVIF（`ravif`）与 WebP（`webp`）编码管线及异常输入安全防护                                                  |
+| **前端单测与构建**     | ESLint + `tsc` + Vitest + Testing Library                   | **18 个测试文件 / 84 项用例**（鉴权刷新、`useChatSocket`、`ErrorBoundary`、`GlobalNotifyHost`、后台与表单） |
+| **跨语言契约校验**     | `openapi-typescript` + `node --test` + Ajv                  | **21 / 21 契约测试**，确保 OpenAPI、JSON Schema、Go/TS 生成类型与 Zod 零漂移                                |
+| **整栈回归与安全扫描** | Docker Compose + Playwright + k6 + CodeQL/govulncheck/Trivy | **52 / 52 项 Docker 验收** + **3 / 3 Playwright E2E**（双端 WS Ticket 实时收发/撤回）+ 零高危依赖漏洞       |
+
+---
+
+## 🛠 技术栈
+
+| 层级          | 核心技术                                                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **前端**      | React 18、TypeScript 5、Vite 5、TanStack Query v5、React Router v7、Tailwind CSS 3、Framer Motion、Recharts、Axios      |
+| **Go 后端**   | Go 1.26（`go.work`）、`chi` v5、`pgx` v5、`golang-jwt/jwt/v5`、`go-redis` v9、`minio-go` v7、`prometheus/client_golang` |
+| **媒体编码**  | Rust（`ravif`、`webp`）独立侧车二进制，由 `image-worker` 调度                                                           |
+| **存储检索**  | PostgreSQL 16（版本化 SQL 迁移 `0001`–`0002`）、Redis 7、Meilisearch 1.13、MinIO（S3 兼容）                             |
+| **契约体系**  | OpenAPI 3.0.3、JSON Schema 2020-12、`packages/shared`（Zod 4 + 生成 TS DTO）、Go `contract`                             |
+| **可观测性**  | Prometheus、Grafana 11（预置 12 面板看板）、OpenTelemetry Collector、Tempo、Loki                                        |
+| **工程与 CI** | Docker Compose、nginx、GitHub Actions（7 CI Job + Security 流水线）、Vitest、Playwright、k6、Husky                      |
+
+---
+
+## 📁 目录结构
 
 ```text
 UniMart/
-├─ frontend/              # React + Vite SPA（含 Tailwind、Vitest、nginx、Dockerfile）
-├─ api/                   # Go 公共 API（全部 REST 域、pgx + chi、迁移文件与 migrate 命令）
-├─ realtime/              # Go WebSocket 网关（Redis Pub/Sub）
-├─ worker/                # Go 图片压缩 Worker（Redis Streams 消费者、Dockerfile）
-├─ codec-rust/            # Rust AVIF/WebP 编码侧车（ravif + webp）
-├─ contracts/             # OpenAPI + 事件 JSON Schema（契约源）
-├─ packages/
-│  └─ shared/             # 共享 Zod Schema、DTO 与生成的契约类型
-├─ observability/         # Prometheus、Grafana provisioning、Loki 配置
-├─ e2e/                   # Playwright 冒烟测试
-├─ perf/                  # k6 搜索/接口压测脚本
-├─ scripts/               # 辅助脚本（Docker 验收、CI 脚本、契约生成）
-├─ docs/                  # 部署、测试与迁移方案文档
-├─ .github/workflows/     # GitHub Actions CI 配置
-├─ .workflow/             # Gitee Go 流水线配置
-├─ docker-compose.yml     # Docker Compose 编排配置
-├─ .env.docker.example    # Docker 环境变量模板
-└─ package.json           # npm workspaces 根配置
+├── go.work                     # Go 多模块工作区（pkg、api、realtime、worker）
+├── pkg/                        # Go 共享模块：auth、metrics、objectstore、telemetry
+├── api/                        # Go REST API、增量 search-sync、SQL 迁移器与 migrations/
+├── realtime/                   # Go WebSocket 实时网关（单次 Ticket + Redis Pub/Sub）
+├── worker/                     # Go Redis Streams 图片 Worker（并发池、XAUTOCLAIM、DLQ）
+├── codec-rust/                 # Rust AVIF/WebP 编码侧车
+├── contracts/                  # OpenAPI 3.0.3 与 Redis Streams 事件 JSON Schema 及契约测试
+├── packages/shared/            # 共享 Zod Schema、DTO 与 OpenAPI 生成的 TS 类型
+├── frontend/                   # React 18 + Vite SPA（TanStack Query、模块化 admin/、Vitest、nginx）
+├── observability/              # Prometheus（4 目标）、Grafana 12 面板配置、Tempo、Loki、OTel
+├── perf/                       # k6 冒烟与混合负载 / 并发防超卖压测脚本
+├── e2e/                        # Playwright 浏览器与实时 WebSocket 端到端用例
+├── scripts/                    # 契约代码生成、52 项 Docker 验收脚本、CI 辅助脚本
+├── docs/                       # 部署文档、验收测试说明、界面与监控截图
+└── .github/workflows/          # CI（7 Jobs）与 Security（CodeQL、npm audit、govulncheck、Trivy）
 ```
 
-子模块架构详情：
-
-- [frontend/ARCHITECTURE.md](./frontend/ARCHITECTURE.md)
-- [contracts/README.md](./contracts/README.md)
-- [worker/README.md](./worker/README.md)
+子模块文档：[frontend/ARCHITECTURE.md](./frontend/ARCHITECTURE.md) · [contracts/README.md](./contracts/README.md) · [worker/README.md](./worker/README.md) · [docs/deployment.md](./docs/deployment.md) · [docs/testing-acceptance.md](./docs/testing-acceptance.md)
 
 ---
 
-## 快速开始
+## 🚀 快速开始
 
-### 环境要求
+### 方式一：Docker Compose 一键启动全栈（推荐）
 
-- Node.js 20+（仅前端与工具链，生产无 Node 运行时）
-- npm 10+
-- Go 1.26+（`api/`、`realtime/`、`worker/`）
-- PostgreSQL 16 与 Redis 7（或直接使用 Docker 方案）
-
-### 1. 安装依赖
+一条命令拉起全部 15 个服务（nginx、Go API、Realtime WS、Search-Sync、Image Worker + Rust 编解码、PostgreSQL 16、Redis 7、Meilisearch、MinIO、Prometheus、Grafana、OTel Collector、Tempo、Loki）：
 
 ```bash
-npm install
-```
-
-### 2. 启动 PostgreSQL 与 Redis
-
-```bash
-docker compose up -d postgres redis
-```
-
-### 3. 执行迁移与分类种子
-
-```bash
-export DATABASE_URL='postgresql://campus_market:password@localhost:5432/campus_market'
-npm run db:migrate       # 应用 api/migrations/*.sql 并写入默认分类
-```
-
-迁移器把已执行文件记录在 `schema_migrations`；若数据库已具备全部核心表则自动“认领”为已迁移；若已执行的迁移文件被改动则直接报错退出。
-
-### 4. 启动开发服务器
-
-```bash
-npm run dev              # Go API :8080 + Vite 开发服务器 :5173
-```
-
-| 服务     | 地址                         |
-| -------- | ---------------------------- |
-| 前端     | http://localhost:5173        |
-| Go API   | http://localhost:8080        |
-| 健康检查 | http://localhost:8080/health |
-
----
-
-## Docker 部署
-
-一条命令拉起 nginx、Go API、实时网关、图片 Worker、Meilisearch、MinIO、Redis、PostgreSQL 与可观测性栈：
-
-```bash
-# 1. 复制环境变量模板
 cp .env.docker.example .env
+# 按需修改 .env 中的 POSTGRES_PASSWORD 与 JWT_SECRET
 
-# 2. 按实际情况修改 .env（至少替换数据库密码和 JWT_SECRET）
-
-# 3. 构建并启动
-docker compose up --build -d
+docker compose --env-file .env up -d --build
 ```
 
-| 服务         | 地址                                                             |
-| ------------ | ---------------------------------------------------------------- |
-| 前端         | http://localhost                                                 |
-| Go API       | http://localhost:8080（`/api/*`、`/uploads/*` 经 nginx 转发）    |
-| 实时网关     | 经 nginx 的 `ws://localhost/ws`；容器内部 `http://realtime:8081` |
-| Grafana      | http://localhost:3001                                            |
-| Prometheus   | http://localhost:9090                                            |
-| MinIO 控制台 | http://localhost:9001                                            |
-| PostgreSQL   | localhost:5432                                                   |
-| Redis        | 仅容器网络内部（`redis:6379`）                                   |
-| Meilisearch  | 仅容器网络内部（`http://meilisearch:7700`）                      |
-| 图片 Worker  | 仅容器网络内部（消费 `unimart:image:optimize` 的 Go 服务）       |
+> **国内镜像加速提示**：若构建 Go 镜像时 `proxy.golang.org` 较慢，可附加 `--build-arg GOPROXY=https://goproxy.cn,direct`。
+
+| 服务               | 访问地址              | 说明                                                     |
+| ------------------ | --------------------- | -------------------------------------------------------- |
+| **前端应用 (SPA)** | http://localhost      | nginx 托管前端并反代 `/api`、`/uploads`、`/ws`、`/minio` |
+| **Go API**         | http://localhost:8080 | `/health`、`/metrics`（Prometheus RED + 连接池指标）     |
+| **Grafana 看板**   | http://localhost:3001 | 默认 `admin` / `admin` → _UniMart Overview_（12 面板）   |
+| **Prometheus**     | http://localhost:9090 | Targets 页面可实时确认 4 个 Go 服务抓取全绿              |
+| **MinIO 控制台**   | http://localhost:9001 | 对象存储浏览器（`minioadmin` / `minioadmin`）            |
+
+### 方式二：本地联调开发
 
 ```bash
-docker compose logs -f        # 查看日志
-docker compose down           # 停止服务
-docker compose down -v        # 停止并清除数据卷
+# 1. 安装前端与共享包依赖
+npm install
+
+# 2. 启动 PostgreSQL 与 Redis
+docker compose --env-file .env.docker.example up -d postgres redis
+
+# 3. 执行版本化 SQL 迁移与幂等分类初始化
+export DATABASE_URL="postgresql://unimart:unimart_dev_password@localhost:5432/unimart?sslmode=disable"
+npm run db:migrate
+
+# 4. 启动 Go API (:8080) 与 Vite 开发服务 (:5173)
+npm run dev
 ```
 
-> 详细配置说明、初始化机制、生产注意事项见 [docs/deployment.md](./docs/deployment.md)。
-
----
-
-## 测试与质量保障
-
-| 类型              | 工具                       | 说明                                                                          |
-| ----------------- | -------------------------- | ----------------------------------------------------------------------------- |
-| 代码规范          | ESLint + Prettier          | 统一代码风格，支持 TypeScript + React                                         |
-| 提交检查          | Husky + lint-staged        | pre-commit 自动格式化与 ESLint 修复（仅暂存文件）                             |
-| 类型检查          | TypeScript 5               | 共享包与前端类型校验                                                          |
-| Go API 测试       | `go test ./...`            | 覆盖认证/令牌生命周期、各业务域 Handler 契约、Meilisearch 客户端、迁移器      |
-| Go Worker 测试    | `go test ./...`            | 覆盖图片缩放/压缩、体积不变大不覆盖、路径穿越拦截、损坏文件处理、事件契约校验 |
-| 前端组件/逻辑测试 | Vitest 1 + Testing Library | 覆盖组件渲染、工具函数、API 请求                                              |
-| 契约测试          | `node --test` + Ajv        | 验证 OpenAPI/JSON Schema 示例、生成类型与 Zod 一致性                          |
-| 浏览器 E2E        | Playwright                 | Docker 栈冒烟流程（`npm run test:e2e`）                                       |
-| Docker API 回归   | Node.js fetch              | 拉起完整 Compose 环境，从客户侧验证接口链路                                   |
-| CI                | GitHub Actions             | 自动执行 lint → typecheck → 契约 → 测试 → build + Docker 回归                 |
+### 常用验证命令
 
 ```bash
-npm run lint               # ESLint（前端 + 共享包）
-npm run typecheck          # TypeScript 检查（前端 + 共享包）
-npm test                   # Go 各服务 + 前端 Vitest
-npm run test:go            # api/ + realtime/ + worker/ 的 go test
-npm run test:contract      # OpenAPI + 事件契约测试
-npm run generate:contracts # 重新生成 TS/Go 契约类型
-npm run check:contracts    # 生成的产物与契约不一致时失败
-npm run build              # 构建 shared → frontend
-npm run test:acceptance    # Docker API 端到端回归
-npm run test:e2e           # Playwright 冒烟测试
+npm run test:ci            # Lint + TypeScript 检查 + 契约漂移检测 + 契约/前端单测 + 构建
+npm run test:go            # 运行 pkg、api、realtime、worker 四个 Go 模块测试
+npm run test:acceptance    # 52 项整栈 Docker API 与重启持久化验收
+npm run test:e2e           # Playwright 浏览器与双端实时 WebSocket 测试
+npm run perf:mixed         # k6 混合浏览搜索 + 并发抢购防超卖压测
 ```
 
-覆盖率：前端 Vitest 门禁为语句/行/函数 ≥ 80%、分支 ≥ 70%，统计范围为 `frontend/vitest.config.ts` 显式列出的模块。Go 覆盖率由 CI 中 `go test -cover ./...` 按包输出（目前较高的是 `worker/internal/imageproc`、`worker/internal/contract`、`api/internal/auth` 与 `api/internal/handler`），尚未设置全仓 Go 覆盖率阈值。
+---
 
-> 完整测试验收说明见 [docs/testing-acceptance.md](./docs/testing-acceptance.md)。
+## 🗄 数据库设计
+
+由 `api/cmd/migrate` 管理版本化 SQL 迁移，并通过 `schema_migrations` 记录与校验和防篡改：
+
+- **`0001_baseline.sql`**：核心业务表（`user`、`user_profile`、`category`、`product`、`product_image`、`orders`、`chat_session`、`chat_message`、`favorite`、`refresh_session`）与针对列表筛选/排序路径设计的复合索引（`status + created_at`、`seller_id + created_at`、`status + price`）。
+- **`0002_integrity_constraints.sql`**：软删除与 `ON DELETE RESTRICT` / `SET NULL` 外键完整性约束、正价格/状态合法性检查约束，兼容存量数据卷幂等升级。
 
 ---
 
-## CI/CD
+## 📄 开源协议
 
-**GitHub Actions** 配置位于 `.github/workflows/ci.yml`。
+本项目基于 **MIT License** 开源，完整条款见 [LICENSE](./LICENSE)。
 
-| 触发条件                | 说明                      |
-| ----------------------- | ------------------------- |
-| `push` 到 `main`        | 代码合入主干时自动运行    |
-| `push` 到 `codex/**`    | AI 辅助开发分支同步检查   |
-| `push` 到 `refactor/**` | 多语言改造分支同步检查    |
-| `pull_request`          | PR 合并前必须通过所有检查 |
-
-| Job                   | 执行内容                                                                      |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `go-api-tests`        | `gofmt` 检查 → `go vet` → `go test -cover`（`api/`）                          |
-| `go-realtime-tests`   | `gofmt` 检查 → `go vet` → `go test -cover`（`realtime/`）                     |
-| `go-worker-tests`     | `gofmt` 检查 → `go vet` → `go test -cover`（`worker/`）                       |
-| `code-level-tests`    | lint → typecheck → 契约漂移检查 → 契约 + 前端测试 → build，上传前端覆盖率制品 |
-| `customer-regression` | 依赖前者通过，启动 Docker Compose 整栈，运行 API 回归测试，上传验收报告       |
-
----
-
-## 数据库设计
-
-Schema 源文件：`api/migrations/0001_baseline.sql`（由 `api/cmd/migrate` 执行）。
-
-| 实体                | 说明                                                     |
-| ------------------- | -------------------------------------------------------- |
-| `user`              | 用户账号（学号、手机号、密码哈希、角色、启用状态）       |
-| `user_profile`      | 用户资料（头像、昵称、院系、年级、信用分、简介）         |
-| `product`           | 商品（标题、描述、价格、原价、分类、状态、浏览量）       |
-| `product_image`     | 商品图片（支持多图，含排序）                             |
-| `category`          | 商品分类（由迁移器幂等写入默认值）                       |
-| `orders`            | 订单（买家/卖家/商品关联、价格快照、线下交易地点和时间） |
-| `chat_session`      | 消息会话（买家+卖家+商品三元组唯一）                     |
-| `chat_message`      | 消息记录（内容、类型、已读/撤回标记）                    |
-| `favorite`          | 收藏关系（用户×商品唯一约束）                            |
-| `refresh_session`   | 刷新令牌会话（哈希存储、支持 Token 轮转与吊销）          |
-| `schema_migrations` | 已执行迁移版本、校验和与“认领”标记                       |
-
----
-
-## 后续规划
-
-- 移动端响应式适配优化（当前以桌面端为主）
-- 商品推荐算法与搜索结果排序优化
-- 完善后台权限控制与操作日志
-- 补充带托管数据库与对象存储的全栈生产部署方案
-
----
-
-## 简历描述参考
-
-> 以下描述适合直接用于简历项目经历栏，可根据实际情况微调。
-
-基于 TypeScript Monorepo 与多语言后端构建校园二手交易平台：前端 React 18 + Vite，后端为 Go 公共 API（chi + pgx）覆盖全部 REST 业务域，另有 Go WebSocket 网关（Redis Pub/Sub 实时聊天）、Go 搜索同步服务（Meilisearch）以及 Go 图片 Worker + Rust AVIF/WebP 编解码 sidecar。以 `contracts/openapi.yaml` 与带版本的 JSON Schema 为契约源生成 TypeScript/Go 类型，并在 CI 中校验生成物漂移与 Zod 一致性。设计双 Token 认证（访问令牌内存存储 + httpOnly 刷新 Cookie），支持无感刷新，并基于 Redis 实现认证接口限流与 access token `jti` 黑名单吊销。用由 Go 迁移器执行的版本化 SQL 迁移替代 Node/Prisma 数据层，支持存量库“认领”与校验和防篡改。构建多层测试体系（Go Handler/服务测试、Vitest、契约测试、Playwright、k6、Docker API 回归），并通过 GitHub Actions 自动化 lint → typecheck → 契约 → 测试 → build → Docker 回归全流程。
-
----
-
-## License
-
-Copyright (c) 2026 **WangZhongWu**
-
-本项目仅供**个人学习与作品集展示**使用。
-完整许可条款见 [LICENSE](./LICENSE) 文件。
+Copyright (c) 2026 WangZhongWu

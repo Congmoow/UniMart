@@ -1,21 +1,16 @@
-MIT License (Learning & Portfolio Use Only)
+MIT License
 
 Copyright (c) 2026 WangZhongWu
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to use,
-copy, study, and reference the Software solely for personal learning and
-portfolio demonstration purposes, subject to the following conditions:
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-1. The above copyright notice and this permission notice shall be included in
-   all copies or substantial portions of the Software.
-
-2. The Software is intended for learning and portfolio demonstration purposes
-   only. It is NOT intended for commercial use, production deployment, or
-   redistribution as a standalone product or service.
-
-3. Any academic or project submissions based on this Software must include
-   proper attribution to the original author.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -24,22 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-版权所有 (c) 2025 WangZhongWu
-
-本软件及相关文档文件（以下简称"软件"）仅供个人学习与作品集展示使用。
-
-特此声明：
-
-1. 任何人均可免费获取本软件的副本，用于个人学习、研究和参考，但须保留
-   上述版权声明及本许可声明。
-
-2. 本软件仅限于学习和作品集展示用途，不得用于商业目的、生产环境部署或
-   作为独立产品/服务进行再分发。
-
-3. 基于本软件进行的任何学术或项目提交，须注明原作者信息。
-
-本软件按"现状"提供，不附带任何明示或暗示的保证。在任何情况下，作者均
-不对因使用本软件而产生的任何索赔、损害或其他责任承担责任。
