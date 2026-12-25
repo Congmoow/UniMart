@@ -31,6 +31,10 @@
   <a href="./README.md">English</a>
 </p>
 
+<br />
+
+<img src="docs/images/HomePage.png" alt="UniMart 首页主视觉" width="100%" />
+
 </div>
 
 ---
@@ -50,32 +54,97 @@
 
 ## 📸 产品界面与可观测性展示
 
-### 核心业务界面
+### 1. 账号认证与商品发现
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/HomePage.png" alt="UniMart 首页" />
-      <p align="center"><strong>首页与发现</strong> — 顶部快捷检索入口与基于 TanStack Query 缓存的最新闲置列表</p>
+      <img src="docs/images/LoginPage.png" alt="UniMart 登录与注册" />
+      <p align="center"><strong>登录与注册</strong> — 校园实名认证入口、双 Token 无感刷新（内存 JWT + <code>httpOnly</code> Cookie）</p>
     </td>
     <td width="50%">
       <img src="docs/images/ProductList.png" alt="UniMart 商品集市" />
-      <p align="center"><strong>分面检索集市</strong> — 分类与价格区间筛选、Meilisearch 拼写容错检索及 AVIF/WebP 图片内容协商</p>
+      <p align="center"><strong>商品集市</strong> — 分类与价格区间筛选、分页加载以及 AVIF/WebP 图片内容协商</p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/images/PublishPage.png" alt="UniMart 发布闲置" />
-      <p align="center"><strong>商品发布与对象直传</strong> — 运行时 Zod 校验、MinIO 预签名直传、魔数检测与异步转码压缩</p>
+      <img src="docs/images/SearchResultsPage.png" alt="UniMart 搜索结果" />
+      <p align="center"><strong>分面搜索结果</strong> — 基于 Meilisearch 的拼写容错检索、搜索联想与分类/校区分面统计</p>
     </td>
     <td width="50%">
-      <img src="docs/images/BackgroundManagement.png" alt="UniMart 管理后台" />
-      <p align="center"><strong>模块化管理后台</strong> — 管理员鉴权、趋势看板、用户封禁实时踢线、商品/订单/分类独立 Tab 管理</p>
+      <img src="docs/images/ProductDetailPage.png" alt="UniMart 商品详情" />
+      <p align="center"><strong>商品详情页</strong> — TanStack Query 详情缓存、浏览量统计、收藏切换、卖家名片与一键沟通/下单</p>
     </td>
   </tr>
 </table>
 
-### 实时 12 面板可观测性看板（Prometheus + Grafana + Tempo + Loki）
+### 2. 商品发布、实时沟通与下单
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/PublishPage.png" alt="UniMart 发布闲置" />
+      <p align="center"><strong>发布闲置</strong> — 运行时 Zod 表单校验、MinIO 预签名直传、魔数检测与异步转码压缩</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/ChatPage.png" alt="UniMart 实时聊天" />
+      <p align="center"><strong>站内实时聊天</strong> — 单次 Redis WS Ticket 建连、实时连接状态灯、2 分钟消息撤回与订单事件通知</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/CheckoutPage.png" alt="UniMart 确认订单" />
+      <p align="center"><strong>确认订单</strong> — 线下自提/送货上门选择、Zod 联系信息校验、安全交易提示与行锁下单防超卖</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/OrderSuccessPage.png" alt="UniMart 下单成功" />
+      <p align="center"><strong>下单成功</strong> — 即时展示订单摘要，支持一键联系卖家或跳转追踪订单进度</p>
+    </td>
+  </tr>
+</table>
+
+### 3. 订单追踪与个人中心
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/OrderDetailPage.png" alt="UniMart 订单详情" />
+      <p align="center"><strong>订单详情与状态流转</strong> — 可视化进度条（<code>待交易 → 交易中 → 已完成</code>）、发货/确认收货与异常反馈</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/MyOrdersPage.png" alt="UniMart 我的订单" />
+      <p align="center"><strong>我的订单（买到 / 卖出）</strong> — 角色与状态筛选、后端批量预加载（零 N+1）及 TanStack Query 缓存同步</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/MyFavoritesPage.png" alt="UniMart 我的收藏" />
+      <p align="center"><strong>我的收藏</strong> — 收藏商品网格展示、一键取消收藏并联动刷新跨页收藏态缓存</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/MyProductsPage.png" alt="UniMart 我的发布" />
+      <p align="center"><strong>我的发布</strong> — 卖家商品管理、弹窗编辑（Zod 校验）、上下架状态切换、已售印章与全局确认弹窗</p>
+    </td>
+  </tr>
+</table>
+
+### 4. 个人主页与管理后台
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/UserProfilePage.png" alt="UniMart 个人主页" />
+      <p align="center"><strong>个人主页</strong> — 院系/年级/校区资料、信用分展示、在售与已卖出 Tab 切换及联系卖家入口</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/BackgroundManagement.png" alt="UniMart 管理后台" />
+      <p align="center"><strong>模块化管理后台</strong> — 管理员鉴权、趋势看板图表、用户封禁实时踢线及商品/订单/分类独立 Tab 管理</p>
+    </td>
+  </tr>
+</table>
+
+### 5. 实时 12 面板可观测性看板（Prometheus + Grafana + Tempo + Loki）
 
 <p align="center">
   <img src="docs/images/GrafanaObservability.png" alt="UniMart 12 面板 Grafana 可观测性看板" />

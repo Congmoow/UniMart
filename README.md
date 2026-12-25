@@ -31,6 +31,10 @@
   <a href="./README-zh-CN.md">简体中文</a>
 </p>
 
+<br />
+
+<img src="docs/images/HomePage.png" alt="UniMart Home Page" width="100%" />
+
 </div>
 
 ---
@@ -50,32 +54,97 @@
 
 ## 📸 Product & Observability Showcase
 
-### Marketplace Experience
+### 1. Account & Discovery
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/images/HomePage.png" alt="UniMart Home Page" />
-      <p align="center"><strong>Landing &amp; Discovery</strong> — Hero search entry and live latest listings cached via TanStack Query</p>
+      <img src="docs/images/LoginPage.png" alt="UniMart Login & Register" />
+      <p align="center"><strong>Login &amp; Register</strong> — Dual-token auth (in-memory JWT + <code>httpOnly</code> refresh cookie) and campus verification</p>
     </td>
     <td width="50%">
       <img src="docs/images/ProductList.png" alt="UniMart Marketplace" />
-      <p align="center"><strong>Faceted Marketplace</strong> — Category/price filters, typo-tolerant Meilisearch queries, and AVIF/WebP image negotiation</p>
+      <p align="center"><strong>Faceted Marketplace</strong> — Category/price range filters, pagination, and AVIF/WebP image content negotiation</p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/images/PublishPage.png" alt="UniMart Publish Flow" />
-      <p align="center"><strong>Publish &amp; Direct Upload</strong> — Runtime Zod validation, presigned MinIO PUT, magic-byte inspection, and async image optimization</p>
+      <img src="docs/images/SearchResultsPage.png" alt="UniMart Search Results" />
+      <p align="center"><strong>Meilisearch Results &amp; Facets</strong> — Typo-tolerant search, instant suggestions, and dynamic category/campus facet counts</p>
     </td>
     <td width="50%">
-      <img src="docs/images/BackgroundManagement.png" alt="UniMart Admin Console" />
-      <p align="center"><strong>Modular Admin Console</strong> — Role-guarded analytics, user ban revocation, product moderation, and order/category management</p>
+      <img src="docs/images/ProductDetailPage.png" alt="UniMart Product Detail" />
+      <p align="center"><strong>Product Detail</strong> — TanStack Query detail cache, view tracking, favorite toggle, seller card, and direct checkout / chat</p>
     </td>
   </tr>
 </table>
 
-### Live 12-Panel Observability Dashboard (Prometheus + Grafana + Tempo + Loki)
+### 2. Publish, Realtime Chat & Checkout
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/PublishPage.png" alt="UniMart Publish Flow" />
+      <p align="center"><strong>Publish Listing</strong> — Runtime Zod validation, presigned MinIO direct PUT, magic-byte inspection, and async compression</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/ChatPage.png" alt="UniMart Realtime Chat" />
+      <p align="center"><strong>Realtime WebSocket Chat</strong> — Single-use Redis WS ticket, live connection indicator, recall window, and order status notices</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/CheckoutPage.png" alt="UniMart Checkout" />
+      <p align="center"><strong>Order Confirmation</strong> — Pickup/delivery options, Zod contact validation, safety prompt, and row-locked order creation</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/OrderSuccessPage.png" alt="UniMart Order Success" />
+      <p align="center"><strong>Order Placed</strong> — Instant order summary with direct jump to seller chat or order tracking</p>
+    </td>
+  </tr>
+</table>
+
+### 3. Order Tracking & Personal Center
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/OrderDetailPage.png" alt="UniMart Order Detail" />
+      <p align="center"><strong>Order Detail &amp; Progress</strong> — Visual state machine stepper (<code>PENDING → SHIPPED → COMPLETED</code>), receipt confirmation &amp; dispute feedback</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/MyOrdersPage.png" alt="UniMart My Orders" />
+      <p align="center"><strong>My Orders (Buy / Sell)</strong> — Role &amp; status filtering with pre-hydrated SQL queries (zero N+1) and TanStack Query cache sync</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/MyFavoritesPage.png" alt="UniMart My Favorites" />
+      <p align="center"><strong>My Favorites</strong> — Saved listings grid with optimistic removal and cross-page cache invalidation</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/MyProductsPage.png" alt="UniMart My Products" />
+      <p align="center"><strong>My Listings</strong> — Seller inventory dashboard with inline Zod edit modal, status toggle, sold watermark, and custom confirm dialog</p>
+    </td>
+  </tr>
+</table>
+
+### 4. Public Profile & Admin Console
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/UserProfilePage.png" alt="UniMart User Profile" />
+      <p align="center"><strong>Public User Profile</strong> — Campus/major/grade profile, credit score, on-sale vs. sold tabs, and one-click seller contact</p>
+    </td>
+    <td width="50%">
+      <img src="docs/images/BackgroundManagement.png" alt="UniMart Admin Console" />
+      <p align="center"><strong>Modular Admin Console</strong> — Role-guarded analytics charts, user ban revocation, and product/order/category tabs</p>
+    </td>
+  </tr>
+</table>
+
+### 5. Live 12-Panel Observability Dashboard (Prometheus + Grafana + Tempo + Loki)
 
 <p align="center">
   <img src="docs/images/GrafanaObservability.png" alt="UniMart 12-Panel Grafana Observability Dashboard" />
