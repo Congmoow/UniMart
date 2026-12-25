@@ -3,8 +3,37 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/Congmoow/UniMart/api/internal/config"
 )
+
+func TestRouterMetricsExposesPrometheusREDMetrics(t *testing.T) {
+	router := newRouter(config.Config{JWTSecret: "test-secret"}, nil, nil)
+
+	healthResp := httptest.NewRecorder()
+	router.ServeHTTP(healthResp, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if healthResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /health, got %d", healthResp.Code)
+	}
+
+	metricsResp := httptest.NewRecorder()
+	router.ServeHTTP(metricsResp, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if metricsResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /metrics, got %d", metricsResp.Code)
+	}
+	body := metricsResp.Body.String()
+	for _, needle := range []string{
+		`unimart_http_requests_total{method="GET",route="/health",status="200"} 1`,
+		`unimart_http_request_duration_seconds_bucket{method="GET",route="/health"`,
+		`go_goroutines`,
+	} {
+		if !strings.Contains(body, needle) {
+			t.Fatalf("expected %q in /metrics output", needle)
+		}
+	}
+}
 
 func TestClientIPPreventsHeaderSpoofingFromUntrustedPeers(t *testing.T) {
 	trusted := parseTrustedProxies([]string{"127.0.0.1/32", "172.16.0.0/12"})

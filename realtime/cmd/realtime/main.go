@@ -150,9 +150,10 @@ type Gateway struct {
 	pongWait         time.Duration
 	writeWait        time.Duration
 
-	activeConnections int64
-	broadcastTotal    int64
-	authRejectedTotal int64
+	activeConnections       int64
+	broadcastTotal          int64
+	authRejectedTotal       int64
+	revokedDisconnectsTotal int64
 }
 
 func (g *Gateway) checkOrigin(r *http.Request) bool {
@@ -183,7 +184,11 @@ func (g *Gateway) broadcast(sessionID int64, payload []byte) {
 }
 
 func (g *Gateway) disconnectUser(userID int64) int {
-	return g.hub.disconnectUser(userID)
+	closed := g.hub.disconnectUser(userID)
+	if closed > 0 {
+		atomic.AddInt64(&g.revokedDisconnectsTotal, int64(closed))
+	}
+	return closed
 }
 
 func (g *Gateway) authenticateHandshake(ctx context.Context, r *http.Request, sessionID int64) (int64, int, string) {
@@ -280,10 +285,14 @@ func (g *Gateway) handler() http.Handler {
 				"unimart_realtime_messages_broadcast_total %d\n"+
 				"# HELP unimart_realtime_auth_rejected_total WebSocket handshakes rejected due to auth.\n"+
 				"# TYPE unimart_realtime_auth_rejected_total counter\n"+
-				"unimart_realtime_auth_rejected_total %d\n",
+				"unimart_realtime_auth_rejected_total %d\n"+
+				"# HELP unimart_realtime_revoked_disconnects_total Active WebSocket sessions forcibly closed after user revocation.\n"+
+				"# TYPE unimart_realtime_revoked_disconnects_total counter\n"+
+				"unimart_realtime_revoked_disconnects_total %d\n",
 			atomic.LoadInt64(&g.activeConnections),
 			atomic.LoadInt64(&g.broadcastTotal),
 			atomic.LoadInt64(&g.authRejectedTotal),
+			atomic.LoadInt64(&g.revokedDisconnectsTotal),
 		)
 	})
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {

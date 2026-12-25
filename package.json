@@ -41,6 +41,8 @@
     "test:worker": "cd worker && go test ./...",
     "test:realtime": "cd realtime && go test ./...",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "perf:smoke": "k6 run perf/k6-smoke.js",
+    "perf:mixed": "k6 run perf/k6-mixed-workload.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "postinstall": "npm run build:shared",

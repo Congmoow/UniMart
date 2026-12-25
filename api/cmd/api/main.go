@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -12,7 +11,6 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,6 +19,7 @@ import (
 	"github.com/Congmoow/UniMart/api/internal/search"
 	"github.com/Congmoow/UniMart/api/internal/store"
 	"github.com/Congmoow/UniMart/pkg/auth"
+	"github.com/Congmoow/UniMart/pkg/metrics"
 	"github.com/Congmoow/UniMart/pkg/objectstore"
 	"github.com/Congmoow/UniMart/pkg/telemetry"
 	"github.com/go-chi/chi/v5"
@@ -28,18 +27,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
-
-var requestCount int64
-var inFlight int64
-
-func metricsMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt64(&inFlight, 1)
-		atomic.AddInt64(&requestCount, 1)
-		defer atomic.AddInt64(&inFlight, -1)
-		next.ServeHTTP(w, r)
-	})
-}
 
 func parseTrustedProxies(entries []string) []netip.Prefix {
 	prefixes := make([]netip.Prefix, 0, len(entries))
@@ -250,19 +237,32 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	}
 	uploadHandler := handler.NewUploadHandler(cfg.UploadDir, redisClient, objects)
 
+	reg := metrics.NewRegistry()
+	if pool != nil {
+		metrics.RegisterPoolMetrics(reg, "postgres", func() metrics.PoolStats {
+			st := pool.Stat()
+			return metrics.PoolStats{
+				AcquiredConns:     st.AcquiredConns(),
+				IdleConns:         st.IdleConns(),
+				TotalConns:        st.TotalConns(),
+				MaxConns:          st.MaxConns(),
+				EmptyAcquireCount: st.EmptyAcquireCount(),
+			}
+		})
+	}
+
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
 	r.Use(securityHeadersMiddleware)
 	r.Use(telemetry.HTTPMiddleware("unimart-api"))
-	r.Use(metricsMiddleware)
+	r.Use(metrics.HTTPMiddleware(reg, func(req *http.Request) string {
+		if rctx := chi.RouteContext(req.Context()); rctx != nil {
+			return rctx.RoutePattern()
+		}
+		return ""
+	}))
 
-	r.Get("/metrics", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
-		_, _ = w.Write([]byte(fmt.Sprintf(
-			"# HELP unimart_http_requests_total Total HTTP requests handled by Go API.\n# TYPE unimart_http_requests_total counter\nunimart_http_requests_total %d\n# HELP unimart_http_requests_in_flight Current in-flight requests.\n# TYPE unimart_http_requests_in_flight gauge\nunimart_http_requests_in_flight %d\n",
-			atomic.LoadInt64(&requestCount), atomic.LoadInt64(&inFlight),
-		)))
-	})
+	r.Handle("/metrics", metrics.Handler(reg))
 
 	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

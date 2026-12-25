@@ -1,65 +1,200 @@
 {
   "uid": "unimart-overview",
   "title": "UniMart Overview",
-  "tags": ["unimart", "go", "observability"],
+  "tags": ["unimart", "go", "observability", "red"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "15s",
   "panels": [
     {
       "id": 1,
       "type": "stat",
-      "title": "API Requests Total",
+      "title": "API Request Rate (req/s)",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 0 },
-      "targets": [{ "expr": "unimart_http_requests_total", "refId": "A" }]
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum(rate(unimart_http_requests_total[1m]))",
+          "refId": "A"
+        }
+      ]
     },
     {
       "id": 2,
       "type": "stat",
-      "title": "API In-Flight Requests",
+      "title": "API 5xx Error Ratio",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 0 },
-      "targets": [{ "expr": "unimart_http_requests_in_flight", "refId": "A" }]
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "targets": [
+        {
+          "expr": "sum(rate(unimart_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(unimart_http_requests_total[5m])), 0.0001)",
+          "refId": "A"
+        }
+      ]
     },
     {
       "id": 3,
       "type": "stat",
-      "title": "Realtime Active WS Connections",
+      "title": "API P95 Latency",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
-      "targets": [{ "expr": "unimart_realtime_active_connections", "refId": "A" }]
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(unimart_http_request_duration_seconds_bucket[5m])) by (le))",
+          "refId": "A"
+        }
+      ]
     },
     {
       "id": 4,
       "type": "stat",
-      "title": "Realtime Messages Broadcast",
+      "title": "Realtime Active WS Connections",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
-      "targets": [{ "expr": "unimart_realtime_messages_broadcast_total", "refId": "A" }]
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [{ "expr": "unimart_realtime_active_connections", "refId": "A" }]
     },
     {
       "id": 5,
       "type": "timeseries",
-      "title": "API Request Rate (req/s)",
+      "title": "HTTP Throughput by Status Class",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 5 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
       "targets": [
-        { "expr": "rate(unimart_http_requests_total[1m])", "legendFormat": "api", "refId": "A" }
+        {
+          "expr": "sum(rate(unimart_http_requests_total[1m])) by (status)",
+          "legendFormat": "HTTP {{status}}",
+          "refId": "A"
+        }
       ]
     },
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Realtime Auth Rejections (rate)",
+      "title": "HTTP Latency Quantiles (P50 / P95 / P99)",
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 5 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
       "targets": [
         {
-          "expr": "rate(unimart_realtime_auth_rejected_total[1m])",
-          "legendFormat": "rejected",
+          "expr": "histogram_quantile(0.50, sum(rate(unimart_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "P50",
           "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(unimart_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "P95",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum(rate(unimart_http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "P99",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "PostgreSQL Connection Pool",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        { "expr": "unimart_db_pool_acquired_conns", "legendFormat": "acquired", "refId": "A" },
+        { "expr": "unimart_db_pool_idle_conns", "legendFormat": "idle", "refId": "B" },
+        { "expr": "unimart_db_pool_total_conns", "legendFormat": "total", "refId": "C" },
+        { "expr": "unimart_db_pool_max_conns", "legendFormat": "max", "refId": "D" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Realtime Gateway Activity & Security",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "expr": "rate(unimart_realtime_messages_broadcast_total[1m])",
+          "legendFormat": "broadcast/s",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(unimart_realtime_auth_rejected_total[1m])",
+          "legendFormat": "auth rejected/s",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(unimart_realtime_revoked_disconnects_total[1m])",
+          "legendFormat": "revoked kicks/s",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Image Worker Job Outcomes & PEL Claims",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 19 },
+      "targets": [
+        {
+          "expr": "sum(rate(unimart_worker_jobs_total[5m])) by (status)",
+          "legendFormat": "{{status}}",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(unimart_worker_claimed_pending_total[5m])",
+          "legendFormat": "pel claimed",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Image Worker Bytes Saved",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 4, "x": 12, "y": 19 },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "targets": [{ "expr": "unimart_worker_bytes_saved_total", "refId": "A" }]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Search Sync Runs & Documents",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 19 },
+      "targets": [
+        {
+          "expr": "rate(unimart_search_sync_runs_total[5m])",
+          "legendFormat": "run {{mode}}",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(unimart_search_sync_documents_total[5m])",
+          "legendFormat": "docs {{action}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Go API Runtime Goroutines & In-Flight Requests",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 26 },
+      "targets": [
+        {
+          "expr": "go_goroutines{job=\"unimart-api\"}",
+          "legendFormat": "goroutines",
+          "refId": "A"
+        },
+        {
+          "expr": "unimart_http_requests_in_flight",
+          "legendFormat": "in-flight requests",
+          "refId": "B"
         }
       ]
     }
