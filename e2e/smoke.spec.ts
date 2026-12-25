@@ -63,16 +63,24 @@ test('two clients exchange realtime chat messages over WebSocket', async ({ requ
   expect(sessionResp.ok()).toBeTruthy();
   const sessionId = (await sessionResp.json()).data.id as number;
 
+  const ticketResp = await request.post('/api/chat/ws-ticket', {
+    headers: { Authorization: `Bearer ${sellerToken}` },
+    data: { sessionId },
+  });
+  expect(ticketResp.ok()).toBeTruthy();
+  const sellerWsTicket = (await ticketResp.json()).data.ticket as string;
+  expect(sellerWsTicket).toBeTruthy();
+
   const sellerContext = await browser.newContext();
   const sellerPage = await sellerContext.newPage();
   await sellerPage.goto('/');
 
   const received = sellerPage.evaluate(
-    ({ token, id }) =>
+    ({ ticket, id }) =>
       new Promise<string[]>((resolve, reject) => {
         const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
         const socket = new WebSocket(
-          `${protocol}://${window.location.host}/ws?token=${encodeURIComponent(token)}&sessionId=${id}`,
+          `${protocol}://${window.location.host}/ws?ticket=${encodeURIComponent(ticket)}&sessionId=${id}`,
         );
         const events: string[] = [];
         const timer = window.setTimeout(() => {
@@ -92,7 +100,7 @@ test('two clients exchange realtime chat messages over WebSocket', async ({ requ
           reject(new Error('websocket error'));
         };
       }),
-    { token: sellerToken, id: sessionId },
+    { ticket: sellerWsTicket, id: sessionId },
   );
 
   // Brief wait so the seller WS handshake completes before publishing the message.

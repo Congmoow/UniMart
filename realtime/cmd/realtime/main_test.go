@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,13 +33,42 @@ func signTestToken(t *testing.T, secret string, userID int64, jti string) string
 	return signed
 }
 
-func TestGatewayRejectsMissingInvalidRevokedAndForbidden(t *testing.T) {
-	revoked := map[string]bool{"revoked-jti": true}
+type memTicketStore struct {
+	mu      sync.Mutex
+	tickets map[string]wsTicketPayload
+}
+
+func newMemTicketStore(initial map[string]wsTicketPayload) *memTicketStore {
+	copyMap := make(map[string]wsTicketPayload, len(initial))
+	for k, v := range initial {
+		copyMap[k] = v
+	}
+	return &memTicketStore{tickets: copyMap}
+}
+
+func (m *memTicketStore) consume(_ context.Context, ticket string) (wsTicketPayload, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	payload, ok := m.tickets[ticket]
+	if !ok {
+		return wsTicketPayload{}, false, nil
+	}
+	delete(m.tickets, ticket)
+	return payload, true, nil
+}
+
+func TestGatewayTicketAuthRejectsInvalidReplayedMismatchedDisabledAndLegacyJWT(t *testing.T) {
+	tickets := newMemTicketStore(map[string]wsTicketPayload{
+		"mismatch-ticket": {UserID: 1, SessionID: 99},
+		"disabled-ticket": {UserID: 3, SessionID: 10},
+		"outsider-ticket": {UserID: 99, SessionID: 10},
+	})
 	gateway := &Gateway{
-		secret: "ws-secret",
-		hub:    newHub(),
-		isRevoked: func(_ context.Context, jti string) bool {
-			return revoked[jti]
+		secret:        "ws-secret",
+		hub:           newHub(),
+		consumeTicket: tickets.consume,
+		isUserDisabled: func(_ context.Context, userID int64) bool {
+			return userID == 3
 		},
 		canJoin: func(_ context.Context, sessionID, userID int64) (bool, error) {
 			return sessionID == 10 && (userID == 1 || userID == 2), nil
@@ -53,31 +83,49 @@ func TestGatewayRejectsMissingInvalidRevokedAndForbidden(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
-	resp, err = http.Get(server.URL + "/ws?token=bad&sessionId=10")
+	resp, err = http.Get(server.URL + "/ws?ticket=nonexistent&sessionId=10")
 	if err != nil || resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for bad token, got %v err=%v", resp, err)
+		t.Fatalf("expected 401 for unknown ticket, got %v err=%v", resp, err)
 	}
 	_ = resp.Body.Close()
 
-	revokedToken := signTestToken(t, "ws-secret", 1, "revoked-jti")
-	resp, err = http.Get(server.URL + "/ws?token=" + revokedToken + "&sessionId=10")
+	// Legacy JWT query param must be rejected by default.
+	legacyToken := signTestToken(t, "ws-secret", 1, "jti-1")
+	resp, err = http.Get(server.URL + "/ws?token=" + legacyToken + "&sessionId=10")
 	if err != nil || resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for revoked token, got %v err=%v", resp, err)
+		t.Fatalf("expected 401 for legacy query JWT by default, got %v err=%v", resp, err)
 	}
 	_ = resp.Body.Close()
 
-	outsiderToken := signTestToken(t, "ws-secret", 99, "ok-jti")
-	resp, err = http.Get(server.URL + "/ws?token=" + outsiderToken + "&sessionId=10")
+	resp, err = http.Get(server.URL + "/ws?ticket=mismatch-ticket&sessionId=10")
+	if err != nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403 for ticket bound to another session, got %v err=%v", resp, err)
+	}
+	_ = resp.Body.Close()
+
+	resp, err = http.Get(server.URL + "/ws?ticket=disabled-ticket&sessionId=10")
+	if err != nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for disabled user ticket, got %v err=%v", resp, err)
+	}
+	_ = resp.Body.Close()
+
+	resp, err = http.Get(server.URL + "/ws?ticket=outsider-ticket&sessionId=10")
 	if err != nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected 403 for outsider, got %v err=%v", resp, err)
 	}
 	_ = resp.Body.Close()
 }
 
-func TestGatewayBroadcastsToTwoClientsAndSupportsReconnect(t *testing.T) {
+func TestGatewayBroadcastsSupportsSingleUseTicketsReconnectAndUserDisconnect(t *testing.T) {
+	tickets := newMemTicketStore(map[string]wsTicketPayload{
+		"buyer-ticket-1":  {UserID: 1, SessionID: 42},
+		"buyer-ticket-2":  {UserID: 1, SessionID: 42},
+		"seller-ticket-1": {UserID: 2, SessionID: 42},
+	})
 	gateway := &Gateway{
-		secret: "ws-secret",
-		hub:    newHub(),
+		secret:        "ws-secret",
+		hub:           newHub(),
+		consumeTicket: tickets.consume,
 		canJoin: func(_ context.Context, sessionID, userID int64) (bool, error) {
 			return sessionID == 42 && (userID == 1 || userID == 2), nil
 		},
@@ -89,8 +137,6 @@ func TestGatewayBroadcastsToTwoClientsAndSupportsReconnect(t *testing.T) {
 	defer server.Close()
 
 	wsBase := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws"
-	buyerToken := signTestToken(t, "ws-secret", 1, "jti-buyer")
-	sellerToken := signTestToken(t, "ws-secret", 2, "jti-seller")
 
 	waitForConnections := func(want int64) {
 		t.Helper()
@@ -104,11 +150,18 @@ func TestGatewayBroadcastsToTwoClientsAndSupportsReconnect(t *testing.T) {
 		t.Fatalf("timed out waiting for %d active connections, got %d", want, atomic.LoadInt64(&gateway.activeConnections))
 	}
 
-	buyerConn, _, err := websocket.DefaultDialer.Dial(wsBase+"?token="+buyerToken+"&sessionId=42", nil)
+	buyerConn, _, err := websocket.DefaultDialer.Dial(wsBase+"?ticket=buyer-ticket-1&sessionId=42", nil)
 	if err != nil {
 		t.Fatalf("buyer dial: %v", err)
 	}
-	sellerConn, _, err := websocket.DefaultDialer.Dial(wsBase+"?token="+sellerToken+"&sessionId=42", nil)
+	// Replaying an already consumed ticket must fail with 401.
+	_, replayResp, replayErr := websocket.DefaultDialer.Dial(wsBase+"?ticket=buyer-ticket-1&sessionId=42", nil)
+	if replayErr == nil || replayResp == nil || replayResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when replaying ticket, got resp=%v err=%v", replayResp, replayErr)
+	}
+	_ = replayResp.Body.Close()
+
+	sellerConn, _, err := websocket.DefaultDialer.Dial(wsBase+"?ticket=seller-ticket-1&sessionId=42", nil)
 	if err != nil {
 		t.Fatalf("seller dial: %v", err)
 	}
@@ -127,11 +180,11 @@ func TestGatewayBroadcastsToTwoClientsAndSupportsReconnect(t *testing.T) {
 		}
 	}
 
-	// Disconnect buyer and reconnect.
+	// Disconnect buyer and reconnect with a fresh ticket.
 	_ = buyerConn.Close()
 	waitForConnections(1)
 
-	reconnected, _, err := websocket.DefaultDialer.Dial(wsBase+"?token="+buyerToken+"&sessionId=42", nil)
+	reconnected, _, err := websocket.DefaultDialer.Dial(wsBase+"?ticket=buyer-ticket-2&sessionId=42", nil)
 	if err != nil {
 		t.Fatalf("buyer reconnect: %v", err)
 	}
@@ -146,6 +199,13 @@ func TestGatewayBroadcastsToTwoClientsAndSupportsReconnect(t *testing.T) {
 		t.Fatalf("reconnected buyer missed message: payload=%q err=%v", string(payload), err)
 	}
 
+	// Revoking user 1 forcibly closes their live WebSocket while leaving seller connected.
+	closed := gateway.disconnectUser(1)
+	if closed != 1 {
+		t.Fatalf("expected 1 connection closed for user 1, got %d", closed)
+	}
+	waitForConnections(1)
+
 	metricsResp, err := http.Get(server.URL + "/metrics")
 	if err != nil || metricsResp.StatusCode != http.StatusOK {
 		t.Fatalf("metrics failed: %v err=%v", metricsResp, err)
@@ -154,17 +214,20 @@ func TestGatewayBroadcastsToTwoClientsAndSupportsReconnect(t *testing.T) {
 }
 
 func TestGatewayRejectsDisallowedOrigin(t *testing.T) {
+	tickets := newMemTicketStore(map[string]wsTicketPayload{
+		"origin-ticket": {UserID: 1, SessionID: 1},
+	})
 	gateway := &Gateway{
 		secret:         "ws-secret",
 		hub:            newHub(),
+		consumeTicket:  tickets.consume,
 		allowedOrigins: []string{"https://unimart.local"},
 	}
 	server := httptest.NewServer(gateway.handler())
 	defer server.Close()
 
-	token := signTestToken(t, "ws-secret", 1, "jti-1")
 	headers := http.Header{"Origin": []string{"https://evil.example"}}
-	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws?token=" + token + "&sessionId=1"
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/ws?ticket=origin-ticket&sessionId=1"
 	_, resp, err := websocket.DefaultDialer.Dial(wsURL, headers)
 	if err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected 403 for disallowed origin, got resp=%v err=%v", resp, err)

@@ -31,6 +31,7 @@ import type {
   UpdateProfileRequest,
   UploadResponse,
   User,
+  WsTicketResponse,
 } from '@unimart/shared';
 
 function uploadKindForType(type: 'avatar' | 'product' | 'chat'): 'avatars' | 'products' | 'chat' {
@@ -152,6 +153,9 @@ export const chatApi = {
 
   recallMessage: (messageId: number): Promise<ApiResponse<ChatMessageWithSender | null>> =>
     request.post(`/chat/messages/${messageId}/recall`),
+
+  issueWsTicket: (sessionId: number): Promise<ApiResponse<WsTicketResponse>> =>
+    request.post('/chat/ws-ticket', { sessionId }),
 };
 
 export const fileApi = {

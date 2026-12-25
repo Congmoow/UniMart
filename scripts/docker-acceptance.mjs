@@ -317,19 +317,19 @@ async function main() {
     };
   });
 
-  // 测试用例：验证 Go 迁移器已记录 schema_migrations 基线迁移。
+  // 测试用例：验证 Go 迁移器已记录 schema_migrations 基线与完整性约束迁移。
   await runCheck('schema migration state', async () => {
     const appliedMigrationsBefore = Number(
       queryPostgresSingleValue(
-        `SELECT COUNT(*) FROM "schema_migrations" WHERE version = '0001_baseline'`,
+        `SELECT COUNT(*) FROM "schema_migrations" WHERE version IN ('0001_baseline', '0002_integrity_constraints')`,
       ),
     );
     assert(
-      appliedMigrationsBefore === 1,
-      `expected baseline migration 0001_baseline in schema_migrations, got ${appliedMigrationsBefore}`,
+      appliedMigrationsBefore === 2,
+      `expected migrations 0001_baseline and 0002_integrity_constraints in schema_migrations, got ${appliedMigrationsBefore}`,
     );
     return {
-      detail: `baseline=${appliedMigrationsBefore}`,
+      detail: `migrations=${appliedMigrationsBefore}`,
     };
   });
 
@@ -633,6 +633,10 @@ async function main() {
     assert(readback.ok, `presigned object readback failed: ${readback.status}`);
     const varyHeader = readback.headers.get('vary') || '';
     assert(varyHeader.toLowerCase().includes('accept'), `expected Vary: Accept, got ${varyHeader}`);
+    assert(
+      (readback.headers.get('x-content-type-options') || '').toLowerCase() === 'nosniff',
+      'expected X-Content-Type-Options: nosniff on served upload',
+    );
 
     let negotiatedType = '';
     const deadline = Date.now() + 45000;

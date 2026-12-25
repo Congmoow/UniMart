@@ -301,6 +301,18 @@ describe('API Client Type Safety', () => {
 
       expect(request.post).toHaveBeenCalledWith('/chat/messages/1/recall');
     });
+
+    it('should issue a short-lived ws ticket for a session', async () => {
+      (request.post as any).mockResolvedValue({
+        success: true,
+        data: { ticket: 'ticket-abc', expiresIn: 30 },
+      });
+
+      const res = await chatApi.issueWsTicket(7);
+
+      expect(request.post).toHaveBeenCalledWith('/chat/ws-ticket', { sessionId: 7 });
+      expect(res.data.ticket).toBe('ticket-abc');
+    });
   });
 
   describe('fileApi', () => {

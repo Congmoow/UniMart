@@ -4,7 +4,8 @@ import Navbar from '../components/Navbar';
 import { Link, useLocation } from 'react-router-dom';
 import { Send, Image as ImageIcon, Smile, ChevronDown, MessageCircle } from 'lucide-react';
 import { chatApi, fileApi } from '../api';
-import { getAccessToken, getCurrentUser } from '../lib/auth';
+import { getCurrentUser } from '../lib/auth';
+import { useChatSocket } from '../hooks/useChatSocket';
 import type { ChatMessage, ChatMessageWithSender, ChatSessionWithDetails } from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
 
@@ -119,84 +120,60 @@ const Chat: React.FC = () => {
     return sessionId ? Number(sessionId) : null;
   }, [location.search]);
 
-  useEffect(() => {
-    const token = getAccessToken();
-    if (!currentSessionId || !token || typeof WebSocket === 'undefined') {
-      return;
-    }
+  const handleRealtimeMessage = useCallback(
+    (incoming: ChatMessageWithSender) => {
+      setMessages((prev) =>
+        prev.some((item) => item.id === incoming.id) ? prev : [...prev, incoming],
+      );
+      setSessions((prev) =>
+        prev.map((session) =>
+          session.id === currentSessionId
+            ? {
+                ...session,
+                lastMessage: incoming.type === 'IMAGE' ? '[图片]' : incoming.content,
+                lastTime: incoming.createdAt,
+              }
+            : session,
+        ),
+      );
+    },
+    [currentSessionId],
+  );
 
-    const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const socket = new WebSocket(
-      `${protocol}://${window.location.host}/ws?token=${encodeURIComponent(token)}&sessionId=${currentSessionId}`,
-    );
+  const handleRealtimeRecall = useCallback(
+    (recalledId: number, recalledMessage?: ChatMessageWithSender) => {
+      setMessages((prev) =>
+        prev.map((item) =>
+          item.id === recalledId
+            ? recalledMessage || { ...item, isRecalled: true, content: '消息已撤回' }
+            : item,
+        ),
+      );
+      setSessions((prev) =>
+        prev.map((session) =>
+          session.id === currentSessionId
+            ? {
+                ...session,
+                lastMessage:
+                  currentUser &&
+                  recalledMessage &&
+                  String(recalledMessage.senderId) === String(currentUser.id)
+                    ? '你撤回了一条消息'
+                    : '对方撤回了一条消息',
+              }
+            : session,
+        ),
+      );
+    },
+    [currentSessionId, currentUser],
+  );
 
-    socket.onmessage = (event) => {
-      try {
-        const payload = JSON.parse(event.data) as {
-          type?: string;
-          sessionId?: number;
-          messageId?: number;
-          message?: ChatMessageWithSender;
-        };
-        if (Number(payload.sessionId) !== currentSessionId) {
-          return;
-        }
-        if (payload.type === 'recall') {
-          const recalledId = payload.message?.id ?? payload.messageId;
-          if (!recalledId) {
-            return;
-          }
-          setMessages((prev) =>
-            prev.map((item) =>
-              item.id === recalledId
-                ? payload.message || { ...item, isRecalled: true, content: '消息已撤回' }
-                : item,
-            ),
-          );
-          setSessions((prev) =>
-            prev.map((session) =>
-              session.id === currentSessionId
-                ? {
-                    ...session,
-                    lastMessage:
-                      currentUser &&
-                      payload.message &&
-                      String(payload.message.senderId) === String(currentUser.id)
-                        ? '你撤回了一条消息'
-                        : '对方撤回了一条消息',
-                  }
-                : session,
-            ),
-          );
-          return;
-        }
-        if (payload.type !== 'message' || !payload.message) {
-          return;
-        }
-        const incoming = payload.message;
-        setMessages((prev) =>
-          prev.some((item) => item.id === incoming.id) ? prev : [...prev, incoming],
-        );
-        setSessions((prev) =>
-          prev.map((session) =>
-            session.id === currentSessionId
-              ? {
-                  ...session,
-                  lastMessage: incoming.type === 'IMAGE' ? '[图片]' : incoming.content,
-                  lastTime: incoming.createdAt,
-                }
-              : session,
-          ),
-        );
-      } catch (caughtError) {
-        console.error('解析实时消息失败', caughtError);
-      }
-    };
-
-    return () => {
-      socket.close();
-    };
-  }, [currentSessionId, currentUser]);
+  const socketStatus = useChatSocket({
+    sessionId: currentSessionId,
+    enabled: Boolean(currentSessionId && currentUser),
+    onMessage: handleRealtimeMessage,
+    onRecall: handleRealtimeRecall,
+  });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -560,8 +537,24 @@ const Chat: React.FC = () => {
                         {activeSession.partnerName || '同学'}
                       </h3>
                       <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 bg-green-500 rounded-full"></span>
-                        <span className="text-xs text-slate-500">在线</span>
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            socketStatus === 'connected'
+                              ? 'bg-green-500'
+                              : socketStatus === 'connecting' || socketStatus === 'reconnecting'
+                                ? 'bg-amber-400 animate-pulse'
+                                : 'bg-slate-300'
+                          }`}
+                        ></span>
+                        <span className="text-xs text-slate-500">
+                          {socketStatus === 'connected'
+                            ? '实时连接已建立'
+                            : socketStatus === 'reconnecting'
+                              ? '正在重连实时通道...'
+                              : socketStatus === 'connecting'
+                                ? '正在连接实时通道...'
+                                : '实时连接已断开'}
+                        </span>
                       </div>
                     </div>
                   </Link>
