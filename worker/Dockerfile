@@ -9,6 +9,8 @@ COPY codec-rust/src ./src
 RUN cargo build --release --locked
 
 FROM golang:1.26-alpine AS builder
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
 
 WORKDIR /src
 

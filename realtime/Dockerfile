@@ -1,4 +1,6 @@
 FROM golang:1.26-alpine AS builder
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
 WORKDIR /src
 COPY pkg/go.mod pkg/go.sum ./pkg/
 COPY realtime/go.mod realtime/go.sum ./realtime/
