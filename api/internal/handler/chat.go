@@ -1,6 +1,9 @@
 package handler
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,13 +18,27 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+const (
+	wsTicketPrefix = "ws:ticket:"
+	wsTicketTTL    = 30 * time.Second
+)
+
+type wsTicketSaver func(ctx context.Context, ticket string, payload []byte, ttl time.Duration) error
+
 type ChatHandler struct {
-	store store.Store
-	redis *redis.Client
+	store      store.Store
+	redis      *redis.Client
+	saveTicket wsTicketSaver
 }
 
 func NewChatHandler(s store.Store, redisClient *redis.Client) *ChatHandler {
-	return &ChatHandler{store: s, redis: redisClient}
+	h := &ChatHandler{store: s, redis: redisClient}
+	if redisClient != nil {
+		h.saveTicket = func(ctx context.Context, ticket string, payload []byte, ttl time.Duration) error {
+			return redisClient.Set(ctx, wsTicketPrefix+ticket, payload, ttl).Err()
+		}
+	}
+	return h
 }
 
 func displayNameFromUser(u *store.UserWithProfile) (string, string) {
@@ -253,4 +270,58 @@ func (h *ChatHandler) Recall(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, "撤回成功", response)
+}
+
+func generateWSTicket() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+func (h *ChatHandler) IssueWSTicket(w http.ResponseWriter, r *http.Request) {
+	claims := ClaimsFromContext(r.Context())
+	if claims == nil {
+		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
+		return
+	}
+	if h.saveTicket == nil {
+		writeError(w, http.StatusServiceUnavailable, "实时服务暂不可用")
+		return
+	}
+	var req contract.WsTicketRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.SessionId <= 0 {
+		writeError(w, http.StatusBadRequest, "无效的会话编号")
+		return
+	}
+	sessionID := int64(req.SessionId)
+	if err := h.store.CheckChatSessionAccess(r.Context(), claims.ID, sessionID); err != nil {
+		writeChatError(w, err)
+		return
+	}
+	ticket, err := generateWSTicket()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "生成连接票据失败")
+		return
+	}
+	payload, err := json.Marshal(map[string]int64{
+		"userId":    claims.ID,
+		"sessionId": sessionID,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "生成连接票据失败")
+		return
+	}
+	if err = h.saveTicket(r.Context(), ticket, payload, wsTicketTTL); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "实时服务暂不可用")
+		return
+	}
+	writeJSON(w, http.StatusOK, "", contract.WsTicketData{
+		Ticket:    ticket,
+		ExpiresIn: int(wsTicketTTL.Seconds()),
+	})
 }

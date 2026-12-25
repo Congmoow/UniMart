@@ -377,6 +377,7 @@ func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = h.store.RevokeAllRefreshSessions(r.Context(), user.ID, now)
 	h.auth.RevokeAccessToken(r.Context(), claims)
+	h.auth.RevokeUserTokensBefore(r.Context(), user.ID, now)
 	writeJSON(w, http.StatusOK, "密码修改成功", nil)
 }
 

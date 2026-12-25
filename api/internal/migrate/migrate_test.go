@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/Congmoow/UniMart/api/migrations"
 )
 
 func TestLoadOrdersMigrationsAndComputesChecksums(t *testing.T) {
@@ -75,5 +77,18 @@ func TestVerifyChecksumsRejectsEditedAppliedMigration(t *testing.T) {
 		"0001_baseline": {Checksum: "old", Adopted: true},
 	}); err != nil {
 		t.Fatalf("adopted migrations must not be checksum-checked: %v", err)
+	}
+}
+
+func TestEmbeddedMigrationsIncludeBaselineAndIntegrityConstraints(t *testing.T) {
+	loaded, err := Load(migrations.Files)
+	if err != nil {
+		t.Fatalf("load embedded migrations: %v", err)
+	}
+	if len(loaded) < 2 {
+		t.Fatalf("expected at least 2 embedded migrations, got %d", len(loaded))
+	}
+	if loaded[0].Version != "0001_baseline" || loaded[1].Version != "0002_integrity_constraints" {
+		t.Fatalf("unexpected migration order: %s, %s", loaded[0].Version, loaded[1].Version)
 	}
 }

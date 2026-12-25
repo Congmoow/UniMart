@@ -32,6 +32,7 @@ type Config struct {
 	MinioBucket         string
 	MinioUseSSL         bool
 	MinioPublicUseSSL   bool
+	TrustedProxies      []string
 }
 
 func envOrDefault(key, fallback string) string {
@@ -70,12 +71,24 @@ func parseDurationMs(value string, fallback time.Duration) time.Duration {
 	return parseDuration(value, fallback)
 }
 
+func parseCSV(value string) []string {
+	parts := strings.Split(value, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
 func Load() Config {
 	secure, _ := strconv.ParseBool(envOrDefault("AUTH_COOKIE_SECURE", "false"))
 	rateMax, _ := strconv.Atoi(envOrDefault("AUTH_RATE_LIMIT_MAX_REQUESTS", "20"))
 	rateWindow := parseDurationMs(envOrDefault("AUTH_RATE_LIMIT_WINDOW_MS", "900000"), 15*time.Minute)
 	minioUseSSL := strings.EqualFold(envOrDefault("MINIO_USE_SSL", "false"), "true")
 	publicUseSSL := strings.EqualFold(envOrDefault("MINIO_PUBLIC_USE_SSL", strconv.FormatBool(minioUseSSL)), "true")
+	trustedProxies := parseCSV(envOrDefault("TRUSTED_PROXIES", "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"))
 
 	return Config{
 		Port:                envOrDefault("PORT", "8080"),
@@ -102,5 +115,6 @@ func Load() Config {
 		MinioBucket:         envOrDefault("MINIO_BUCKET", "unimart-uploads"),
 		MinioUseSSL:         minioUseSSL,
 		MinioPublicUseSSL:   publicUseSSL,
+		TrustedProxies:      trustedProxies,
 	}
 }

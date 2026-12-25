@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -53,5 +54,36 @@ func TestRefreshTokenHashIsStable(t *testing.T) {
 	}
 	if HashRefreshToken(first) == first || HashRefreshToken(first) != HashRefreshToken(first) {
 		t.Fatal("refresh token hashing is unstable")
+	}
+}
+
+func TestDisableEnableAndRevokeBeforeInMemoryFallback(t *testing.T) {
+	ctx := context.Background()
+	manager := NewManager("test-secret", 15*time.Minute, nil)
+	token, err := manager.GenerateAccessToken(42, "20240001", "", "USER")
+	if err != nil {
+		t.Fatalf("generate token: %v", err)
+	}
+	claims, err := manager.VerifyAccessToken(token)
+	if err != nil {
+		t.Fatalf("verify token: %v", err)
+	}
+	if manager.IsRevoked(ctx, claims) {
+		t.Fatal("fresh token must not be revoked")
+	}
+
+	manager.DisableUser(ctx, 42)
+	if !manager.IsRevoked(ctx, claims) {
+		t.Fatal("disabled user token must be treated as revoked immediately")
+	}
+
+	manager.EnableUser(ctx, 42)
+	if manager.IsRevoked(ctx, claims) {
+		t.Fatal("re-enabled user token should no longer be blocked by disabled flag")
+	}
+
+	manager.RevokeUserTokensBefore(ctx, 42, time.Now().Add(time.Second))
+	if !manager.IsRevoked(ctx, claims) {
+		t.Fatal("token issued before cutoff must be revoked")
 	}
 }

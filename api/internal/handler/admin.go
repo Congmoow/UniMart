@@ -11,9 +11,15 @@ import (
 	"github.com/Congmoow/UniMart/api/internal/store"
 )
 
+type UserSessionRevoker interface {
+	DisableUser(ctx context.Context, userID int64)
+	EnableUser(ctx context.Context, userID int64)
+}
+
 type AdminHandler struct {
-	store  store.Store
-	search *search.Client
+	store   store.Store
+	search  *search.Client
+	revoker UserSessionRevoker
 }
 
 func NewAdminHandler(s store.Store, searchClient ...*search.Client) *AdminHandler {
@@ -22,6 +28,11 @@ func NewAdminHandler(s store.Store, searchClient ...*search.Client) *AdminHandle
 		sc = searchClient[0]
 	}
 	return &AdminHandler{store: s, search: sc}
+}
+
+func (h *AdminHandler) WithSessionRevoker(revoker UserSessionRevoker) *AdminHandler {
+	h.revoker = revoker
+	return h
 }
 
 func pagination(r *http.Request) (int, int, string) {
@@ -128,6 +139,14 @@ func (h *AdminHandler) ToggleUser(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeAdminError(w, err)
 		return
+	}
+	if !user.Enabled {
+		_ = h.store.RevokeAllRefreshSessions(r.Context(), user.ID, time.Now())
+		if h.revoker != nil {
+			h.revoker.DisableUser(r.Context(), user.ID)
+		}
+	} else if h.revoker != nil {
+		h.revoker.EnableUser(r.Context(), user.ID)
 	}
 	writeJSON(w, http.StatusOK, "状态已更新", map[string]interface{}{
 		"id": user.ID, "studentId": user.StudentID, "enabled": user.Enabled,

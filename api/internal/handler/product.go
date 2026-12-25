@@ -303,6 +303,10 @@ func (h *ProductHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "查询商品失败")
 		return
 	}
+	if product.Status == "DELETED" {
+		writeError(w, http.StatusNotFound, "商品不存在")
+		return
+	}
 	writeJSON(w, http.StatusOK, "", toProductResponse(product))
 }
 

@@ -527,11 +527,34 @@ func (s *PgxStore) UpdateProduct(ctx context.Context, id, sellerID int64, req co
 }
 
 func (s *PgxStore) DeleteProduct(ctx context.Context, id, sellerID int64) error {
-	if err := checkProductOwner(ctx, s.pool.QueryRow, id, sellerID, "无权删除此商品"); err != nil {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `DELETE FROM product WHERE id = $1 AND seller_id = $2`, id, sellerID)
-	return err
+	defer tx.Rollback(ctx)
+
+	var ownerID int64
+	var status string
+	err = tx.QueryRow(ctx, `SELECT seller_id, status FROM product WHERE id = $1 FOR UPDATE`, id).Scan(&ownerID, &status)
+	if errors.Is(err, pgx.ErrNoRows) || status == "DELETED" {
+		return &DomainError{Status: 404, Message: "商品不存在"}
+	}
+	if err != nil {
+		return err
+	}
+	if ownerID != sellerID {
+		return &DomainError{Status: 403, Message: "无权删除此商品"}
+	}
+	if status == "RESERVED" {
+		return &DomainError{Status: 400, Message: "交易中的商品不能删除"}
+	}
+	if _, err = tx.Exec(ctx, `UPDATE product SET status = 'DELETED', updated_at = $1 WHERE id = $2 AND seller_id = $3`, time.Now(), id, sellerID); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM favorite WHERE product_id = $1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *PgxStore) UpdateProductStatus(ctx context.Context, id, sellerID int64, status string) error {
@@ -654,7 +677,7 @@ func (s *PgxStore) ListFavorites(ctx context.Context, userID int64) ([]FavoriteI
 			p.id, p.seller_id, p.title, p.description, p.category_id, p.price::float8,
 			p.original_price::float8, p.status, COALESCE(p.location, ''), p.view_count, p.created_at, p.updated_at
 		FROM favorite f JOIN product p ON p.id = f.product_id
-		WHERE f.user_id = $1 ORDER BY f.created_at DESC`, userID)
+		WHERE f.user_id = $1 AND p.status <> 'DELETED' ORDER BY f.created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}

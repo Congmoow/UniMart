@@ -127,7 +127,7 @@ func (s *PgxStore) hydrateChatSessions(ctx context.Context, viewerID int64, sess
 
 func (s *PgxStore) StartChatSession(ctx context.Context, userID, productID int64) (ChatSession, error) {
 	product, err := s.GetProduct(ctx, productID)
-	if err != nil {
+	if err != nil || product.Status == "DELETED" {
 		return ChatSession{}, &DomainError{Status: 404, Message: "商品不存在"}
 	}
 	if product.SellerID == userID {
@@ -187,6 +187,11 @@ func (s *PgxStore) sessionForUser(ctx context.Context, userID, sessionID int64) 
 		return ChatSession{}, &DomainError{Status: 403, Message: "无权访问此会话"}
 	}
 	return session, nil
+}
+
+func (s *PgxStore) CheckChatSessionAccess(ctx context.Context, userID, sessionID int64) error {
+	_, err := s.sessionForUser(ctx, userID, sessionID)
+	return err
 }
 
 func (s *PgxStore) ListChatMessages(ctx context.Context, userID, sessionID int64) ([]ChatMessage, error) {
@@ -428,8 +433,27 @@ func (s *PgxStore) AdminListProducts(ctx context.Context, keyword string, page, 
 }
 
 func (s *PgxStore) AdminDeleteProduct(ctx context.Context, productID int64) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM product WHERE id = $1`, productID)
-	return err
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var status string
+	err = tx.QueryRow(ctx, `SELECT status FROM product WHERE id = $1 FOR UPDATE`, productID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &DomainError{Status: 404, Message: "商品不存在"}
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE product SET status = 'DELETED', updated_at = $1 WHERE id = $2`, time.Now(), productID); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM favorite WHERE product_id = $1`, productID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *PgxStore) AdminListOrders(ctx context.Context, keyword string, page, size int) ([]Order, int64, error) {

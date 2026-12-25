@@ -224,7 +224,8 @@ func (h *FavoriteHandler) Add(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "无效的商品编号")
 		return
 	}
-	if _, err := h.store.GetProduct(r.Context(), productID); err != nil {
+	product, err := h.store.GetProduct(r.Context(), productID)
+	if err != nil || product.Status == "DELETED" {
 		writeError(w, http.StatusNotFound, "商品不存在")
 		return
 	}

@@ -119,6 +119,7 @@ type Store interface {
 	CancelOrder(ctx context.Context, userID, orderID int64) (Order, error)
 
 	StartChatSession(ctx context.Context, userID, productID int64) (ChatSession, error)
+	CheckChatSessionAccess(ctx context.Context, userID, sessionID int64) error
 	ListChatSessions(ctx context.Context, userID int64) ([]ChatSession, error)
 	ListChatMessages(ctx context.Context, userID, sessionID int64) ([]ChatMessage, error)
 	SendChatMessage(ctx context.Context, userID, sessionID int64, content, msgType string) (ChatMessage, error)

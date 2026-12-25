@@ -2,8 +2,11 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 )
+
+const maxJSONBodyBytes = 1 << 20
 
 type envelope struct {
 	Success bool        `json:"success"`
@@ -30,8 +33,14 @@ func writeError(w http.ResponseWriter, status int, message string) {
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, target interface{}) bool {
-	decoder := json.NewDecoder(r.Body)
+	body := http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	decoder := json.NewDecoder(body)
 	if err := decoder.Decode(target); err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			writeError(w, http.StatusRequestEntityTooLarge, "请求体超出大小限制")
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "请求格式错误")
 		return false
 	}

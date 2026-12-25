@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/objectstore"
@@ -20,17 +21,33 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+const (
+	maxUploadSize       = 10 * 1024 * 1024
+	presignExpiry       = 15 * time.Minute
+	presignTicketTTL    = 16 * time.Minute
+	presignTicketPrefix = "upload:presign:"
+	uploadSandboxCSP    = "default-src 'none'; sandbox"
+)
+
 type uploadObjectStore interface {
 	Put(ctx context.Context, key string, reader io.Reader, size int64, contentType string) error
 	Open(ctx context.Context, key string) (io.ReadCloser, string, int64, error)
 	Exists(ctx context.Context, key string) (bool, error)
+	Delete(ctx context.Context, key string) error
 	PresignPut(ctx context.Context, key string, expires time.Duration) (string, error)
 }
 
+type presignTicket struct {
+	ownerID   int64
+	expiresAt time.Time
+}
+
 type UploadHandler struct {
-	uploadDir string
-	redis     *redis.Client
-	objects   uploadObjectStore
+	uploadDir    string
+	redis        *redis.Client
+	objects      uploadObjectStore
+	ticketMu     sync.Mutex
+	localTickets map[string]presignTicket
 }
 
 func NewUploadHandler(uploadDir string, redisClient *redis.Client, objects *objectstore.Store) *UploadHandler {
@@ -38,16 +55,81 @@ func NewUploadHandler(uploadDir string, redisClient *redis.Client, objects *obje
 	if objects != nil {
 		storeInterface = objects
 	}
-	return &UploadHandler{uploadDir: uploadDir, redis: redisClient, objects: storeInterface}
+	return &UploadHandler{
+		uploadDir:    uploadDir,
+		redis:        redisClient,
+		objects:      storeInterface,
+		localTickets: make(map[string]presignTicket),
+	}
 }
 
 var allowedUploadExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true}
+var allowedServeExt = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true, ".avif": true}
 var allowedUploadKinds = map[string]bool{"avatars": true, "products": true, "chat": true}
 var allowedUploadMIMEs = map[string]bool{
 	"image/jpeg": true,
 	"image/png":  true,
 	"image/gif":  true,
 	"image/webp": true,
+}
+var allowedServeMIMEs = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/gif":  true,
+	"image/webp": true,
+	"image/avif": true,
+}
+
+func (h *UploadHandler) storePresignTicket(ctx context.Context, key string, ownerID int64) error {
+	if h.redis != nil {
+		return h.redis.Set(ctx, presignTicketPrefix+key, strconv.FormatInt(ownerID, 10), presignTicketTTL).Err()
+	}
+	h.ticketMu.Lock()
+	defer h.ticketMu.Unlock()
+	if h.localTickets == nil {
+		h.localTickets = make(map[string]presignTicket)
+	}
+	now := time.Now()
+	for k, t := range h.localTickets {
+		if now.After(t.expiresAt) {
+			delete(h.localTickets, k)
+		}
+	}
+	h.localTickets[key] = presignTicket{ownerID: ownerID, expiresAt: now.Add(presignTicketTTL)}
+	return nil
+}
+
+var consumePresignTicketScript = redis.NewScript(`
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+	return redis.call("DEL", KEYS[1])
+end
+return 0
+`)
+
+func (h *UploadHandler) consumePresignTicket(ctx context.Context, key string, callerID int64) (bool, error) {
+	if h.redis != nil {
+		res, err := consumePresignTicketScript.Run(ctx, h.redis, []string{presignTicketPrefix + key}, strconv.FormatInt(callerID, 10)).Int64()
+		if err != nil {
+			return false, err
+		}
+		return res == 1, nil
+	}
+
+	h.ticketMu.Lock()
+	defer h.ticketMu.Unlock()
+	ticket, ok := h.localTickets[key]
+	if !ok {
+		return false, nil
+	}
+	if time.Now().After(ticket.expiresAt) {
+		delete(h.localTickets, key)
+		return false, nil
+	}
+	if ticket.ownerID != callerID {
+		return false, nil
+	}
+	delete(h.localTickets, key)
+	return true, nil
 }
 
 func detectImageContentType(content []byte) (string, bool) {
@@ -274,6 +356,11 @@ func (h *UploadHandler) Presign(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "对象存储未配置")
 		return
 	}
+	claims := ClaimsFromContext(r.Context())
+	if claims == nil {
+		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
+		return
+	}
 	kind := r.URL.Query().Get("kind")
 	if !allowedUploadKinds[kind] {
 		writeError(w, http.StatusBadRequest, "无效的上传类型")
@@ -289,20 +376,29 @@ func (h *UploadHandler) Presign(w http.ResponseWriter, r *http.Request) {
 	}
 	filename := fmt.Sprintf("%d-%s%s", time.Now().UnixMilli(), randomSuffix(), ext)
 	key := kind + "/" + filename
-	uploadURL, err := h.objects.PresignPut(r.Context(), key, 15*time.Minute)
+	uploadURL, err := h.objects.PresignPut(r.Context(), key, presignExpiry)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "生成上传地址失败")
 		return
 	}
+	if err = h.storePresignTicket(r.Context(), key, claims.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "记录上传票据失败")
+		return
+	}
 	writeJSON(w, http.StatusOK, "", map[string]interface{}{
 		"uploadUrl": uploadURL, "url": "/uploads/" + key, "key": key, "filename": filename,
-		"method": "PUT", "expiresIn": 900,
+		"method": "PUT", "expiresIn": int(presignExpiry.Seconds()),
 	})
 }
 
 func (h *UploadHandler) Complete(w http.ResponseWriter, r *http.Request) {
 	if h.objects == nil {
 		writeError(w, http.StatusServiceUnavailable, "对象存储未配置")
+		return
+	}
+	claims := ClaimsFromContext(r.Context())
+	if claims == nil {
+		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
 		return
 	}
 	var body struct {
@@ -323,15 +419,44 @@ func (h *UploadHandler) Complete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := kind + "/" + filename
-	exists, err := h.objects.Exists(r.Context(), key)
-	if err != nil {
+	owned, ticketErr := h.consumePresignTicket(r.Context(), key, claims.ID)
+	if ticketErr != nil {
+		writeError(w, http.StatusInternalServerError, "校验上传票据失败")
+		return
+	}
+	if !owned {
+		writeError(w, http.StatusForbidden, "无权完成此上传或上传票据已过期")
+		return
+	}
+
+	object, _, size, openErr := h.objects.Open(r.Context(), key)
+	if openErr != nil {
+		if errors.Is(openErr, objectstore.ErrNotFound) {
+			writeError(w, http.StatusBadRequest, "上传对象不存在")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "校验上传对象失败")
 		return
 	}
-	if !exists {
-		writeError(w, http.StatusBadRequest, "上传对象不存在")
+	if size <= 0 || size > maxUploadSize {
+		_ = object.Close()
+		_ = h.objects.Delete(r.Context(), key)
+		writeError(w, http.StatusBadRequest, "文件大小超出限制")
 		return
 	}
+	sniff, readErr := io.ReadAll(io.LimitReader(object, 512))
+	_ = object.Close()
+	if readErr != nil || len(sniff) == 0 {
+		_ = h.objects.Delete(r.Context(), key)
+		writeError(w, http.StatusBadRequest, "文件读取失败")
+		return
+	}
+	if _, validMIME := detectImageContentType(sniff); !validMIME {
+		_ = h.objects.Delete(r.Context(), key)
+		writeError(w, http.StatusBadRequest, "文件内容不是有效的图片格式")
+		return
+	}
+
 	h.enqueueOptimize(r.Context(), kind, filename)
 	writeJSON(w, http.StatusOK, "上传完成", map[string]string{
 		"url": "/uploads/" + key, "filename": filename,
@@ -344,12 +469,16 @@ func (h *UploadHandler) ServeObject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimPrefix(r.URL.Path, "/uploads/")
-	if key == "" || strings.Contains(key, "..") {
+	if key == "" || strings.Contains(key, "..") || strings.Contains(key, "\\") {
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
 	}
 
 	ext := strings.ToLower(filepath.Ext(key))
+	if !allowedServeExt[ext] {
+		http.NotFound(w, r)
+		return
+	}
 	candidates := make([]struct {
 		key         string
 		contentType string
@@ -377,7 +506,8 @@ func (h *UploadHandler) ServeObject(w http.ResponseWriter, r *http.Request) {
 	for _, candidate := range candidates {
 		object, contentType, size, openErr = h.objects.Open(r.Context(), candidate.key)
 		if openErr == nil {
-			if contentType == "" || contentType == "application/octet-stream" {
+			// Never echo arbitrary stored Content-Type (e.g. text/html or image/svg+xml) on the same origin.
+			if !allowedServeMIMEs[strings.ToLower(strings.TrimSpace(contentType))] {
 				contentType = candidate.contentType
 			}
 			break
@@ -394,6 +524,8 @@ func (h *UploadHandler) ServeObject(w http.ResponseWriter, r *http.Request) {
 	defer object.Close()
 
 	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", uploadSandboxCSP)
 	if size >= 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	}

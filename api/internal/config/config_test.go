@@ -34,4 +34,15 @@ func TestLoadParsesRateLimitWindowMsEnv(t *testing.T) {
 	if cfg.AuthRateMax != 12 {
 		t.Fatalf("expected 12 max requests, got %d", cfg.AuthRateMax)
 	}
+	if len(cfg.TrustedProxies) == 0 {
+		t.Fatal("expected default trusted proxies to be populated")
+	}
+}
+
+func TestLoadParsesCustomTrustedProxies(t *testing.T) {
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.0/8, 127.0.0.1/32 ")
+	cfg := Load()
+	if len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[0] != "10.0.0.0/8" || cfg.TrustedProxies[1] != "127.0.0.1/32" {
+		t.Fatalf("unexpected trusted proxies: %+v", cfg.TrustedProxies)
+	}
 }

@@ -132,6 +132,10 @@ func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
 	return true, nil
 }
 
+func (s *Store) Delete(ctx context.Context, key string) error {
+	return s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
+}
+
 func (s *Store) PresignPut(ctx context.Context, key string, expires time.Duration) (string, error) {
 	signed, err := s.presign.PresignedPutObject(ctx, s.bucket, key, expires)
 	if err != nil {

@@ -141,6 +141,10 @@ func (emptyStore) StartChatSession(context.Context, int64, int64) (store.ChatSes
 	return store.ChatSession{}, nil
 }
 
+func (emptyStore) CheckChatSessionAccess(context.Context, int64, int64) error {
+	return nil
+}
+
 func (emptyStore) ListChatSessions(context.Context, int64) ([]store.ChatSession, error) {
 	return nil, nil
 }
@@ -816,10 +820,15 @@ type chatStore struct {
 	session     store.ChatSession
 	message     store.ChatMessage
 	startErr    error
+	accessErr   error
 	recallErr   error
 	sentContent string
 	sentType    string
 	readSession int64
+}
+
+func (s *chatStore) CheckChatSessionAccess(context.Context, int64, int64) error {
+	return s.accessErr
 }
 
 func (s *chatStore) StartChatSession(context.Context, int64, int64) (store.ChatSession, error) {
@@ -944,6 +953,41 @@ func TestChatMarkReadAndRecall(t *testing.T) {
 	}
 }
 
+func TestChatIssueWSTicketEnforcesAccessAndStoresShortLivedTicket(t *testing.T) {
+	s := &chatStore{}
+	var savedTicket string
+	var savedPayload []byte
+	var savedTTL time.Duration
+	h := NewChatHandler(s, nil)
+	h.saveTicket = func(_ context.Context, ticket string, payload []byte, ttl time.Duration) error {
+		savedTicket = ticket
+		savedPayload = payload
+		savedTTL = ttl
+		return nil
+	}
+
+	resp := httptest.NewRecorder()
+	h.IssueWSTicket(resp, withClaims(jsonRequest(http.MethodPost, "/api/chat/ws-ticket", `{"sessionId":5}`), 7))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body.String())
+	}
+	data := dataMap(t, resp)
+	if data["ticket"] != savedTicket || savedTicket == "" || savedTTL != wsTicketTTL {
+		t.Fatalf("unexpected ticket response: data=%+v saved=%q ttl=%v", data, savedTicket, savedTTL)
+	}
+	var parsed map[string]int64
+	if err := json.Unmarshal(savedPayload, &parsed); err != nil || parsed["userId"] != 7 || parsed["sessionId"] != 5 {
+		t.Fatalf("unexpected ticket payload: %s err=%v", string(savedPayload), err)
+	}
+
+	s.accessErr = &store.DomainError{Status: http.StatusForbidden, Message: "无权访问此会话"}
+	forbiddenResp := httptest.NewRecorder()
+	h.IssueWSTicket(forbiddenResp, withClaims(jsonRequest(http.MethodPost, "/api/chat/ws-ticket", `{"sessionId":5}`), 99))
+	if forbiddenResp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for outsider, got %d", forbiddenResp.Code)
+	}
+}
+
 type favoriteStore struct {
 	emptyStore
 	product    store.Product
@@ -1061,10 +1105,21 @@ func TestUserUpdateProfileValidatesPhone(t *testing.T) {
 
 type adminStore struct {
 	emptyStore
-	stats     store.AdminStats
-	usersPage int
-	usersSize int
-	deleteErr error
+	stats        store.AdminStats
+	usersPage    int
+	usersSize    int
+	deleteErr    error
+	toggleUser   store.User
+	revokedUsers []int64
+}
+
+func (s *adminStore) AdminToggleUser(context.Context, int64) (store.User, error) {
+	return s.toggleUser, nil
+}
+
+func (s *adminStore) RevokeAllRefreshSessions(_ context.Context, userID int64, _ time.Time) error {
+	s.revokedUsers = append(s.revokedUsers, userID)
+	return nil
 }
 
 func (s *adminStore) AdminStatistics(context.Context) (store.AdminStats, error) {
@@ -1241,8 +1296,140 @@ func (f *fakeObjectStore) Exists(_ context.Context, key string) (bool, error) {
 	return ok, nil
 }
 
+func (f *fakeObjectStore) Delete(_ context.Context, key string) error {
+	delete(f.files, key)
+	return nil
+}
+
 func (f *fakeObjectStore) PresignPut(_ context.Context, key string, _ time.Duration) (string, error) {
 	return "http://localhost/minio/unimart-uploads/" + key, nil
+}
+
+func TestUploadPresignAndCompleteEnforcesOwnershipMagicBytesAndSize(t *testing.T) {
+	validJPEG := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xD9}
+	memObjects := &fakeObjectStore{
+		files: make(map[string]struct {
+			body        []byte
+			contentType string
+		}),
+	}
+	h := &UploadHandler{objects: memObjects, localTickets: make(map[string]presignTicket)}
+
+	// 1. User 7 requests a presigned upload.
+	presignResp := httptest.NewRecorder()
+	h.Presign(presignResp, withClaims(httptest.NewRequest(http.MethodPost, "/api/upload/presign?kind=products&filename=photo.jpg", nil), 7))
+	if presignResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 presign, got %d: %s", presignResp.Code, presignResp.Body.String())
+	}
+	presignData := dataMap(t, presignResp)
+	filename := presignData["filename"].(string)
+	key := "products/" + filename
+
+	// Simulate PUT of a valid JPEG.
+	memObjects.files[key] = struct {
+		body        []byte
+		contentType string
+	}{body: validJPEG, contentType: "image/jpeg"}
+
+	// 2. Another user (ID=8) must be forbidden from completing user 7's upload.
+	hijackResp := httptest.NewRecorder()
+	h.Complete(hijackResp, withClaims(jsonRequest(http.MethodPost, "/api/upload/complete",
+		`{"kind":"products","filename":"`+filename+`"}`), 8))
+	if hijackResp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-owner complete, got %d", hijackResp.Code)
+	}
+
+	// 3. Owner completes successfully.
+	completeResp := httptest.NewRecorder()
+	h.Complete(completeResp, withClaims(jsonRequest(http.MethodPost, "/api/upload/complete",
+		`{"kind":"products","filename":"`+filename+`"}`), 7))
+	if completeResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 owner complete, got %d: %s", completeResp.Code, completeResp.Body.String())
+	}
+
+	// 4. Replaying complete for the same presigned ticket is rejected.
+	replayResp := httptest.NewRecorder()
+	h.Complete(replayResp, withClaims(jsonRequest(http.MethodPost, "/api/upload/complete",
+		`{"kind":"products","filename":"`+filename+`"}`), 7))
+	if replayResp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for replayed complete, got %d", replayResp.Code)
+	}
+
+	// 5. Uploading HTML disguised as .jpg must be rejected and deleted from object storage.
+	xssPresign := httptest.NewRecorder()
+	h.Presign(xssPresign, withClaims(httptest.NewRequest(http.MethodPost, "/api/upload/presign?kind=products&filename=evil.jpg", nil), 7))
+	xssFilename := dataMap(t, xssPresign)["filename"].(string)
+	xssKey := "products/" + xssFilename
+	memObjects.files[xssKey] = struct {
+		body        []byte
+		contentType string
+	}{body: []byte("<html><script>alert(1)</script></html>"), contentType: "text/html"}
+
+	xssComplete := httptest.NewRecorder()
+	h.Complete(xssComplete, withClaims(jsonRequest(http.MethodPost, "/api/upload/complete",
+		`{"kind":"products","filename":"`+xssFilename+`"}`), 7))
+	if xssComplete.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for disguised HTML upload, got %d: %s", xssComplete.Code, xssComplete.Body.String())
+	}
+	if _, stillExists := memObjects.files[xssKey]; stillExists {
+		t.Fatal("disguised HTML object must be deleted from object storage on rejection")
+	}
+
+	// 6. Oversized object (>10MB) must be rejected and deleted.
+	bigPresign := httptest.NewRecorder()
+	h.Presign(bigPresign, withClaims(httptest.NewRequest(http.MethodPost, "/api/upload/presign?kind=products&filename=huge.jpg", nil), 7))
+	bigFilename := dataMap(t, bigPresign)["filename"].(string)
+	bigKey := "products/" + bigFilename
+	oversized := make([]byte, maxUploadSize+1)
+	copy(oversized, validJPEG)
+	memObjects.files[bigKey] = struct {
+		body        []byte
+		contentType string
+	}{body: oversized, contentType: "image/jpeg"}
+
+	bigComplete := httptest.NewRecorder()
+	h.Complete(bigComplete, withClaims(jsonRequest(http.MethodPost, "/api/upload/complete",
+		`{"kind":"products","filename":"`+bigFilename+`"}`), 7))
+	if bigComplete.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for oversized upload, got %d", bigComplete.Code)
+	}
+	if _, stillExists := memObjects.files[bigKey]; stillExists {
+		t.Fatal("oversized object must be deleted from object storage on rejection")
+	}
+}
+
+func TestServeObjectNeutralizesMaliciousStoredContentType(t *testing.T) {
+	memObjects := &fakeObjectStore{
+		files: map[string]struct {
+			body        []byte
+			contentType string
+		}{
+			"products/xss.jpg":   {body: []byte("<script>alert(1)</script>"), contentType: "text/html"},
+			"products/shell.svg": {body: []byte("<svg onload=alert(1)/>"), contentType: "image/svg+xml"},
+		},
+	}
+	h := &UploadHandler{objects: memObjects}
+
+	resp := httptest.NewRecorder()
+	h.ServeObject(resp, httptest.NewRequest(http.MethodGet, "/uploads/products/xss.jpg", nil))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+	if resp.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("expected sanitized image/jpeg content type, got %q", resp.Header().Get("Content-Type"))
+	}
+	if resp.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("expected nosniff header, got %q", resp.Header().Get("X-Content-Type-Options"))
+	}
+	if !strings.Contains(resp.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("expected sandbox CSP header, got %q", resp.Header().Get("Content-Security-Policy"))
+	}
+
+	svgResp := httptest.NewRecorder()
+	h.ServeObject(svgResp, httptest.NewRequest(http.MethodGet, "/uploads/products/shell.svg", nil))
+	if svgResp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for disallowed svg extension, got %d", svgResp.Code)
+	}
 }
 
 func TestServeObjectReturns404AndNegotiatesDerivatives(t *testing.T) {
@@ -1461,5 +1648,78 @@ func TestProductListRejectsNegativePageWithClearMessage(t *testing.T) {
 	msg, _ := errorEnvelopeOf(t, response)["message"].(string)
 	if !strings.Contains(msg, "page 必须大于等于 0") {
 		t.Fatalf("unexpected error message: %q", msg)
+	}
+}
+
+type fakeSessionRevoker struct {
+	disabled []int64
+	enabled  []int64
+}
+
+func (f *fakeSessionRevoker) DisableUser(_ context.Context, userID int64) {
+	f.disabled = append(f.disabled, userID)
+}
+
+func (f *fakeSessionRevoker) EnableUser(_ context.Context, userID int64) {
+	f.enabled = append(f.enabled, userID)
+}
+
+func TestAdminToggleUserRevokesSessionsImmediatelyOnDisable(t *testing.T) {
+	s := &adminStore{toggleUser: store.User{ID: 19, StudentID: "20240019", Enabled: false}}
+	revoker := &fakeSessionRevoker{}
+	h := NewAdminHandler(s).WithSessionRevoker(revoker)
+
+	resp := httptest.NewRecorder()
+	h.ToggleUser(resp, withParams(httptest.NewRequest(http.MethodPut, "/api/admin/users/19/toggle-status", nil),
+		map[string]string{"userId": "19"}))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+	if len(s.revokedUsers) != 1 || s.revokedUsers[0] != 19 {
+		t.Fatalf("expected refresh sessions revoked for user 19, got %+v", s.revokedUsers)
+	}
+	if len(revoker.disabled) != 1 || revoker.disabled[0] != 19 {
+		t.Fatalf("expected live access/ws revocation for user 19, got %+v", revoker.disabled)
+	}
+
+	// Re-enabling clears the disabled marker.
+	s.toggleUser.Enabled = true
+	enableResp := httptest.NewRecorder()
+	h.ToggleUser(enableResp, withParams(httptest.NewRequest(http.MethodPut, "/api/admin/users/19/toggle-status", nil),
+		map[string]string{"userId": "19"}))
+	if enableResp.Code != http.StatusOK || len(revoker.enabled) != 1 || revoker.enabled[0] != 19 {
+		t.Fatalf("expected EnableUser called on re-enable, code=%d enabled=%+v", enableResp.Code, revoker.enabled)
+	}
+}
+
+func TestDecodeJSONRejectsOversizedPayloadWith413(t *testing.T) {
+	h := NewAuthHandler(&registerStore{}, auth.NewManager("secret", 15*time.Minute, nil), testConfig())
+	oversized := `{"studentId":"20240001","password":"` + strings.Repeat("a", maxJSONBodyBytes+64) + `"}`
+	resp := httptest.NewRecorder()
+	h.Register(resp, jsonRequest(http.MethodPost, "/api/auth/register", oversized))
+	if resp.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for oversized JSON body, got %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestSoftDeletedProductReturns404PubliclyButRemainsVisibleInOrderDetail(t *testing.T) {
+	deletedProduct := store.Product{ID: 33, SellerID: 8, Title: "Archived Bike", Price: 180, Status: "DELETED"}
+
+	ph := NewProductHandler(&productStore{product: deletedProduct}, nil)
+	productResp := httptest.NewRecorder()
+	ph.Get(productResp, withParams(httptest.NewRequest(http.MethodGet, "/api/products/33", nil), map[string]string{"id": "33"}))
+	if productResp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for soft-deleted product detail, got %d", productResp.Code)
+	}
+
+	oh := NewOrderHandler(&mockStore{
+		products: []store.Product{deletedProduct},
+		user:     store.User{ID: 7, StudentID: "20240001"},
+		profile:  store.Profile{UserID: 7, Name: "Buyer"},
+	})
+	order := store.Order{ID: 9, OrderNo: "ORD-ARCHIVED", ProductID: 33, BuyerID: 7, SellerID: 8, PriceSnapshot: 180, Status: "COMPLETED"}
+	detail := oh.detail(httptest.NewRequest(http.MethodGet, "/api/orders/9", nil), order)
+	if detail["productTitle"] != "Archived Bike" {
+		t.Fatalf("expected historical order to retain soft-deleted product title, got %+v", detail)
 	}
 }

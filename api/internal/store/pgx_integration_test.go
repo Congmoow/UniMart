@@ -257,6 +257,19 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 	if !foundCategory {
 		t.Fatalf("expected %s with productCount=1 in %+v", categoryName, cats)
 	}
+
+	// Soft-deleting a product with completed orders and chat sessions must succeed
+	// without violating FK constraints and keep historical records intact.
+	if err = s.AdminDeleteProduct(ctx, productID); err != nil {
+		t.Fatalf("admin soft-delete product failed: %v", err)
+	}
+	deletedProduct, err := s.GetProduct(ctx, productID)
+	if err != nil || deletedProduct.Status != "DELETED" {
+		t.Fatalf("expected soft-deleted product row to remain with status=DELETED, got %+v err=%v", deletedProduct, err)
+	}
+	if historicalOrder, orderErr := s.GetOrder(ctx, order.ID); orderErr != nil || historicalOrder.ProductID != productID {
+		t.Fatalf("expected historical order intact after product soft-delete, got %+v err=%v", historicalOrder, orderErr)
+	}
 }
 
 func TestPgxStorePreventsConcurrentOversell(t *testing.T) {

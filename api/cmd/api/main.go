@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
@@ -39,12 +41,92 @@ func metricsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func clientIP(r *http.Request) string {
-	forwarded := r.Header.Get("X-Forwarded-For")
-	if forwarded != "" {
-		return strings.TrimSpace(strings.Split(forwarded, ",")[0])
+func parseTrustedProxies(entries []string) []netip.Prefix {
+	prefixes := make([]netip.Prefix, 0, len(entries))
+	for _, entry := range entries {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if prefix, err := netip.ParsePrefix(entry); err == nil {
+			prefixes = append(prefixes, prefix)
+			continue
+		}
+		if addr, err := netip.ParseAddr(entry); err == nil {
+			prefixes = append(prefixes, netip.PrefixFrom(addr.Unmap(), addr.Unmap().BitLen()))
+		}
 	}
-	return r.RemoteAddr
+	return prefixes
+}
+
+func isTrustedProxy(addr netip.Addr, trusted []netip.Prefix) bool {
+	if !addr.IsValid() {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, prefix := range trusted {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func parseRemoteAddr(remoteAddr string) (netip.Addr, string) {
+	host := strings.TrimSpace(remoteAddr)
+	if parsedHost, _, err := net.SplitHostPort(host); err == nil {
+		host = parsedHost
+	}
+	host = strings.Trim(host, "[]")
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Unmap(), addr.Unmap().String()
+	}
+	return netip.Addr{}, remoteAddr
+}
+
+func clientIP(r *http.Request, trusted []netip.Prefix) string {
+	peerAddr, fallback := parseRemoteAddr(r.RemoteAddr)
+	if !isTrustedProxy(peerAddr, trusted) {
+		return fallback
+	}
+	if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
+		if addr, err := netip.ParseAddr(realIP); err == nil {
+			return addr.Unmap().String()
+		}
+	}
+	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+		parts := strings.Split(forwarded, ",")
+		// Walk right-to-left so client-injected leftmost headers cannot spoof the rate limit key.
+		for i := len(parts) - 1; i >= 0; i-- {
+			candidate := strings.TrimSpace(parts[i])
+			addr, err := netip.ParseAddr(candidate)
+			if err != nil {
+				continue
+			}
+			addr = addr.Unmap()
+			if !isTrustedProxy(addr, trusted) {
+				return addr.String()
+			}
+		}
+	}
+	return fallback
+}
+
+func securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func uploadSandboxHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
@@ -57,11 +139,11 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	})
 }
 
-func rateLimitMiddleware(redisClient *redis.Client, max int, window time.Duration) func(http.Handler) http.Handler {
+func rateLimitMiddleware(redisClient *redis.Client, max int, window time.Duration, trusted []netip.Prefix) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if redisClient != nil && max > 0 {
-				key := "ratelimit:auth:" + r.URL.Path + ":" + clientIP(r)
+				key := "ratelimit:auth:" + r.URL.Path + ":" + clientIP(r, trusted)
 				ctx := r.Context()
 				count, err := redisClient.Incr(ctx, key).Result()
 				if err == nil {
@@ -152,7 +234,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	favoriteHandler := handler.NewFavoriteHandler(storeLayer)
 	orderHandler := handler.NewOrderHandler(storeLayer, redisClient)
 	chatHandler := handler.NewChatHandler(storeLayer, redisClient)
-	adminHandler := handler.NewAdminHandler(storeLayer, searchClient)
+	adminHandler := handler.NewAdminHandler(storeLayer, searchClient).WithSessionRevoker(manager)
 	objects, err := objectstore.NewWithOptions(objectstore.Options{
 		Endpoint:       cfg.MinioEndpoint,
 		PublicEndpoint: cfg.MinioPublicEndpoint,
@@ -170,6 +252,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.Recoverer)
+	r.Use(securityHeadersMiddleware)
 	r.Use(telemetry.HTTPMiddleware("unimart-api"))
 	r.Use(metricsMiddleware)
 
@@ -186,7 +269,8 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 		_, _ = w.Write([]byte(`{"status":"ok","message":"UniMart Go API is running"}` + "\n"))
 	})
 
-	authLimiter := rateLimitMiddleware(redisClient, cfg.AuthRateMax, cfg.AuthRateWindow)
+	trustedProxies := parseTrustedProxies(cfg.TrustedProxies)
+	authLimiter := rateLimitMiddleware(redisClient, cfg.AuthRateMax, cfg.AuthRateWindow, trustedProxies)
 	r.Route("/api/auth", func(r chi.Router) {
 		r.With(authLimiter).Post("/register", authHandler.Register)
 		r.With(authLimiter).Post("/login", authHandler.Login)
@@ -240,6 +324,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 		r.Post("/messages", chatHandler.Send)
 		r.Post("/sessions/{sessionId}/read", chatHandler.MarkRead)
 		r.Post("/messages/{messageId}/recall", chatHandler.Recall)
+		r.Post("/ws-ticket", chatHandler.IssueWSTicket)
 	})
 
 	r.Route("/api/admin", func(r chi.Router) {
@@ -268,7 +353,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	if objects != nil {
 		r.HandleFunc("/uploads/*", uploadHandler.ServeObject)
 	} else {
-		r.Handle("/uploads/*", http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir))))
+		r.Handle("/uploads/*", uploadSandboxHeadersMiddleware(http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadDir)))))
 	}
 
 	r.Route("/api/favorites", func(r chi.Router) {
