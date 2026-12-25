@@ -167,6 +167,10 @@ export type SendMessageRequest = ApiSchemas['SendMessageRequest'];
 
 export type StartChatRequest = ApiSchemas['StartChatRequest'];
 
+export type WsTicketRequest = ApiSchemas['WsTicketRequest'];
+
+export type WsTicketResponse = ApiSchemas['WsTicketData'];
+
 export interface Favorite {
   id: number;
   userId: number;

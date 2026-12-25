@@ -109,6 +109,10 @@ export const startChatSchema = z.object({
   productId: z.coerce.number().int().positive(),
 });
 
+export const wsTicketSchema = z.object({
+  sessionId: z.coerce.number().int().positive(),
+});
+
 export const sendMessageSchema = z.object({
   sessionId: z.coerce.number().int().positive(),
   content: trimmedString('消息内容', 2000),

@@ -798,6 +798,24 @@ type UserProfile struct {
 	UserId    int64   `json:"userId"`
 }
 
+// WsTicketData defines model for WsTicketData.
+type WsTicketData struct {
+	ExpiresIn int    `json:"expiresIn"`
+	Ticket    string `json:"ticket"`
+}
+
+// WsTicketEnvelope defines model for WsTicketEnvelope.
+type WsTicketEnvelope struct {
+	Data    WsTicketData `json:"data"`
+	Message *string      `json:"message,omitempty"`
+	Success bool         `json:"success"`
+}
+
+// WsTicketRequest defines model for WsTicketRequest.
+type WsTicketRequest struct {
+	SessionId int `json:"sessionId"`
+}
+
 // AdminPageQuery defines model for AdminPageQuery.
 type AdminPageQuery = int
 
@@ -974,6 +992,9 @@ type PostChatMessagesJSONRequestBody = SendMessageRequest
 
 // PostChatStartJSONRequestBody defines body for PostChatStart for application/json ContentType.
 type PostChatStartJSONRequestBody = StartChatRequest
+
+// PostChatWsTicketJSONRequestBody defines body for PostChatWsTicket for application/json ContentType.
+type PostChatWsTicketJSONRequestBody = WsTicketRequest
 
 // PostOrdersJSONRequestBody defines body for PostOrders for application/json ContentType.
 type PostOrdersJSONRequestBody = CreateOrderRequest

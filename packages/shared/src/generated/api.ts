@@ -1324,6 +1324,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/ws-ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a short-lived single-use WebSocket handshake ticket for a chat session */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WsTicketRequest"];
+                };
+            };
+            responses: {
+                /** @description Issued WebSocket ticket */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WsTicketEnvelope"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/favorites": {
         parameters: {
             query?: never;
@@ -2098,6 +2141,9 @@ export interface components {
         StartChatRequest: {
             productId: number;
         };
+        WsTicketRequest: {
+            sessionId: number;
+        };
         SendMessageRequest: {
             sessionId: number;
             content: string;
@@ -2340,6 +2386,10 @@ export interface components {
             /** Format: date-time */
             recalledAt?: string;
         };
+        WsTicketData: {
+            ticket: string;
+            expiresIn: number;
+        };
         FavoriteItem: {
             /** Format: int64 */
             id: number;
@@ -2548,6 +2598,11 @@ export interface components {
             success: boolean;
             message?: string;
             data: components["schemas"]["ChatMessage"][];
+        };
+        WsTicketEnvelope: {
+            success: boolean;
+            message?: string;
+            data: components["schemas"]["WsTicketData"];
         };
         FavoriteEnvelope: {
             success: boolean;

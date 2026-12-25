@@ -319,6 +319,13 @@ components:
         productId:
           type: integer
           minimum: 1
+    WsTicketRequest:
+      type: object
+      required: [sessionId]
+      properties:
+        sessionId:
+          type: integer
+          minimum: 1
     SendMessageRequest:
       type: object
       required: [sessionId, content]
@@ -795,6 +802,16 @@ components:
         recalledAt:
           type: string
           format: date-time
+    WsTicketData:
+      type: object
+      required: [ticket, expiresIn]
+      properties:
+        ticket:
+          type: string
+          minLength: 1
+        expiresIn:
+          type: integer
+          minimum: 1
 
     FavoriteItem:
       type: object
@@ -1227,6 +1244,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ChatMessage'
+    WsTicketEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/WsTicketData'
     FavoriteEnvelope:
       type: object
       required: [success, data]
@@ -1998,6 +2025,29 @@ paths:
                 $ref: '#/components/schemas/ChatMessageEnvelope'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /chat/ws-ticket:
+    post:
+      summary: Issue a short-lived single-use WebSocket handshake ticket for a chat session
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WsTicketRequest'
+      responses:
+        '200':
+          description: Issued WebSocket ticket
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WsTicketEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /favorites:
     get:
