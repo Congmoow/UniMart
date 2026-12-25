@@ -144,7 +144,15 @@ services:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-unimart-dev-master-key}
       MEILI_INDEX: products
       SEARCH_SYNC_INTERVAL_SECONDS: ${SEARCH_SYNC_INTERVAL_SECONDS:-5}
+      SEARCH_FULL_RECONCILE_INTERVAL_SECONDS: ${SEARCH_FULL_RECONCILE_INTERVAL_SECONDS:-600}
+      METRICS_PORT: 8083
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://127.0.0.1:8083/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   realtime:
     build:
@@ -199,12 +207,21 @@ services:
       IMAGE_WORKER_GROUP: ${IMAGE_WORKER_GROUP:-image-workers}
       IMAGE_MAX_WIDTH: ${IMAGE_MAX_WIDTH:-1600}
       IMAGE_JPEG_QUALITY: ${IMAGE_JPEG_QUALITY:-82}
+      IMAGE_WORKER_CONCURRENCY: ${IMAGE_WORKER_CONCURRENCY:-4}
+      IMAGE_WORKER_MAX_RETRIES: ${IMAGE_WORKER_MAX_RETRIES:-3}
+      METRICS_PORT: 8082
       CODEC_SIDECAR_BIN: /app/unimart-codec
       MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-unimart-uploads}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://127.0.0.1:8082/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   loki:
     image: grafana/loki:3.2.0

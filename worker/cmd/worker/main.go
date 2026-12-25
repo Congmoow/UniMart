@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -29,6 +32,11 @@ const (
 	defaultConsumerGroup  = "image-workers"
 	defaultMaxWidth       = 1600
 	defaultJPEGQuality    = 82
+	defaultConcurrency    = 4
+	defaultMaxRetries     = 3
+	defaultClaimInterval  = 30 * time.Second
+	defaultClaimMinIdle   = 60 * time.Second
+	defaultMetricsPort    = "8082"
 )
 
 type config struct {
@@ -39,6 +47,11 @@ type config struct {
 	UploadDir      string
 	MaxWidth       int
 	JPEGQuality    int
+	Concurrency    int
+	MaxRetries     int
+	ClaimInterval  time.Duration
+	ClaimMinIdle   time.Duration
+	MetricsPort    string
 	Block          time.Duration
 	CodecBin       string
 	MinioEndpoint  string
@@ -46,6 +59,19 @@ type config struct {
 	MinioSecretKey string
 	MinioBucket    string
 	MinioUseSSL    bool
+}
+
+type workerMetrics struct {
+	optimizedTotal  int64
+	keptOrigTotal   int64
+	skippedTotal    int64
+	retriedTotal    int64
+	dlqTotal        int64
+	claimedTotal    int64
+	bytesSavedTotal int64
+	inFlight        int64
+	durationMsTotal int64
+	durationCount   int64
 }
 
 func envOrDefault(key, fallback string) string {
@@ -97,6 +123,11 @@ func loadConfig() config {
 		UploadDir:      envOrDefault("UPLOAD_DIR", "uploads"),
 		MaxWidth:       positiveIntFromEnv("IMAGE_MAX_WIDTH", defaultMaxWidth),
 		JPEGQuality:    positiveIntFromEnv("IMAGE_JPEG_QUALITY", defaultJPEGQuality),
+		Concurrency:    positiveIntFromEnv("IMAGE_WORKER_CONCURRENCY", defaultConcurrency),
+		MaxRetries:     positiveIntFromEnv("IMAGE_WORKER_MAX_RETRIES", defaultMaxRetries),
+		ClaimInterval:  time.Duration(positiveIntFromEnv("IMAGE_CLAIM_INTERVAL_SECONDS", int(defaultClaimInterval.Seconds()))) * time.Second,
+		ClaimMinIdle:   time.Duration(positiveIntFromEnv("IMAGE_CLAIM_MIN_IDLE_MS", int(defaultClaimMinIdle.Milliseconds()))) * time.Millisecond,
+		MetricsPort:    envOrDefault("METRICS_PORT", defaultMetricsPort),
 		Block:          5 * time.Second,
 		CodecBin:       strings.TrimSpace(os.Getenv("CODEC_SIDECAR_BIN")),
 		MinioEndpoint:  strings.TrimSpace(os.Getenv("MINIO_ENDPOINT")),
@@ -105,6 +136,16 @@ func loadConfig() config {
 		MinioBucket:    envOrDefault("MINIO_BUCKET", "unimart-uploads"),
 		MinioUseSSL:    strings.EqualFold(envOrDefault("MINIO_USE_SSL", "false"), "true"),
 	}
+}
+
+func shouldDeadLetter(permanent bool, deliveryCount int64, maxRetries int) bool {
+	if permanent {
+		return true
+	}
+	if maxRetries <= 1 {
+		return true
+	}
+	return deliveryCount >= int64(maxRetries)
 }
 
 func connectRedis(ctx context.Context, rawURL string) (*redis.Client, error) {
@@ -148,6 +189,25 @@ func ackMessage(ctx context.Context, client *redis.Client, cfg config, id string
 	}
 }
 
+func deliveryCountForMessage(ctx context.Context, client *redis.Client, cfg config, id string) int64 {
+	if client == nil {
+		return 1
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	pending, err := client.XPendingExt(checkCtx, &redis.XPendingExtArgs{
+		Stream: cfg.Stream,
+		Group:  cfg.Group,
+		Start:  id,
+		End:    id,
+		Count:  1,
+	}).Result()
+	if err != nil || len(pending) == 0 || pending[0].RetryCount <= 0 {
+		return 1
+	}
+	return pending[0].RetryCount
+}
+
 func deadLetter(ctx context.Context, client *redis.Client, cfg config, message redis.XMessage, jobErr error) {
 	values := make(map[string]interface{}, len(message.Values)+3)
 	for key, value := range message.Values {
@@ -167,6 +227,23 @@ func deadLetter(ctx context.Context, client *redis.Client, cfg config, message r
 	}).Err()
 	if err != nil {
 		slog.WarnContext(ctx, "dead_letter_failed", "job_id", message.ID, "error", err)
+	}
+}
+
+func handleFailure(ctx context.Context, client *redis.Client, cfg config, m *workerMetrics, message redis.XMessage, jobErr error, permanent bool) {
+	deliveries := deliveryCountForMessage(ctx, client, cfg, message.ID)
+	if shouldDeadLetter(permanent, deliveries, cfg.MaxRetries) {
+		slog.ErrorContext(ctx, "image_job_dead_lettered", "job_id", message.ID, "deliveries", deliveries, "permanent", permanent, "error", jobErr)
+		deadLetter(ctx, client, cfg, message, jobErr)
+		ackMessage(ctx, client, cfg, message.ID)
+		if m != nil {
+			atomic.AddInt64(&m.dlqTotal, 1)
+		}
+		return
+	}
+	slog.WarnContext(ctx, "image_job_retry_scheduled", "job_id", message.ID, "deliveries", deliveries, "max_retries", cfg.MaxRetries, "error", jobErr)
+	if m != nil {
+		atomic.AddInt64(&m.retriedTotal, 1)
 	}
 }
 
@@ -210,12 +287,20 @@ func runCodecSidecar(ctx context.Context, cfg config, uploadRoot, relativePath s
 	slog.InfoContext(ctx, "codec_sidecar_encoded", "path", relativePath, "result", strings.TrimSpace(string(output)))
 }
 
-func handleMessage(ctx context.Context, client *redis.Client, objects *objectstore.Store, cfg config, message redis.XMessage) {
+func handleMessage(ctx context.Context, client *redis.Client, objects *objectstore.Store, cfg config, m *workerMetrics, message redis.XMessage) {
+	started := time.Now()
+	if m != nil {
+		atomic.AddInt64(&m.inFlight, 1)
+		defer func() {
+			atomic.AddInt64(&m.inFlight, -1)
+			atomic.AddInt64(&m.durationMsTotal, time.Since(started).Milliseconds())
+			atomic.AddInt64(&m.durationCount, 1)
+		}()
+	}
+
 	event, err := parseImageEvent(message.Values)
 	if err != nil {
-		slog.WarnContext(ctx, "image_job_rejected", "job_id", message.ID, "error", err)
-		deadLetter(ctx, client, cfg, message, err)
-		ackMessage(ctx, client, cfg, message.ID)
+		handleFailure(ctx, client, cfg, m, message, err, true)
 		return
 	}
 
@@ -236,17 +321,13 @@ func handleMessage(ctx context.Context, client *redis.Client, objects *objectsto
 	if objects != nil {
 		tempDir, err = os.MkdirTemp("", "unimart-worker-*")
 		if err != nil {
-			slog.ErrorContext(jobCtx, "image_job_tempdir_failed", "job_id", message.ID, "error", err)
-			deadLetter(jobCtx, client, cfg, message, err)
-			ackMessage(jobCtx, client, cfg, message.ID)
+			handleFailure(jobCtx, client, cfg, m, message, err, false)
 			return
 		}
 		defer os.RemoveAll(tempDir)
 		target := filepath.Join(tempDir, event.Path)
 		if err = objects.Download(jobCtx, event.Path, target); err != nil {
-			slog.ErrorContext(jobCtx, "image_job_download_failed", "job_id", message.ID, "path", event.Path, "error", err)
-			deadLetter(jobCtx, client, cfg, message, err)
-			ackMessage(jobCtx, client, cfg, message.ID)
+			handleFailure(jobCtx, client, cfg, m, message, err, false)
 			return
 		}
 		uploadRoot = tempDir
@@ -257,13 +338,18 @@ func handleMessage(ctx context.Context, client *redis.Client, objects *objectsto
 		JPEGQuality: cfg.JPEGQuality,
 	})
 	if err != nil {
-		slog.ErrorContext(jobCtx, "image_job_failed", "job_id", message.ID, "path", event.Path, "error", err)
-		deadLetter(jobCtx, client, cfg, message, err)
-		ackMessage(jobCtx, client, cfg, message.ID)
+		handleFailure(jobCtx, client, cfg, m, message, err, true)
 		return
 	}
 
-	if result.Status == imageproc.StatusOptimized {
+	switch result.Status {
+	case imageproc.StatusOptimized:
+		if m != nil {
+			atomic.AddInt64(&m.optimizedTotal, 1)
+			if saved := result.OriginalBytes - result.OutputBytes; saved > 0 {
+				atomic.AddInt64(&m.bytesSavedTotal, saved)
+			}
+		}
 		slog.InfoContext(jobCtx, "image_job_completed",
 			"job_id", message.ID,
 			"path", result.Path,
@@ -273,12 +359,16 @@ func handleMessage(ctx context.Context, client *redis.Client, objects *objectsto
 			"original_size", fmt.Sprintf("%dx%d", result.OriginalWidth, result.OriginalHeight),
 			"output_size", fmt.Sprintf("%dx%d", result.OutputWidth, result.OutputHeight),
 		)
-	} else {
-		slog.InfoContext(jobCtx, "image_job_completed",
-			"job_id", message.ID,
-			"path", result.Path,
-			"status", result.Status,
-		)
+	case imageproc.StatusKeptOriginal:
+		if m != nil {
+			atomic.AddInt64(&m.keptOrigTotal, 1)
+		}
+		slog.InfoContext(jobCtx, "image_job_completed", "job_id", message.ID, "path", result.Path, "status", result.Status)
+	default:
+		if m != nil {
+			atomic.AddInt64(&m.skippedTotal, 1)
+		}
+		slog.InfoContext(jobCtx, "image_job_completed", "job_id", message.ID, "path", result.Path, "status", result.Status)
 	}
 
 	if cfg.CodecBin != "" && (result.Status == imageproc.StatusOptimized || result.Status == imageproc.StatusKeptOriginal) {
@@ -288,7 +378,8 @@ func handleMessage(ctx context.Context, client *redis.Client, objects *objectsto
 		absolutePath := filepath.Join(uploadRoot, event.Path)
 		if result.Status == imageproc.StatusOptimized {
 			if err = objects.Upload(jobCtx, event.Path, absolutePath, contentTypeForPath(event.Path)); err != nil {
-				slog.ErrorContext(jobCtx, "image_job_upload_failed", "job_id", message.ID, "path", event.Path, "error", err)
+				handleFailure(jobCtx, client, cfg, m, message, err, false)
+				return
 			}
 		}
 		ext := filepath.Ext(event.Path)
@@ -308,6 +399,92 @@ func handleMessage(ctx context.Context, client *redis.Client, objects *objectsto
 	ackMessage(jobCtx, client, cfg, message.ID)
 }
 
+func reclaimPending(ctx context.Context, client *redis.Client, cfg config, m *workerMetrics, jobs chan<- redis.XMessage) {
+	start := "0-0"
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		claimed, nextStart, err := client.XAutoClaim(ctx, &redis.XAutoClaimArgs{
+			Stream:   cfg.Stream,
+			Group:    cfg.Group,
+			Consumer: cfg.Consumer,
+			MinIdle:  cfg.ClaimMinIdle,
+			Start:    start,
+			Count:    16,
+		}).Result()
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.WarnContext(ctx, "xautoclaim_error", "error", err)
+			}
+			return
+		}
+		for _, msg := range claimed {
+			if m != nil {
+				atomic.AddInt64(&m.claimedTotal, 1)
+			}
+			select {
+			case jobs <- msg:
+			case <-ctx.Done():
+				return
+			}
+		}
+		if nextStart == "0-0" || len(claimed) == 0 {
+			return
+		}
+		start = nextStart
+	}
+}
+
+func metricsHandler(m *workerMetrics) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","service":"unimart-image-worker"}`))
+	})
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		_, _ = fmt.Fprintf(w,
+			"# HELP unimart_worker_up Image worker is serving.\n"+
+				"# TYPE unimart_worker_up gauge\n"+
+				"unimart_worker_up 1\n"+
+				"# HELP unimart_worker_jobs_in_flight Current in-flight image optimization jobs.\n"+
+				"# TYPE unimart_worker_jobs_in_flight gauge\n"+
+				"unimart_worker_jobs_in_flight %d\n"+
+				"# HELP unimart_worker_jobs_total Total image jobs processed by outcome.\n"+
+				"# TYPE unimart_worker_jobs_total counter\n"+
+				"unimart_worker_jobs_total{status=\"optimized\"} %d\n"+
+				"unimart_worker_jobs_total{status=\"kept_original\"} %d\n"+
+				"unimart_worker_jobs_total{status=\"skipped\"} %d\n"+
+				"unimart_worker_jobs_total{status=\"retried\"} %d\n"+
+				"unimart_worker_jobs_total{status=\"dead_letter\"} %d\n"+
+				"# HELP unimart_worker_claimed_pending_total Pending jobs reclaimed via XAUTOCLAIM.\n"+
+				"# TYPE unimart_worker_claimed_pending_total counter\n"+
+				"unimart_worker_claimed_pending_total %d\n"+
+				"# HELP unimart_worker_bytes_saved_total Total image bytes saved by optimization.\n"+
+				"# TYPE unimart_worker_bytes_saved_total counter\n"+
+				"unimart_worker_bytes_saved_total %d\n"+
+				"# HELP unimart_worker_job_duration_ms_sum Sum of job processing durations in ms.\n"+
+				"# TYPE unimart_worker_job_duration_ms_sum counter\n"+
+				"unimart_worker_job_duration_ms_sum %d\n"+
+				"# HELP unimart_worker_job_duration_ms_count Count of timed image jobs.\n"+
+				"# TYPE unimart_worker_job_duration_ms_count counter\n"+
+				"unimart_worker_job_duration_ms_count %d\n",
+			atomic.LoadInt64(&m.inFlight),
+			atomic.LoadInt64(&m.optimizedTotal),
+			atomic.LoadInt64(&m.keptOrigTotal),
+			atomic.LoadInt64(&m.skippedTotal),
+			atomic.LoadInt64(&m.retriedTotal),
+			atomic.LoadInt64(&m.dlqTotal),
+			atomic.LoadInt64(&m.claimedTotal),
+			atomic.LoadInt64(&m.bytesSavedTotal),
+			atomic.LoadInt64(&m.durationMsTotal),
+			atomic.LoadInt64(&m.durationCount),
+		)
+	})
+	return mux
+}
+
 func run(ctx context.Context, cfg config) error {
 	client, err := connectRedis(ctx, cfg.RedisURL)
 	if err != nil {
@@ -324,28 +501,79 @@ func run(ctx context.Context, cfg config) error {
 		slog.WarnContext(ctx, "object_storage_unavailable_fallback_local", "error", err)
 	}
 
+	metrics := &workerMetrics{}
+	adminSrv := &http.Server{
+		Addr:              ":" + cfg.MetricsPort,
+		Handler:           metricsHandler(metrics),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() {
+		if srvErr := adminSrv.ListenAndServe(); srvErr != nil && srvErr != http.ErrServerClosed {
+			slog.Warn("worker_metrics_server_stopped", "error", srvErr)
+		}
+	}()
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = adminSrv.Shutdown(shutdownCtx)
+	}()
+
+	concurrency := cfg.Concurrency
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	jobs := make(chan redis.XMessage, concurrency*2)
+	var wg sync.WaitGroup
+	for i := 0; i < concurrency; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for msg := range jobs {
+				handleMessage(ctx, client, objects, cfg, metrics, msg)
+			}
+		}()
+	}
+
 	slog.InfoContext(ctx, "image_worker_ready",
 		"stream", cfg.Stream,
 		"group", cfg.Group,
 		"consumer", cfg.Consumer,
 		"uploads", cfg.UploadDir,
 		"minio_enabled", objects != nil,
+		"concurrency", concurrency,
+		"max_retries", cfg.MaxRetries,
 		"max_width", cfg.MaxWidth,
 		"jpeg_quality", cfg.JPEGQuality,
 	)
 
+	reclaimPending(ctx, client, cfg, metrics, jobs)
+	claimTicker := time.NewTicker(cfg.ClaimInterval)
+	defer claimTicker.Stop()
+
+	var claimWG sync.WaitGroup
+	claimWG.Add(1)
+	go func() {
+		defer claimWG.Done()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-claimTicker.C:
+				reclaimPending(ctx, client, cfg, metrics, jobs)
+			}
+		}
+	}()
+
 	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		default:
+		if ctx.Err() != nil {
+			break
 		}
 
 		streams, err := client.XReadGroup(ctx, &redis.XReadGroupArgs{
 			Group:    cfg.Group,
 			Consumer: cfg.Consumer,
 			Streams:  []string{cfg.Stream, ">"},
-			Count:    8,
+			Count:    int64(concurrency * 2),
 			Block:    cfg.Block,
 		}).Result()
 		if err != nil {
@@ -353,12 +581,11 @@ func run(ctx context.Context, cfg config) error {
 				continue
 			}
 			if ctx.Err() != nil {
-				return nil
+				break
 			}
 			slog.WarnContext(ctx, "xreadgroup_error", "error", err)
 			select {
 			case <-ctx.Done():
-				return nil
 			case <-time.After(time.Second):
 			}
 			continue
@@ -366,10 +593,19 @@ func run(ctx context.Context, cfg config) error {
 
 		for _, stream := range streams {
 			for _, message := range stream.Messages {
-				handleMessage(ctx, client, objects, cfg, message)
+				select {
+				case jobs <- message:
+				case <-ctx.Done():
+				}
 			}
 		}
 	}
+
+	// Wait for the reclaimer goroutine to exit before closing jobs so it never sends on a closed channel.
+	claimWG.Wait()
+	close(jobs)
+	wg.Wait()
+	return nil
 }
 
 func main() {

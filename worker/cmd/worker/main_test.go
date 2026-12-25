@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -48,4 +51,34 @@ func TestContentTypeForPath(t *testing.T) {
 
 func TestRunCodecSidecarMissingBinaryDoesNotPanic(t *testing.T) {
 	runCodecSidecar(context.Background(), config{CodecBin: "/nonexistent/unimart-codec"}, t.TempDir(), "products/a.jpg", 82)
+}
+
+func TestShouldDeadLetterSeparatesTransientAndPermanentFailures(t *testing.T) {
+	if !shouldDeadLetter(true, 1, 3) {
+		t.Fatal("permanent errors must dead-letter immediately")
+	}
+	if shouldDeadLetter(false, 1, 3) || shouldDeadLetter(false, 2, 3) {
+		t.Fatal("transient errors below maxRetries should remain pending for XAUTOCLAIM retry")
+	}
+	if !shouldDeadLetter(false, 3, 3) {
+		t.Fatal("transient error reaching maxRetries must dead-letter")
+	}
+}
+
+func TestWorkerHealthAndMetricsEndpoints(t *testing.T) {
+	m := &workerMetrics{optimizedTotal: 4, dlqTotal: 1, claimedTotal: 2, bytesSavedTotal: 12345}
+	h := metricsHandler(m)
+
+	healthResp := httptest.NewRecorder()
+	h.ServeHTTP(healthResp, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if healthResp.Code != http.StatusOK || !strings.Contains(healthResp.Body.String(), `"ok"`) {
+		t.Fatalf("unexpected health response: %d %s", healthResp.Code, healthResp.Body.String())
+	}
+
+	metricsResp := httptest.NewRecorder()
+	h.ServeHTTP(metricsResp, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := metricsResp.Body.String()
+	if metricsResp.Code != http.StatusOK || !strings.Contains(body, `unimart_worker_jobs_total{status="optimized"} 4`) || !strings.Contains(body, `unimart_worker_claimed_pending_total 2`) {
+		t.Fatalf("unexpected metrics response: %d %s", metricsResp.Code, body)
+	}
 }
