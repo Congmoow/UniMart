@@ -21,10 +21,10 @@ npm run test:ci
 
 go_status="skipped (go not installed on runner)"
 if command -v go >/dev/null 2>&1; then
-  for mod in api realtime worker; do
+  for mod in pkg api realtime worker; do
     (cd "${repo_root}/${mod}" && go vet ./... && go test -cover ./...)
   done
-  go_status="passed (api, realtime, worker)"
+  go_status="passed (pkg, api, realtime, worker)"
 fi
 
 rust_status="skipped (cargo not installed on runner)"

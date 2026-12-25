@@ -37,7 +37,7 @@ jobs:
       - name: govulncheck Go services
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
-          for dir in api worker realtime; do
+          for dir in pkg api worker realtime; do
             (cd "$dir" && govulncheck ./...)
           done
       - name: Trivy filesystem scan
