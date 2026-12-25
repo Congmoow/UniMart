@@ -149,10 +149,12 @@ func (s *PgxStore) StartChatSession(ctx context.Context, userID, productID int64
 	return sessions[0], nil
 }
 
-func (s *PgxStore) ListChatSessions(ctx context.Context, userID int64) ([]ChatSession, error) {
+func (s *PgxStore) ListChatSessions(ctx context.Context, userID int64, page PageOptions) ([]ChatSession, error) {
+	limit, offset := normalizePage(page, 50, 100)
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+chatSessionColumns+` FROM chat_session
-		WHERE buyer_id = $1 OR seller_id = $1 ORDER BY updated_at DESC`, userID)
+		WHERE buyer_id = $1 OR seller_id = $1
+		ORDER BY updated_at DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -194,11 +196,36 @@ func (s *PgxStore) CheckChatSessionAccess(ctx context.Context, userID, sessionID
 	return err
 }
 
-func (s *PgxStore) ListChatMessages(ctx context.Context, userID, sessionID int64) ([]ChatMessage, error) {
+func (s *PgxStore) ListChatMessages(ctx context.Context, userID, sessionID int64, opts MessageQueryOptions) ([]ChatMessage, error) {
 	if _, err := s.sessionForUser(ctx, userID, sessionID); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+chatMessageColumns+` FROM chat_message WHERE session_id = $1 ORDER BY created_at ASC, id ASC`, sessionID)
+	limit := opts.Limit
+	if limit <= 0 {
+		limit = 200
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	var (
+		rows pgx.Rows
+		err  error
+	)
+	if opts.BeforeID > 0 {
+		rows, err = s.pool.Query(ctx, `
+			SELECT `+chatMessageColumns+` FROM (
+				SELECT `+chatMessageColumns+` FROM chat_message
+				WHERE session_id = $1 AND id < $2
+				ORDER BY id DESC LIMIT $3
+			) sub ORDER BY created_at ASC, id ASC`, sessionID, opts.BeforeID, limit)
+	} else {
+		rows, err = s.pool.Query(ctx, `
+			SELECT `+chatMessageColumns+` FROM (
+				SELECT `+chatMessageColumns+` FROM chat_message
+				WHERE session_id = $1
+				ORDER BY created_at DESC, id DESC LIMIT $2
+			) sub ORDER BY created_at ASC, id ASC`, sessionID, limit)
+	}
 	if err != nil {
 		return nil, err
 	}

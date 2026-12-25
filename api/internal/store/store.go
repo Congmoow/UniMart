@@ -79,6 +79,16 @@ type ProductFilter struct {
 	Size       int
 }
 
+type PageOptions struct {
+	Limit  int
+	Offset int
+}
+
+type MessageQueryOptions struct {
+	BeforeID int64
+	Limit    int
+}
+
 type Store interface {
 	CreateUser(ctx context.Context, studentID, phone, passwordHash, name string) (User, error)
 	FindUserByStudentIDOrPhone(ctx context.Context, identifier string) (User, error)
@@ -104,24 +114,24 @@ type Store interface {
 
 	UpdateUserProfile(ctx context.Context, userID int64, name, studentID, phone, campus, major, grade, bio, avatarURL *string, studentIDFallback string) error
 	CountUserProducts(ctx context.Context, userID int64) (int64, int64, error)
-	ListUserProducts(ctx context.Context, userID int64, status string) ([]Product, error)
-	ListFavorites(ctx context.Context, userID int64) ([]FavoriteItem, error)
+	ListUserProducts(ctx context.Context, userID int64, status string, page PageOptions) ([]Product, error)
+	ListFavorites(ctx context.Context, userID int64, page PageOptions) ([]FavoriteItem, error)
 	AddFavorite(ctx context.Context, userID, productID int64) (FavoriteItem, error)
 	RemoveFavorite(ctx context.Context, userID, productID int64) error
 	IsFavorited(ctx context.Context, userID, productID int64) (bool, error)
 
 	CreateOrder(ctx context.Context, buyerID int64, req contract.CreateOrderRequest) (Order, error)
 	GetOrder(ctx context.Context, orderID int64) (Order, error)
-	ListOrdersByBuyer(ctx context.Context, buyerID int64) ([]Order, error)
-	ListOrdersBySeller(ctx context.Context, sellerID int64) ([]Order, error)
+	ListOrdersByBuyer(ctx context.Context, buyerID int64, status string, page PageOptions) ([]Order, error)
+	ListOrdersBySeller(ctx context.Context, sellerID int64, status string, page PageOptions) ([]Order, error)
 	ShipOrder(ctx context.Context, userID, orderID int64) (Order, error)
 	CompleteOrder(ctx context.Context, userID, orderID int64) (Order, error)
 	CancelOrder(ctx context.Context, userID, orderID int64) (Order, error)
 
 	StartChatSession(ctx context.Context, userID, productID int64) (ChatSession, error)
 	CheckChatSessionAccess(ctx context.Context, userID, sessionID int64) error
-	ListChatSessions(ctx context.Context, userID int64) ([]ChatSession, error)
-	ListChatMessages(ctx context.Context, userID, sessionID int64) ([]ChatMessage, error)
+	ListChatSessions(ctx context.Context, userID int64, page PageOptions) ([]ChatSession, error)
+	ListChatMessages(ctx context.Context, userID, sessionID int64, opts MessageQueryOptions) ([]ChatMessage, error)
 	SendChatMessage(ctx context.Context, userID, sessionID int64, content, msgType string) (ChatMessage, error)
 	MarkChatRead(ctx context.Context, userID, sessionID int64) error
 	RecallChatMessage(ctx context.Context, userID, messageID int64) (ChatMessage, error)
@@ -203,6 +213,9 @@ type Order struct {
 	MeetTime      *time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Product       *Product
+	Buyer         *UserWithProfile
+	Seller        *UserWithProfile
 }
 
 type DomainError struct {

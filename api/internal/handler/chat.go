@@ -146,7 +146,7 @@ func (h *ChatHandler) Sessions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
 		return
 	}
-	sessions, err := h.store.ListChatSessions(r.Context(), claims.ID)
+	sessions, err := h.store.ListChatSessions(r.Context(), claims.ID, parsePageOptions(r, 50, 100))
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -174,7 +174,12 @@ func (h *ChatHandler) Messages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "无效的会话编号")
 		return
 	}
-	messages, err := h.store.ListChatMessages(r.Context(), claims.ID, sessionID)
+	beforeID, _ := strconv.ParseInt(r.URL.Query().Get("beforeId"), 10, 64)
+	limit := parseIntQuery(r, "limit", 200)
+	messages, err := h.store.ListChatMessages(r.Context(), claims.ID, sessionID, store.MessageQueryOptions{
+		BeforeID: beforeID,
+		Limit:    limit,
+	})
 	if err != nil {
 		writeChatError(w, err)
 		return

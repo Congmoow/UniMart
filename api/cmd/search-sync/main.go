@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -15,6 +18,33 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+type syncMetrics struct {
+	incrementalRuns int64
+	reconcileRuns   int64
+	failedRuns      int64
+	docsUpserted    int64
+	docsDeleted     int64
+}
+
+type productSyncRow struct {
+	Doc       search.ProductDocument
+	UpdatedAt time.Time
+}
+
+type productSearchIndexer interface {
+	EnsureIndex(ctx context.Context) error
+	UpsertProducts(ctx context.Context, documents []search.ProductDocument) error
+	DeleteProducts(ctx context.Context, ids []int64) error
+	ListDocumentIDs(ctx context.Context) ([]int64, error)
+}
+
+type syncState struct {
+	initialized   bool
+	watermark     time.Time
+	lastReconcile time.Time
+	metrics       *syncMetrics
+}
+
 func env(key, fallback string) string {
 	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
 		return value
@@ -22,31 +52,115 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-func syncOnce(ctx context.Context, pool *pgxpool.Pool, client *search.Client) error {
-	if err := client.EnsureIndex(ctx); err != nil {
-		return err
+func positiveIntEnv(key string, fallback int) int {
+	raw := env(key, "")
+	if raw == "" {
+		return fallback
 	}
+	parsed, err := strconv.Atoi(raw)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func fetchChangedProducts(ctx context.Context, pool *pgxpool.Pool, since time.Time) ([]productSyncRow, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT id, title, description, COALESCE(category_id, 0), price::float8, status,
-		       COALESCE(location, ''), view_count, EXTRACT(EPOCH FROM created_at)::bigint
-		FROM product WHERE status <> 'DELETED'`)
+		       COALESCE(location, ''), view_count, EXTRACT(EPOCH FROM created_at)::bigint, updated_at
+		FROM product
+		WHERE updated_at >= $1
+		ORDER BY updated_at ASC, id ASC`, since)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer rows.Close()
 
-	documents := make([]search.ProductDocument, 0)
-	activeIDs := make(map[int64]struct{})
+	out := make([]productSyncRow, 0)
 	for rows.Next() {
-		var doc search.ProductDocument
-		if err = rows.Scan(&doc.ID, &doc.Title, &doc.Description, &doc.CategoryID, &doc.Price, &doc.Status, &doc.Location, &doc.ViewCount, &doc.CreatedAt); err != nil {
-			return err
+		var row productSyncRow
+		if err = rows.Scan(
+			&row.Doc.ID, &row.Doc.Title, &row.Doc.Description, &row.Doc.CategoryID,
+			&row.Doc.Price, &row.Doc.Status, &row.Doc.Location, &row.Doc.ViewCount,
+			&row.Doc.CreatedAt, &row.UpdatedAt,
+		); err != nil {
+			return nil, err
 		}
-		documents = append(documents, doc)
-		activeIDs[doc.ID] = struct{}{}
+		out = append(out, row)
 	}
-	if err = rows.Err(); err != nil {
+	return out, rows.Err()
+}
+
+func fetchAllActiveProducts(ctx context.Context, pool *pgxpool.Pool) ([]productSyncRow, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT id, title, description, COALESCE(category_id, 0), price::float8, status,
+		       COALESCE(location, ''), view_count, EXTRACT(EPOCH FROM created_at)::bigint, updated_at
+		FROM product
+		WHERE status <> 'DELETED'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]productSyncRow, 0)
+	for rows.Next() {
+		var row productSyncRow
+		if err = rows.Scan(
+			&row.Doc.ID, &row.Doc.Title, &row.Doc.Description, &row.Doc.CategoryID,
+			&row.Doc.Price, &row.Doc.Status, &row.Doc.Location, &row.Doc.ViewCount,
+			&row.Doc.CreatedAt, &row.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func applyIncrementalRows(ctx context.Context, client productSearchIndexer, rows []productSyncRow, prevWatermark time.Time) (int, int, time.Time, error) {
+	upserts := make([]search.ProductDocument, 0, len(rows))
+	deletes := make([]int64, 0)
+	nextWatermark := prevWatermark
+	for _, row := range rows {
+		if row.UpdatedAt.After(nextWatermark) {
+			nextWatermark = row.UpdatedAt
+		}
+		if row.Doc.Status == "DELETED" {
+			deletes = append(deletes, row.Doc.ID)
+		} else {
+			upserts = append(upserts, row.Doc)
+		}
+	}
+	if len(upserts) > 0 {
+		if err := client.UpsertProducts(ctx, upserts); err != nil {
+			return 0, 0, prevWatermark, err
+		}
+	}
+	if len(deletes) > 0 {
+		if err := client.DeleteProducts(ctx, deletes); err != nil {
+			return len(upserts), 0, prevWatermark, err
+		}
+	}
+	return len(upserts), len(deletes), nextWatermark, nil
+}
+
+func reconcileFull(ctx context.Context, pool *pgxpool.Pool, client productSearchIndexer, state *syncState) error {
+	if err := client.EnsureIndex(ctx); err != nil {
 		return err
+	}
+	rows, err := fetchAllActiveProducts(ctx, pool)
+	if err != nil {
+		return err
+	}
+	documents := make([]search.ProductDocument, 0, len(rows))
+	activeIDs := make(map[int64]struct{}, len(rows))
+	maxUpdatedAt := state.watermark
+	for _, row := range rows {
+		documents = append(documents, row.Doc)
+		activeIDs[row.Doc.ID] = struct{}{}
+		if row.UpdatedAt.After(maxUpdatedAt) {
+			maxUpdatedAt = row.UpdatedAt
+		}
 	}
 	if err = client.UpsertProducts(ctx, documents); err != nil {
 		return err
@@ -67,8 +181,91 @@ func syncOnce(ctx context.Context, pool *pgxpool.Pool, client *search.Client) er
 			}
 		}
 	}
-	slog.InfoContext(ctx, "search_sync_indexed", "count", len(documents), "pruned", pruned)
+	now := time.Now().UTC()
+	if maxUpdatedAt.IsZero() {
+		maxUpdatedAt = now
+	}
+	state.initialized = true
+	state.watermark = maxUpdatedAt
+	state.lastReconcile = now
+	if state.metrics != nil {
+		atomic.AddInt64(&state.metrics.reconcileRuns, 1)
+		atomic.AddInt64(&state.metrics.docsUpserted, int64(len(documents)))
+		atomic.AddInt64(&state.metrics.docsDeleted, int64(pruned))
+	}
+	slog.InfoContext(ctx, "search_sync_reconciled", "count", len(documents), "pruned", pruned)
 	return nil
+}
+
+func syncCycle(ctx context.Context, pool *pgxpool.Pool, client productSearchIndexer, state *syncState, reconcileInterval time.Duration) error {
+	if !state.initialized || time.Since(state.lastReconcile) >= reconcileInterval {
+		err := reconcileFull(ctx, pool, client, state)
+		if err != nil && state.metrics != nil {
+			atomic.AddInt64(&state.metrics.failedRuns, 1)
+		}
+		return err
+	}
+
+	// Small 2-second overlap guards against concurrent transaction commit clock skew.
+	since := state.watermark.Add(-2 * time.Second)
+	rows, err := fetchChangedProducts(ctx, pool, since)
+	if err != nil {
+		if state.metrics != nil {
+			atomic.AddInt64(&state.metrics.failedRuns, 1)
+		}
+		return err
+	}
+	upserted, deleted, nextWatermark, err := applyIncrementalRows(ctx, client, rows, state.watermark)
+	if err != nil {
+		if state.metrics != nil {
+			atomic.AddInt64(&state.metrics.failedRuns, 1)
+		}
+		return err
+	}
+	state.watermark = nextWatermark
+	if state.metrics != nil {
+		atomic.AddInt64(&state.metrics.incrementalRuns, 1)
+		atomic.AddInt64(&state.metrics.docsUpserted, int64(upserted))
+		atomic.AddInt64(&state.metrics.docsDeleted, int64(deleted))
+	}
+	if upserted > 0 || deleted > 0 {
+		slog.InfoContext(ctx, "search_sync_incremental", "upserted", upserted, "deleted", deleted)
+	}
+	return nil
+}
+
+func startAdminServer(port string, m *syncMetrics) *http.Server {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok","service":"unimart-search-sync"}`))
+	})
+	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+		_, _ = fmt.Fprintf(w,
+			"# HELP unimart_search_sync_runs_total Search sync runs by mode.\n"+
+				"# TYPE unimart_search_sync_runs_total counter\n"+
+				"unimart_search_sync_runs_total{mode=\"incremental\"} %d\n"+
+				"unimart_search_sync_runs_total{mode=\"reconcile\"} %d\n"+
+				"unimart_search_sync_runs_total{mode=\"failed\"} %d\n"+
+				"# HELP unimart_search_sync_documents_total Documents processed by search-sync.\n"+
+				"# TYPE unimart_search_sync_documents_total counter\n"+
+				"unimart_search_sync_documents_total{action=\"upsert\"} %d\n"+
+				"unimart_search_sync_documents_total{action=\"delete\"} %d\n",
+			atomic.LoadInt64(&m.incrementalRuns),
+			atomic.LoadInt64(&m.reconcileRuns),
+			atomic.LoadInt64(&m.failedRuns),
+			atomic.LoadInt64(&m.docsUpserted),
+			atomic.LoadInt64(&m.docsDeleted),
+		)
+	})
+	srv := &http.Server{Addr: ":" + port, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			slog.Warn("search_sync_metrics_server_stopped", "error", err)
+		}
+	}()
+	return srv
 }
 
 func main() {
@@ -83,10 +280,9 @@ func main() {
 		slog.Error("MEILI_URL is required")
 		os.Exit(1)
 	}
-	intervalSeconds, err := strconv.Atoi(env("SEARCH_SYNC_INTERVAL_SECONDS", "5"))
-	if err != nil || intervalSeconds < 1 {
-		intervalSeconds = 5
-	}
+	intervalSeconds := positiveIntEnv("SEARCH_SYNC_INTERVAL_SECONDS", 5)
+	reconcileSeconds := positiveIntEnv("SEARCH_FULL_RECONCILE_INTERVAL_SECONDS", 600)
+	metricsPort := env("METRICS_PORT", "8083")
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -107,10 +303,21 @@ func main() {
 	}
 	defer pool.Close()
 
+	metrics := &syncMetrics{}
+	adminSrv := startAdminServer(metricsPort, metrics)
+	defer func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = adminSrv.Shutdown(shutdownCtx)
+	}()
+
+	state := &syncState{metrics: metrics}
+	reconcileInterval := time.Duration(reconcileSeconds) * time.Second
 	ticker := time.NewTicker(time.Duration(intervalSeconds) * time.Second)
 	defer ticker.Stop()
+
 	for {
-		if err = syncOnce(ctx, pool, client); err != nil && ctx.Err() == nil {
+		if err = syncCycle(ctx, pool, client, state, reconcileInterval); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "search_sync_failed", "error", err)
 		}
 		select {

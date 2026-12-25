@@ -95,11 +95,11 @@ func (emptyStore) UpdateUserProfile(context.Context, int64, *string, *string, *s
 
 func (emptyStore) CountUserProducts(context.Context, int64) (int64, int64, error) { return 0, 0, nil }
 
-func (emptyStore) ListUserProducts(context.Context, int64, string) ([]store.Product, error) {
+func (emptyStore) ListUserProducts(context.Context, int64, string, store.PageOptions) ([]store.Product, error) {
 	return nil, nil
 }
 
-func (emptyStore) ListFavorites(context.Context, int64) ([]store.FavoriteItem, error) {
+func (emptyStore) ListFavorites(context.Context, int64, store.PageOptions) ([]store.FavoriteItem, error) {
 	return nil, nil
 }
 
@@ -119,9 +119,11 @@ func (emptyStore) GetOrder(context.Context, int64) (store.Order, error) {
 	return store.Order{}, store.ErrNotFound
 }
 
-func (emptyStore) ListOrdersByBuyer(context.Context, int64) ([]store.Order, error) { return nil, nil }
+func (emptyStore) ListOrdersByBuyer(context.Context, int64, string, store.PageOptions) ([]store.Order, error) {
+	return nil, nil
+}
 
-func (emptyStore) ListOrdersBySeller(context.Context, int64) ([]store.Order, error) {
+func (emptyStore) ListOrdersBySeller(context.Context, int64, string, store.PageOptions) ([]store.Order, error) {
 	return nil, nil
 }
 
@@ -145,11 +147,11 @@ func (emptyStore) CheckChatSessionAccess(context.Context, int64, int64) error {
 	return nil
 }
 
-func (emptyStore) ListChatSessions(context.Context, int64) ([]store.ChatSession, error) {
+func (emptyStore) ListChatSessions(context.Context, int64, store.PageOptions) ([]store.ChatSession, error) {
 	return nil, nil
 }
 
-func (emptyStore) ListChatMessages(context.Context, int64, int64) ([]store.ChatMessage, error) {
+func (emptyStore) ListChatMessages(context.Context, int64, int64, store.MessageQueryOptions) ([]store.ChatMessage, error) {
 	return nil, nil
 }
 
@@ -694,12 +696,26 @@ func TestProductIncreaseViewForwardsProductID(t *testing.T) {
 
 type orderStore struct {
 	emptyStore
-	order     store.Order
-	createErr error
-	buyerID   int64
-	completed bool
-	listBuyer bool
-	listSel   bool
+	order          store.Order
+	createErr      error
+	buyerID        int64
+	completed      bool
+	listBuyer      bool
+	listSel        bool
+	lastStatus     string
+	lastPage       store.PageOptions
+	getProductHits int
+	findUserHits   int
+}
+
+func (s *orderStore) GetProduct(context.Context, int64) (store.Product, error) {
+	s.getProductHits++
+	return store.Product{}, store.ErrNotFound
+}
+
+func (s *orderStore) FindUserByID(context.Context, int64) (store.User, error) {
+	s.findUserHits++
+	return store.User{}, store.ErrNotFound
 }
 
 func (s *orderStore) CreateOrder(_ context.Context, buyerID int64, _ contract.CreateOrderRequest) (store.Order, error) {
@@ -712,13 +728,17 @@ func (s *orderStore) CreateOrder(_ context.Context, buyerID int64, _ contract.Cr
 
 func (s *orderStore) GetOrder(context.Context, int64) (store.Order, error) { return s.order, nil }
 
-func (s *orderStore) ListOrdersByBuyer(context.Context, int64) ([]store.Order, error) {
+func (s *orderStore) ListOrdersByBuyer(_ context.Context, _ int64, status string, page store.PageOptions) ([]store.Order, error) {
 	s.listBuyer = true
+	s.lastStatus = status
+	s.lastPage = page
 	return []store.Order{s.order}, nil
 }
 
-func (s *orderStore) ListOrdersBySeller(context.Context, int64) ([]store.Order, error) {
+func (s *orderStore) ListOrdersBySeller(_ context.Context, _ int64, status string, page store.PageOptions) ([]store.Order, error) {
 	s.listSel = true
+	s.lastStatus = status
+	s.lastPage = page
 	return []store.Order{s.order}, nil
 }
 
@@ -838,11 +858,11 @@ func (s *chatStore) StartChatSession(context.Context, int64, int64) (store.ChatS
 	return s.session, nil
 }
 
-func (s *chatStore) ListChatSessions(context.Context, int64) ([]store.ChatSession, error) {
+func (s *chatStore) ListChatSessions(context.Context, int64, store.PageOptions) ([]store.ChatSession, error) {
 	return []store.ChatSession{s.session}, nil
 }
 
-func (s *chatStore) ListChatMessages(context.Context, int64, int64) ([]store.ChatMessage, error) {
+func (s *chatStore) ListChatMessages(context.Context, int64, int64, store.MessageQueryOptions) ([]store.ChatMessage, error) {
 	return []store.ChatMessage{s.message}, nil
 }
 
@@ -1012,7 +1032,7 @@ func (s *favoriteStore) RemoveFavorite(context.Context, int64, int64) error {
 	return nil
 }
 
-func (s *favoriteStore) ListFavorites(context.Context, int64) ([]store.FavoriteItem, error) {
+func (s *favoriteStore) ListFavorites(context.Context, int64, store.PageOptions) ([]store.FavoriteItem, error) {
 	return []store.FavoriteItem{{ID: 1, UserID: 7, ProductID: 3, Product: s.product}}, nil
 }
 
@@ -1721,5 +1741,33 @@ func TestSoftDeletedProductReturns404PubliclyButRemainsVisibleInOrderDetail(t *t
 	detail := oh.detail(httptest.NewRequest(http.MethodGet, "/api/orders/9", nil), order)
 	if detail["productTitle"] != "Archived Bike" {
 		t.Fatalf("expected historical order to retain soft-deleted product title, got %+v", detail)
+	}
+}
+
+func TestOrderListUsesPrehydratedRelationsWithoutNPlusOne(t *testing.T) {
+	s := &orderStore{
+		order: store.Order{
+			ID: 55, OrderNo: "ORD-BATCH", ProductID: 3, BuyerID: 7, SellerID: 8, Status: "PENDING",
+			Product: &store.Product{ID: 3, SellerID: 8, Title: "Prehydrated Lamp", Price: 66, Images: []string{"/uploads/products/lamp.jpg"}},
+			Buyer:   &store.UserWithProfile{User: store.User{ID: 7, StudentID: "20240007"}, Profile: &store.Profile{Name: "Buyer Seven"}},
+			Seller:  &store.UserWithProfile{User: store.User{ID: 8, StudentID: "20240008"}, Profile: &store.Profile{Name: "Seller Eight"}},
+		},
+	}
+	h := NewOrderHandler(s)
+	resp := httptest.NewRecorder()
+	h.ListMine(resp, withClaims(httptest.NewRequest(http.MethodGet, "/api/orders/me?limit=15&offset=5", nil), 7))
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+	if s.getProductHits != 0 || s.findUserHits != 0 {
+		t.Fatalf("expected zero per-order N+1 lookups, got product=%d user=%d", s.getProductHits, s.findUserHits)
+	}
+	if s.lastPage.Limit != 15 || s.lastPage.Offset != 5 {
+		t.Fatalf("expected pagination forwarded, got %+v", s.lastPage)
+	}
+	items := decodeEnvelope(t, resp).Data.([]interface{})
+	first := items[0].(map[string]interface{})
+	if first["productTitle"] != "Prehydrated Lamp" || first["buyerName"] != "Buyer Seven" || first["sellerName"] != "Seller Eight" {
+		t.Fatalf("unexpected prehydrated fields: %+v", first)
 	}
 }

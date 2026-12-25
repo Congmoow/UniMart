@@ -8,16 +8,19 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/contract"
+	"github.com/Congmoow/UniMart/api/internal/search"
 	"github.com/Congmoow/UniMart/api/internal/store"
 	"github.com/go-chi/chi/v5"
 	"github.com/redis/go-redis/v9"
 )
 
 type OrderHandler struct {
-	store store.Store
-	redis *redis.Client
+	store  store.Store
+	redis  *redis.Client
+	search *search.Client
 }
 
 func NewOrderHandler(s store.Store, redisClient ...*redis.Client) *OrderHandler {
@@ -26,6 +29,44 @@ func NewOrderHandler(s store.Store, redisClient ...*redis.Client) *OrderHandler 
 		rc = redisClient[0]
 	}
 	return &OrderHandler{store: s, redis: rc}
+}
+
+func (h *OrderHandler) WithSearchClient(searchClient *search.Client) *OrderHandler {
+	h.search = searchClient
+	return h
+}
+
+func (h *OrderHandler) syncProductStatusAsync(productID int64) {
+	if h.search == nil || productID <= 0 {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		product, err := h.store.GetProduct(ctx, productID)
+		if err != nil {
+			return
+		}
+		if product.Status == "DELETED" {
+			_ = h.search.DeleteProduct(ctx, productID)
+			return
+		}
+		var categoryID int64
+		if product.CategoryID != nil {
+			categoryID = *product.CategoryID
+		}
+		_ = h.search.UpsertProducts(ctx, []search.ProductDocument{{
+			ID:          product.ID,
+			Title:       product.Title,
+			Description: product.Description,
+			CategoryID:  categoryID,
+			Price:       product.Price,
+			Status:      product.Status,
+			Location:    product.Location,
+			ViewCount:   product.ViewCount,
+			CreatedAt:   product.CreatedAt.Unix(),
+		}})
+	}()
 }
 
 func orderMap(order store.Order) map[string]interface{} {
@@ -61,11 +102,33 @@ func (h *OrderHandler) userDetail(ctx context.Context, userID int64) (map[string
 	return userWithProfileMap(&store.UserWithProfile{User: user, Profile: &profileCopy}, userID), displayName, profile.AvatarURL
 }
 
+func userDisplayFromLoaded(u *store.UserWithProfile, fallbackID int64) (map[string]interface{}, string, string) {
+	if u == nil {
+		return nil, "", ""
+	}
+	displayName := u.User.StudentID
+	avatar := ""
+	if u.Profile != nil {
+		if trimmed := strings.TrimSpace(u.Profile.Name); trimmed != "" {
+			displayName = trimmed
+		}
+		avatar = u.Profile.AvatarURL
+	}
+	return userWithProfileMap(u, fallbackID), displayName, avatar
+}
+
 func (h *OrderHandler) detail(r *http.Request, order store.Order) map[string]interface{} {
 	ctx := r.Context()
 	response := orderMap(order)
-	if product, err := h.store.GetProduct(ctx, order.ProductID); err == nil {
-		productMap := toProductResponse(product)
+
+	var product *store.Product
+	if order.Product != nil {
+		product = order.Product
+	} else if loaded, err := h.store.GetProduct(ctx, order.ProductID); err == nil {
+		product = &loaded
+	}
+	if product != nil {
+		productMap := toProductResponse(*product)
 		response["product"] = productMap
 		response["productTitle"] = product.Title
 		response["productPrice"] = product.Price
@@ -73,14 +136,30 @@ func (h *OrderHandler) detail(r *http.Request, order store.Order) map[string]int
 			response["productImage"] = product.Images[0]
 		}
 	}
-	if buyerMap, buyerName, buyerAvatar := h.userDetail(ctx, order.BuyerID); buyerMap != nil {
+
+	var buyerMap map[string]interface{}
+	var buyerName, buyerAvatar string
+	if order.Buyer != nil {
+		buyerMap, buyerName, buyerAvatar = userDisplayFromLoaded(order.Buyer, order.BuyerID)
+	} else {
+		buyerMap, buyerName, buyerAvatar = h.userDetail(ctx, order.BuyerID)
+	}
+	if buyerMap != nil {
 		response["buyer"] = buyerMap
 		response["buyerName"] = buyerName
 		if buyerAvatar != "" {
 			response["buyerAvatar"] = buyerAvatar
 		}
 	}
-	if sellerMap, sellerName, sellerAvatar := h.userDetail(ctx, order.SellerID); sellerMap != nil {
+
+	var sellerMap map[string]interface{}
+	var sellerName, sellerAvatar string
+	if order.Seller != nil {
+		sellerMap, sellerName, sellerAvatar = userDisplayFromLoaded(order.Seller, order.SellerID)
+	} else {
+		sellerMap, sellerName, sellerAvatar = h.userDetail(ctx, order.SellerID)
+	}
+	if sellerMap != nil {
 		response["seller"] = sellerMap
 		response["sellerName"] = sellerName
 		if sellerAvatar != "" {
@@ -149,6 +228,7 @@ func (h *OrderHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if req.Remark != nil && strings.TrimSpace(*req.Remark) != "" {
 		note += "，备注：" + strings.TrimSpace(*req.Remark)
 	}
+	h.syncProductStatusAsync(order.ProductID)
 	h.sendOrderNotification(r.Context(), order, claims.ID, note)
 	writeJSON(w, http.StatusOK, "订单创建成功", h.detail(r, order))
 }
@@ -176,12 +256,32 @@ func (h *OrderHandler) GetDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, "", h.detail(r, order))
 }
 
+func parsePageOptions(r *http.Request, defaultLimit, maxLimit int) store.PageOptions {
+	limit := parseIntQuery(r, "limit", parseIntQuery(r, "size", defaultLimit))
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
+	offset := parseIntQuery(r, "offset", -1)
+	if offset < 0 {
+		page := parseIntQuery(r, "page", 0)
+		if page > 0 {
+			offset = page * limit
+		} else {
+			offset = 0
+		}
+	}
+	return store.PageOptions{Limit: limit, Offset: offset}
+}
+
 func (h *OrderHandler) respondWithOrders(w http.ResponseWriter, r *http.Request, orders []store.Order, err error) {
 	if err != nil {
 		writeOrderError(w, err)
 		return
 	}
-	status := r.URL.Query().Get("status")
+	status := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("status")))
 	content := make([]map[string]interface{}, 0, len(orders))
 	for _, order := range orders {
 		if status != "" && status != "ALL" && order.Status != status {
@@ -198,12 +298,14 @@ func (h *OrderHandler) ListMine(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
 		return
 	}
+	status := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("status")))
+	page := parsePageOptions(r, 50, 100)
 	if r.URL.Query().Get("role") == "SELL" {
-		orders, err := h.store.ListOrdersBySeller(r.Context(), claims.ID)
+		orders, err := h.store.ListOrdersBySeller(r.Context(), claims.ID, status, page)
 		h.respondWithOrders(w, r, orders, err)
 		return
 	}
-	orders, err := h.store.ListOrdersByBuyer(r.Context(), claims.ID)
+	orders, err := h.store.ListOrdersByBuyer(r.Context(), claims.ID, status, page)
 	h.respondWithOrders(w, r, orders, err)
 }
 
@@ -213,29 +315,31 @@ func (h *OrderHandler) ListSales(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
 		return
 	}
-	orders, err := h.store.ListOrdersBySeller(r.Context(), claims.ID)
+	status := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("status")))
+	page := parsePageOptions(r, 50, 100)
+	orders, err := h.store.ListOrdersBySeller(r.Context(), claims.ID, status, page)
 	h.respondWithOrders(w, r, orders, err)
 }
 
 func (h *OrderHandler) Ship(w http.ResponseWriter, r *http.Request) {
-	h.transition(w, r, "订单发货成功", "卖家已确认发货，请及时沟通线下交接。", func(userID, orderID int64) (store.Order, error) {
+	h.transition(w, r, "订单发货成功", "卖家已确认发货，请及时沟通线下交接。", false, func(userID, orderID int64) (store.Order, error) {
 		return h.store.ShipOrder(r.Context(), userID, orderID)
 	})
 }
 
 func (h *OrderHandler) Complete(w http.ResponseWriter, r *http.Request) {
-	h.transition(w, r, "订单完成", "买家已确认收货，订单已完成。", func(userID, orderID int64) (store.Order, error) {
+	h.transition(w, r, "订单完成", "买家已确认收货，订单已完成。", true, func(userID, orderID int64) (store.Order, error) {
 		return h.store.CompleteOrder(r.Context(), userID, orderID)
 	})
 }
 
 func (h *OrderHandler) Cancel(w http.ResponseWriter, r *http.Request) {
-	h.transition(w, r, "订单已取消", "订单已取消。", func(userID, orderID int64) (store.Order, error) {
+	h.transition(w, r, "订单已取消", "订单已取消。", true, func(userID, orderID int64) (store.Order, error) {
 		return h.store.CancelOrder(r.Context(), userID, orderID)
 	})
 }
 
-func (h *OrderHandler) transition(w http.ResponseWriter, r *http.Request, message, notification string, action func(userID, orderID int64) (store.Order, error)) {
+func (h *OrderHandler) transition(w http.ResponseWriter, r *http.Request, message, notification string, syncProduct bool, action func(userID, orderID int64) (store.Order, error)) {
 	claims := ClaimsFromContext(r.Context())
 	if claims == nil {
 		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
@@ -250,6 +354,9 @@ func (h *OrderHandler) transition(w http.ResponseWriter, r *http.Request, messag
 	if err != nil {
 		writeOrderError(w, err)
 		return
+	}
+	if syncProduct {
+		h.syncProductStatusAsync(order.ProductID)
 	}
 	h.sendOrderNotification(r.Context(), order, claims.ID, notification)
 	writeJSON(w, http.StatusOK, message, h.detail(r, order))

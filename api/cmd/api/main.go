@@ -232,7 +232,7 @@ func newRouter(cfg config.Config, pool *pgxpool.Pool, redisClient *redis.Client)
 	categoryHandler := handler.NewCategoryHandler(storeLayer)
 	userHandler := handler.NewUserHandler(storeLayer)
 	favoriteHandler := handler.NewFavoriteHandler(storeLayer)
-	orderHandler := handler.NewOrderHandler(storeLayer, redisClient)
+	orderHandler := handler.NewOrderHandler(storeLayer, redisClient).WithSearchClient(searchClient)
 	chatHandler := handler.NewChatHandler(storeLayer, redisClient)
 	adminHandler := handler.NewAdminHandler(storeLayer, searchClient).WithSessionRevoker(manager)
 	objects, err := objectstore.NewWithOptions(objectstore.Options{

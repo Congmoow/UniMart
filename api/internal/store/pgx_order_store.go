@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/contract"
@@ -21,6 +22,78 @@ func scanOrder(row pgx.Row) (Order, error) {
 		&order.CreatedAt, &order.UpdatedAt,
 	)
 	return order, err
+}
+
+// hydrateOrders batch-loads products and buyer/seller profiles for a slice of
+// orders in constant SQL round trips, eliminating N+1 queries on order lists.
+func (s *PgxStore) hydrateOrders(ctx context.Context, orders []Order) error {
+	if len(orders) == 0 {
+		return nil
+	}
+	productSet := make(map[int64]struct{}, len(orders))
+	userSet := make(map[int64]struct{}, len(orders)*2)
+	for _, order := range orders {
+		if order.ProductID > 0 {
+			productSet[order.ProductID] = struct{}{}
+		}
+		if order.BuyerID > 0 {
+			userSet[order.BuyerID] = struct{}{}
+		}
+		if order.SellerID > 0 {
+			userSet[order.SellerID] = struct{}{}
+		}
+	}
+
+	productIDs := make([]int64, 0, len(productSet))
+	for id := range productSet {
+		productIDs = append(productIDs, id)
+	}
+	products, err := s.ListProductsByIDs(ctx, productIDs)
+	if err != nil {
+		return err
+	}
+	productByID := make(map[int64]Product, len(products))
+	for _, p := range products {
+		productByID[p.ID] = p
+	}
+
+	userIDs := make([]int64, 0, len(userSet))
+	for id := range userSet {
+		userIDs = append(userIDs, id)
+	}
+	usersByID, err := s.loadUsersWithProfiles(ctx, userIDs)
+	if err != nil {
+		return err
+	}
+
+	for i := range orders {
+		if prod, ok := productByID[orders[i].ProductID]; ok {
+			prodCopy := prod
+			orders[i].Product = &prodCopy
+		}
+		if buyer, ok := usersByID[orders[i].BuyerID]; ok {
+			orders[i].Buyer = buyer
+		}
+		if seller, ok := usersByID[orders[i].SellerID]; ok {
+			orders[i].Seller = seller
+		}
+	}
+	return nil
+}
+
+func normalizePage(page PageOptions, defaultLimit, maxLimit int) (int, int) {
+	limit := page.Limit
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
+	offset := page.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	return limit, offset
 }
 
 func (s *PgxStore) CreateOrder(ctx context.Context, buyerID int64, req contract.CreateOrderRequest) (Order, error) {
@@ -74,6 +147,10 @@ func (s *PgxStore) CreateOrder(ctx context.Context, buyerID int64, req contract.
 	if err = tx.Commit(ctx); err != nil {
 		return Order{}, err
 	}
+	hydrated := []Order{order}
+	if hydrateErr := s.hydrateOrders(ctx, hydrated); hydrateErr == nil {
+		return hydrated[0], nil
+	}
 	return order, nil
 }
 
@@ -82,32 +159,57 @@ func (s *PgxStore) GetOrder(ctx context.Context, orderID int64) (Order, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, &DomainError{Status: 404, Message: "订单不存在"}
 	}
-	return order, err
+	if err != nil {
+		return Order{}, err
+	}
+	hydrated := []Order{order}
+	if err = s.hydrateOrders(ctx, hydrated); err != nil {
+		return Order{}, err
+	}
+	return hydrated[0], nil
 }
 
-func (s *PgxStore) ListOrdersByBuyer(ctx context.Context, buyerID int64) ([]Order, error) {
-	return s.listOrders(ctx, `SELECT `+orderColumns+` FROM orders WHERE buyer_id = $1 ORDER BY created_at DESC, id DESC`, buyerID)
+func (s *PgxStore) ListOrdersByBuyer(ctx context.Context, buyerID int64, status string, page PageOptions) ([]Order, error) {
+	return s.listOrders(ctx, "buyer_id", buyerID, status, page)
 }
 
-func (s *PgxStore) ListOrdersBySeller(ctx context.Context, sellerID int64) ([]Order, error) {
-	return s.listOrders(ctx, `SELECT `+orderColumns+` FROM orders WHERE seller_id = $1 ORDER BY created_at DESC, id DESC`, sellerID)
+func (s *PgxStore) ListOrdersBySeller(ctx context.Context, sellerID int64, status string, page PageOptions) ([]Order, error) {
+	return s.listOrders(ctx, "seller_id", sellerID, status, page)
 }
 
-func (s *PgxStore) listOrders(ctx context.Context, query string, userID int64) ([]Order, error) {
-	rows, err := s.pool.Query(ctx, query, userID)
+func (s *PgxStore) listOrders(ctx context.Context, roleColumn string, userID int64, status string, page PageOptions) ([]Order, error) {
+	limit, offset := normalizePage(page, 50, 100)
+	args := []interface{}{userID}
+	query := "SELECT " + orderColumns + " FROM orders WHERE " + roleColumn + " = $1"
+	normalizedStatus := strings.ToUpper(strings.TrimSpace(status))
+	if normalizedStatus != "" && normalizedStatus != "ALL" {
+		args = append(args, normalizedStatus)
+		query += fmt.Sprintf(" AND status = $%d", len(args))
+	}
+	args = append(args, limit, offset)
+	query += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", len(args)-1, len(args))
+
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	orders := []Order{}
 	for rows.Next() {
-		order, err := scanOrder(rows)
-		if err != nil {
-			return nil, err
+		order, scanErr := scanOrder(rows)
+		if scanErr != nil {
+			rows.Close()
+			return nil, scanErr
 		}
 		orders = append(orders, order)
 	}
-	return orders, rows.Err()
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if err = s.hydrateOrders(ctx, orders); err != nil {
+		return nil, err
+	}
+	return orders, nil
 }
 
 func (s *PgxStore) transitionOrder(ctx context.Context, userID, orderID int64, allowedStatuses []string, nextStatus string, requireSeller, requireBuyer, updateProduct bool, productStatus string) (Order, error) {
@@ -158,6 +260,10 @@ func (s *PgxStore) transitionOrder(ctx context.Context, userID, orderID int64, a
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return Order{}, err
+	}
+	hydrated := []Order{order}
+	if hydrateErr := s.hydrateOrders(ctx, hydrated); hydrateErr == nil {
+		return hydrated[0], nil
 	}
 	return order, nil
 }

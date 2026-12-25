@@ -168,7 +168,7 @@ func (m *mockStore) CountUserProducts(ctx context.Context, userID int64) (int64,
 	return 3, 1, nil
 }
 
-func (m *mockStore) ListUserProducts(ctx context.Context, userID int64, status string) ([]store.Product, error) {
+func (m *mockStore) ListUserProducts(ctx context.Context, userID int64, status string, page store.PageOptions) ([]store.Product, error) {
 	return m.products, nil
 }
 
@@ -223,11 +223,11 @@ func TestFavoriteCheckReturnsBoolean(t *testing.T) {
 	}
 }
 
-func (m *mockStore) ListOrdersByBuyer(ctx context.Context, buyerID int64) ([]store.Order, error) {
+func (m *mockStore) ListOrdersByBuyer(ctx context.Context, buyerID int64, status string, page store.PageOptions) ([]store.Order, error) {
 	return m.orders, nil
 }
 
-func (m *mockStore) ListOrdersBySeller(ctx context.Context, sellerID int64) ([]store.Order, error) {
+func (m *mockStore) ListOrdersBySeller(ctx context.Context, sellerID int64, status string, page store.PageOptions) ([]store.Order, error) {
 	return m.orders, nil
 }
 

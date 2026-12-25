@@ -107,7 +107,7 @@ func (h *UserHandler) GetUserProducts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) listProducts(w http.ResponseWriter, r *http.Request, userID int64) {
-	products, err := h.store.ListUserProducts(r.Context(), userID, r.URL.Query().Get("status"))
+	products, err := h.store.ListUserProducts(r.Context(), userID, r.URL.Query().Get("status"), parsePageOptions(r, 100, 200))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "查询用户商品失败")
 		return
@@ -177,7 +177,7 @@ func (h *FavoriteHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "未提供认证令牌")
 		return
 	}
-	items, err := h.store.ListFavorites(r.Context(), claims.ID)
+	items, err := h.store.ListFavorites(r.Context(), claims.ID, parsePageOptions(r, 50, 100))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "查询收藏失败")
 		return

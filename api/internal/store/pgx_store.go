@@ -641,14 +641,16 @@ func (s *PgxStore) CountUserProducts(ctx context.Context, userID int64) (int64, 
 	return selling, sold, err
 }
 
-func (s *PgxStore) ListUserProducts(ctx context.Context, userID int64, status string) ([]Product, error) {
+func (s *PgxStore) ListUserProducts(ctx context.Context, userID int64, status string, page PageOptions) ([]Product, error) {
+	limit, offset := normalizePage(page, 100, 200)
 	args := []interface{}{userID}
 	query := "SELECT " + productColumns + " FROM product WHERE seller_id = $1 AND status <> 'DELETED'"
 	if status != "" && status != "ALL" {
 		args = append(args, status)
-		query += " AND status = $2"
+		query += fmt.Sprintf(" AND status = $%d", len(args))
 	}
-	query += " ORDER BY created_at DESC"
+	args = append(args, limit, offset)
+	query += fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(args)-1, len(args))
 	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -671,13 +673,15 @@ func (s *PgxStore) ListUserProducts(ctx context.Context, userID int64, status st
 	return products, nil
 }
 
-func (s *PgxStore) ListFavorites(ctx context.Context, userID int64) ([]FavoriteItem, error) {
+func (s *PgxStore) ListFavorites(ctx context.Context, userID int64, page PageOptions) ([]FavoriteItem, error) {
+	limit, offset := normalizePage(page, 50, 100)
 	rows, err := s.pool.Query(ctx, `
 		SELECT f.id, f.user_id, f.product_id, f.created_at,
 			p.id, p.seller_id, p.title, p.description, p.category_id, p.price::float8,
 			p.original_price::float8, p.status, COALESCE(p.location, ''), p.view_count, p.created_at, p.updated_at
 		FROM favorite f JOIN product p ON p.id = f.product_id
-		WHERE f.user_id = $1 AND p.status <> 'DELETED' ORDER BY f.created_at DESC`, userID)
+		WHERE f.user_id = $1 AND p.status <> 'DELETED'
+		ORDER BY f.created_at DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

@@ -205,9 +205,17 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 	if err != nil || imgMsg.Type != "IMAGE" {
 		t.Fatalf("send image message: %+v err=%v", imgMsg, err)
 	}
-	sellerSessions, err := s.ListChatSessions(ctx, seller.ID)
+	sellerSessions, err := s.ListChatSessions(ctx, seller.ID, PageOptions{Limit: 20})
 	if err != nil || len(sellerSessions) != 1 || sellerSessions[0].UnreadCount != 2 || sellerSessions[0].Product == nil || sellerSessions[0].Buyer == nil || sellerSessions[0].LastMessage == nil {
 		t.Fatalf("expected hydrated chat session with unread=2, got %+v err=%v", sellerSessions, err)
+	}
+	earlierMessages, err := s.ListChatMessages(ctx, buyer.ID, session.ID, MessageQueryOptions{BeforeID: imgMsg.ID, Limit: 10})
+	if err != nil || len(earlierMessages) != 1 || earlierMessages[0].ID != msg.ID {
+		t.Fatalf("expected beforeId cursor pagination to return first message, got %+v err=%v", earlierMessages, err)
+	}
+	buyerOrders, err := s.ListOrdersByBuyer(ctx, buyer.ID, "COMPLETED", PageOptions{Limit: 10})
+	if err != nil || len(buyerOrders) != 1 || buyerOrders[0].Product == nil || buyerOrders[0].Buyer == nil || buyerOrders[0].Seller == nil {
+		t.Fatalf("expected batch-hydrated buyer orders, got %+v err=%v", buyerOrders, err)
 	}
 	if err = s.MarkChatRead(ctx, seller.ID, session.ID); err != nil {
 		t.Fatalf("mark chat read: %v", err)
