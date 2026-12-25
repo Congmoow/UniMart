@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Congmoow/UniMart/api/internal/auth"
 	"github.com/Congmoow/UniMart/api/internal/config"
 	"github.com/Congmoow/UniMart/api/internal/contract"
 	"github.com/Congmoow/UniMart/api/internal/store"
+	"github.com/Congmoow/UniMart/pkg/auth"
 	"golang.org/x/crypto/bcrypt"
 )
 

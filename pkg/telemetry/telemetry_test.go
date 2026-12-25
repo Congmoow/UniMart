@@ -49,4 +49,9 @@ func TestInitAndTracePropagation(t *testing.T) {
 	if got := trace.SpanContextFromContext(reconstructed).TraceID().String(); got != seenTraceID {
 		t.Fatalf("expected round-tripped trace id %q, got %q", seenTraceID, got)
 	}
+
+	extracted := ExtractHTTP(req)
+	if got := trace.SpanContextFromContext(extracted).TraceID().String(); got != seenTraceID {
+		t.Fatalf("expected ExtractHTTP trace id %q, got %q", seenTraceID, got)
+	}
 }

@@ -140,9 +140,8 @@ func mapSeverity(level slog.Level) otellog.Severity {
 }
 
 // Init configures a W3C TraceContext propagator, a structured JSON slog default
-// logger carrying service/trace_id/span_id, and an OpenTelemetry TracerProvider.
-// When OTEL_EXPORTER_OTLP_ENDPOINT is unset, spans stay local in memory so trace
-// IDs still flow through headers, logs, and Redis Stream jobs.
+// logger carrying service/trace_id/span_id, OTLP log export, and an OpenTelemetry
+// TracerProvider shared across UniMart Go services.
 func Init(ctx context.Context, serviceName string) (func(context.Context) error, error) {
 	jsonHandler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})
 	var logProvider *sdklog.LoggerProvider
@@ -234,6 +233,11 @@ func ContextFromTraceparent(ctx context.Context, traceparent string) context.Con
 	}
 	carrier := propagation.MapCarrier{"traceparent": strings.TrimSpace(traceparent)}
 	return otel.GetTextMapPropagator().Extract(ctx, carrier)
+}
+
+// ExtractHTTP extracts incoming W3C trace context headers from an HTTP request.
+func ExtractHTTP(r *http.Request) context.Context {
+	return otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
 }
 
 type statusRecorder struct {

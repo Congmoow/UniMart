@@ -18,10 +18,11 @@ import (
 )
 
 const (
-	denylistPrefix          = "auth:denylist:"
-	userDisabledPrefix      = "auth:user_disabled:"
-	userRevokedBeforePrefix = "auth:user_revoked_before:"
-	authRevokeChannel       = "unimart:auth:revoke"
+	DenylistPrefix          = "auth:denylist:"
+	UserDisabledPrefix      = "auth:user_disabled:"
+	UserRevokedBeforePrefix = "auth:user_revoked_before:"
+	AuthRevokeChannel       = "unimart:auth:revoke"
+	WSTicketPrefix          = "ws:ticket:"
 )
 
 type Claims struct {
@@ -110,7 +111,7 @@ func (m *Manager) publishUserRevocation(ctx context.Context, userID int64) {
 		return
 	}
 	if payload, err := json.Marshal(map[string]int64{"userId": userID}); err == nil {
-		_ = m.redis.Publish(ctx, authRevokeChannel, payload).Err()
+		_ = m.redis.Publish(ctx, AuthRevokeChannel, payload).Err()
 	}
 }
 
@@ -123,7 +124,7 @@ func (m *Manager) RevokeAccessToken(ctx context.Context, claims *Claims) {
 		return
 	}
 	if m.redis != nil {
-		_ = m.redis.Set(ctx, denylistPrefix+claims.RegisteredClaims.ID, "1", ttl).Err()
+		_ = m.redis.Set(ctx, DenylistPrefix+claims.RegisteredClaims.ID, "1", ttl).Err()
 		return
 	}
 	m.mu.Lock()
@@ -137,7 +138,7 @@ func (m *Manager) DisableUser(ctx context.Context, userID int64) {
 	}
 	ttl := m.revocationTTL()
 	if m.redis != nil {
-		_ = m.redis.Set(ctx, fmt.Sprintf("%s%d", userDisabledPrefix, userID), "1", ttl).Err()
+		_ = m.redis.Set(ctx, fmt.Sprintf("%s%d", UserDisabledPrefix, userID), "1", ttl).Err()
 		m.publishUserRevocation(ctx, userID)
 		return
 	}
@@ -151,7 +152,7 @@ func (m *Manager) EnableUser(ctx context.Context, userID int64) {
 		return
 	}
 	if m.redis != nil {
-		_ = m.redis.Del(ctx, fmt.Sprintf("%s%d", userDisabledPrefix, userID)).Err()
+		_ = m.redis.Del(ctx, fmt.Sprintf("%s%d", UserDisabledPrefix, userID)).Err()
 		return
 	}
 	m.mu.Lock()
@@ -166,7 +167,7 @@ func (m *Manager) RevokeUserTokensBefore(ctx context.Context, userID int64, at t
 	cutoff := at.Unix()
 	ttl := m.revocationTTL()
 	if m.redis != nil {
-		_ = m.redis.Set(ctx, fmt.Sprintf("%s%d", userRevokedBeforePrefix, userID), strconv.FormatInt(cutoff, 10), ttl).Err()
+		_ = m.redis.Set(ctx, fmt.Sprintf("%s%d", UserRevokedBeforePrefix, userID), strconv.FormatInt(cutoff, 10), ttl).Err()
 		m.publishUserRevocation(ctx, userID)
 		return
 	}
@@ -175,21 +176,35 @@ func (m *Manager) RevokeUserTokensBefore(ctx context.Context, userID int64, at t
 	m.mu.Unlock()
 }
 
+func (m *Manager) IsUserDisabled(ctx context.Context, userID int64) bool {
+	if userID <= 0 {
+		return false
+	}
+	if m.redis != nil {
+		_, err := m.redis.Get(ctx, fmt.Sprintf("%s%d", UserDisabledPrefix, userID)).Result()
+		return err == nil
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	exp, ok := m.localDisabledUsers[userID]
+	return ok && time.Now().Before(exp)
+}
+
 func (m *Manager) IsRevoked(ctx context.Context, claims *Claims) bool {
 	if claims == nil {
 		return false
 	}
 	if m.redis != nil {
 		if claims.RegisteredClaims.ID != "" {
-			if _, err := m.redis.Get(ctx, denylistPrefix+claims.RegisteredClaims.ID).Result(); err == nil {
+			if _, err := m.redis.Get(ctx, DenylistPrefix+claims.RegisteredClaims.ID).Result(); err == nil {
 				return true
 			}
 		}
 		if claims.ID > 0 {
-			if _, err := m.redis.Get(ctx, fmt.Sprintf("%s%d", userDisabledPrefix, claims.ID)).Result(); err == nil {
+			if _, err := m.redis.Get(ctx, fmt.Sprintf("%s%d", UserDisabledPrefix, claims.ID)).Result(); err == nil {
 				return true
 			}
-			if rawCutoff, err := m.redis.Get(ctx, fmt.Sprintf("%s%d", userRevokedBeforePrefix, claims.ID)).Result(); err == nil {
+			if rawCutoff, err := m.redis.Get(ctx, fmt.Sprintf("%s%d", UserRevokedBeforePrefix, claims.ID)).Result(); err == nil {
 				if cutoff, parseErr := strconv.ParseInt(rawCutoff, 10, 64); parseErr == nil {
 					if claims.IssuedAt == nil || claims.IssuedAt.Unix() <= cutoff {
 						return true

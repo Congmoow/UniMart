@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,14 +19,15 @@ import (
 var ErrNotFound = errors.New("object not found")
 
 type Options struct {
-	Endpoint       string
-	PublicEndpoint string
-	PublicPrefix   string
-	AccessKey      string
-	SecretKey      string
-	Bucket         string
-	UseSSL         bool
-	PublicUseSSL   bool
+	Endpoint        string
+	PublicEndpoint  string
+	PublicPrefix    string
+	AccessKey       string
+	SecretKey       string
+	Bucket          string
+	UseSSL          bool
+	PublicUseSSL    bool
+	SkipBucketCheck bool
 }
 
 type Store struct {
@@ -59,15 +62,17 @@ func NewWithOptions(opts Options) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("minio client: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	exists, err := client.BucketExists(ctx, opts.Bucket)
-	if err != nil {
-		return nil, fmt.Errorf("minio bucket check: %w", err)
-	}
-	if !exists {
-		if err = client.MakeBucket(ctx, opts.Bucket, minio.MakeBucketOptions{}); err != nil {
-			return nil, fmt.Errorf("minio create bucket: %w", err)
+	if !opts.SkipBucketCheck {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		exists, bucketErr := client.BucketExists(ctx, opts.Bucket)
+		if bucketErr != nil {
+			return nil, fmt.Errorf("minio bucket check: %w", bucketErr)
+		}
+		if !exists {
+			if makeErr := client.MakeBucket(ctx, opts.Bucket, minio.MakeBucketOptions{}); makeErr != nil {
+				return nil, fmt.Errorf("minio create bucket: %w", makeErr)
+			}
 		}
 	}
 
@@ -101,8 +106,6 @@ func (s *Store) Get(ctx context.Context, key string) (*minio.Object, error) {
 	return s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 }
 
-// Open fetches an object and verifies it exists via Stat before returning the stream,
-// mapping missing keys to ErrNotFound so HTTP handlers never emit empty 200 responses.
 func (s *Store) Open(ctx context.Context, key string) (io.ReadCloser, string, int64, error) {
 	object, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
@@ -124,7 +127,7 @@ func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
 	_, err := s.client.StatObject(ctx, s.bucket, key, minio.StatObjectOptions{})
 	if err != nil {
 		resp := minio.ToErrorResponse(err)
-		if resp.Code == "NoSuchKey" || resp.StatusCode == 404 {
+		if resp.Code == "NoSuchKey" || resp.StatusCode == http.StatusNotFound {
 			return false, nil
 		}
 		return false, err
@@ -134,6 +137,41 @@ func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
 
 func (s *Store) Delete(ctx context.Context, key string) error {
 	return s.client.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
+}
+
+func (s *Store) Download(ctx context.Context, key, target string) error {
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	object, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return err
+	}
+	defer object.Close()
+	if _, err = object.Stat(); err != nil {
+		return err
+	}
+	out, err := os.Create(target)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	_, err = io.Copy(out, object)
+	return err
+}
+
+func (s *Store) Upload(ctx context.Context, key, source, contentType string) error {
+	file, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	_, err = s.client.PutObject(ctx, s.bucket, key, file, info.Size(), minio.PutObjectOptions{ContentType: contentType})
+	return err
 }
 
 func (s *Store) PresignPut(ctx context.Context, key string, expires time.Duration) (string, error) {
@@ -147,8 +185,6 @@ func (s *Store) PresignPut(ctx context.Context, key string, expires time.Duratio
 	return signed.String(), nil
 }
 
-// RewritePresignPrefix prepends a reverse-proxy path prefix (for example /minio)
-// while keeping the signed host, path after strip, and SigV4 query untouched.
 func RewritePresignPrefix(signed *url.URL, prefix string) *url.URL {
 	clone := *signed
 	cleanPrefix := "/" + strings.Trim(strings.TrimSpace(prefix), "/")

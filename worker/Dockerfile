@@ -12,10 +12,15 @@ FROM golang:1.26-alpine AS builder
 
 WORKDIR /src
 
-COPY worker/go.mod worker/go.sum ./
+COPY pkg/go.mod pkg/go.sum ./pkg/
+COPY worker/go.mod worker/go.sum ./worker/
+WORKDIR /src/worker
 RUN go mod download
 
-COPY worker/ ./
+WORKDIR /src
+COPY pkg/ ./pkg/
+COPY worker/ ./worker/
+WORKDIR /src/worker
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/image-worker ./cmd/worker
 
 FROM alpine:3.20

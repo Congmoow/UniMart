@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Congmoow/UniMart/api/internal/objectstore"
-	"github.com/Congmoow/UniMart/api/internal/telemetry"
+	"github.com/Congmoow/UniMart/pkg/objectstore"
+	"github.com/Congmoow/UniMart/pkg/telemetry"
 	"github.com/redis/go-redis/v9"
 )
 

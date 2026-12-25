@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Congmoow/UniMart/realtime/internal/telemetry"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/Congmoow/UniMart/pkg/auth"
+	"github.com/Congmoow/UniMart/pkg/telemetry"
 	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -28,20 +28,12 @@ import (
 )
 
 const (
-	defaultWriteWait   = 5 * time.Second
-	defaultPongWait    = 60 * time.Second
-	defaultPingPeriod  = 25 * time.Second
-	wsTicketPrefix     = "ws:ticket:"
-	userDisabledPrefix = "auth:user_disabled:"
-	authRevokeChannel  = "unimart:auth:revoke"
+	defaultWriteWait  = 5 * time.Second
+	defaultPongWait   = 60 * time.Second
+	defaultPingPeriod = 25 * time.Second
 )
 
-type Claims struct {
-	ID        int64  `json:"id"`
-	StudentID string `json:"studentId"`
-	Role      string `json:"role"`
-	jwt.RegisteredClaims
-}
+type Claims = auth.Claims
 
 type wsTicketPayload struct {
 	UserID    int64 `json:"userId"`
@@ -409,17 +401,7 @@ func parseOrigins(raw string) []string {
 }
 
 func verifyToken(tokenString, secret string) (*Claims, error) {
-	claims := &Claims{}
-	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-		if token.Method.Alg() != jwt.SigningMethodHS256.Alg() {
-			return nil, errors.New("unexpected signing method")
-		}
-		return []byte(secret), nil
-	})
-	if err != nil || !token.Valid {
-		return nil, errors.New("invalid token")
-	}
-	return claims, nil
+	return auth.NewManager(secret, 0, nil).VerifyAccessToken(tokenString)
 }
 
 func main() {
@@ -464,6 +446,8 @@ func main() {
 
 	allowLegacyToken := strings.EqualFold(env("ALLOW_LEGACY_WS_TOKEN", "false"), "true")
 
+	authManager := auth.NewManager(secret, 0, redisClient)
+
 	gateway := &Gateway{
 		secret:           secret,
 		hub:              newHub(),
@@ -473,7 +457,7 @@ func main() {
 		pongWait:         defaultPongWait,
 		writeWait:        defaultWriteWait,
 		consumeTicket: func(reqCtx context.Context, ticket string) (wsTicketPayload, bool, error) {
-			raw, getErr := redisClient.GetDel(reqCtx, wsTicketPrefix+ticket).Result()
+			raw, getErr := redisClient.GetDel(reqCtx, auth.WSTicketPrefix+ticket).Result()
 			if errors.Is(getErr, redis.Nil) {
 				return wsTicketPayload{}, false, nil
 			}
@@ -490,7 +474,7 @@ func main() {
 			if jti == "" {
 				return false
 			}
-			_, getErr := redisClient.Get(reqCtx, "auth:denylist:"+jti).Result()
+			_, getErr := redisClient.Get(reqCtx, auth.DenylistPrefix+jti).Result()
 			if getErr == nil {
 				return true
 			}
@@ -500,17 +484,7 @@ func main() {
 			return false
 		},
 		isUserDisabled: func(reqCtx context.Context, userID int64) bool {
-			if userID <= 0 {
-				return false
-			}
-			_, getErr := redisClient.Get(reqCtx, fmt.Sprintf("%s%d", userDisabledPrefix, userID)).Result()
-			if getErr == nil {
-				return true
-			}
-			if !errors.Is(getErr, redis.Nil) {
-				slog.WarnContext(reqCtx, "redis_user_disabled_check_failed", "error", getErr)
-			}
-			return false
+			return authManager.IsUserDisabled(reqCtx, userID)
 		},
 		canJoin: func(reqCtx context.Context, sessionID, userID int64) (bool, error) {
 			var allowed bool
@@ -537,7 +511,7 @@ func main() {
 		}
 	}()
 
-	revokeSub := redisClient.Subscribe(ctx, authRevokeChannel)
+	revokeSub := redisClient.Subscribe(ctx, auth.AuthRevokeChannel)
 	defer revokeSub.Close()
 	go func() {
 		for message := range revokeSub.Channel() {

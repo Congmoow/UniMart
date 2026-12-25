@@ -9,6 +9,30 @@ on:
   pull_request:
 
 jobs:
+  go-pkg-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pkg
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: pkg/go.mod
+          cache-dependency-path: pkg/go.sum
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race -cover ./...
+
   go-api-tests:
     runs-on: ubuntu-latest
     services:
@@ -152,7 +176,15 @@ jobs:
             reports/frontend
 
   customer-regression:
-    needs: [code-level-tests, go-api-tests, go-worker-tests, go-realtime-tests, rust-codec-tests]
+    needs:
+      [
+        code-level-tests,
+        go-pkg-tests,
+        go-api-tests,
+        go-worker-tests,
+        go-realtime-tests,
+        rust-codec-tests,
+      ]
     runs-on: ubuntu-latest
     env:
       CI: true

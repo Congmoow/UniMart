@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Congmoow/UniMart/api/internal/auth"
 	"github.com/Congmoow/UniMart/api/internal/config"
 	"github.com/Congmoow/UniMart/api/internal/store"
+	"github.com/Congmoow/UniMart/pkg/auth"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
 )

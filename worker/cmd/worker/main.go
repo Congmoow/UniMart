@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Congmoow/UniMart/pkg/objectstore"
+	"github.com/Congmoow/UniMart/pkg/telemetry"
 	"github.com/Congmoow/UniMart/worker/internal/contract"
 	"github.com/Congmoow/UniMart/worker/internal/imageproc"
-	"github.com/Congmoow/UniMart/worker/internal/objectstore"
-	"github.com/Congmoow/UniMart/worker/internal/telemetry"
 	"github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -496,7 +496,14 @@ func run(ctx context.Context, cfg config) error {
 		return err
 	}
 
-	objects, err := objectstore.New(cfg.MinioEndpoint, cfg.MinioAccessKey, cfg.MinioSecretKey, cfg.MinioBucket, cfg.MinioUseSSL)
+	objects, err := objectstore.NewWithOptions(objectstore.Options{
+		Endpoint:        cfg.MinioEndpoint,
+		AccessKey:       cfg.MinioAccessKey,
+		SecretKey:       cfg.MinioSecretKey,
+		Bucket:          cfg.MinioBucket,
+		UseSSL:          cfg.MinioUseSSL,
+		SkipBucketCheck: true,
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "object_storage_unavailable_fallback_local", "error", err)
 	}

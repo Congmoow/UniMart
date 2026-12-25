@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Congmoow/UniMart/api/internal/auth"
 	"github.com/Congmoow/UniMart/api/internal/contract"
-	"github.com/Congmoow/UniMart/api/internal/objectstore"
 	"github.com/Congmoow/UniMart/api/internal/store"
+	"github.com/Congmoow/UniMart/pkg/auth"
+	"github.com/Congmoow/UniMart/pkg/objectstore"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
 )

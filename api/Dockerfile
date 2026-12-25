@@ -2,10 +2,15 @@ FROM golang:1.26-alpine AS builder
 
 WORKDIR /src
 
-COPY api/go.mod api/go.sum ./
+COPY pkg/go.mod pkg/go.sum ./pkg/
+COPY api/go.mod api/go.sum ./api/
+WORKDIR /src/api
 RUN go mod download
 
-COPY api/ ./
+WORKDIR /src
+COPY pkg/ ./pkg/
+COPY api/ ./api/
+WORKDIR /src/api
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api ./cmd/api \
  && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/search-sync ./cmd/search-sync \
  && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate

@@ -20,8 +20,8 @@ func TestAccessTokenRoundTrip(t *testing.T) {
 	if claims.ID != 42 || claims.StudentID != "20240001" || claims.Role != "USER" {
 		t.Fatalf("unexpected claims: %+v", claims)
 	}
-	if claims.ID == 0 || claims.RegisteredClaims.ID == "" {
-		t.Fatal("expected a non-empty jti and user id")
+	if claims.RegisteredClaims.ID == "" {
+		t.Fatal("expected a non-empty jti")
 	}
 	if claims.ExpiresAt == nil || time.Until(claims.ExpiresAt.Time) <= 0 {
 		t.Fatal("expected a future expiry")
@@ -73,12 +73,12 @@ func TestDisableEnableAndRevokeBeforeInMemoryFallback(t *testing.T) {
 	}
 
 	manager.DisableUser(ctx, 42)
-	if !manager.IsRevoked(ctx, claims) {
+	if !manager.IsRevoked(ctx, claims) || !manager.IsUserDisabled(ctx, 42) {
 		t.Fatal("disabled user token must be treated as revoked immediately")
 	}
 
 	manager.EnableUser(ctx, 42)
-	if manager.IsRevoked(ctx, claims) {
+	if manager.IsRevoked(ctx, claims) || manager.IsUserDisabled(ctx, 42) {
 		t.Fatal("re-enabled user token should no longer be blocked by disabled flag")
 	}
 

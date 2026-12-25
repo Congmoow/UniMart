@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/Congmoow/UniMart/api/internal/search"
-	"github.com/Congmoow/UniMart/api/internal/telemetry"
+	"github.com/Congmoow/UniMart/pkg/telemetry"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
