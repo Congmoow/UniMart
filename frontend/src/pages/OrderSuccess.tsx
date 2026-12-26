@@ -59,89 +59,77 @@ const OrderSuccess: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-canvas editorial-grid flex flex-col">
       <Navbar />
 
-      <div className="pt-32 max-w-2xl mx-auto px-4 sm:px-6 flex flex-col items-center text-center">
+      <main className="flex-1 pt-28 pb-20 px-4 sm:px-6 flex items-center justify-center">
         <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-          className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center text-green-600 mb-6"
-        >
-          <CheckCircle2 size={48} />
-        </motion.div>
-
-        <motion.h1
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="text-3xl font-bold text-slate-900 mb-4"
+          className="w-full max-w-lg bg-surface border border-line rounded-3xl shadow-card p-8 sm:p-10 text-center"
         >
-          下单成功
-        </motion.h1>
-
-        <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="text-slate-500 text-lg mb-8 max-w-md"
-        >
-          请尽快联系卖家确认交易时间和地点，线下交易时记得先验货再付款。
-        </motion.p>
-
-        {orderId && (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.35 }}
-            className="w-full mb-8"
+            initial={{ scale: 0.7, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 20 }}
+            className="w-16 h-16 bg-emerald-50 border border-emerald-200/80 rounded-2xl flex items-center justify-center text-emerald-600 mx-auto mb-6"
           >
-            {loading && <div className="text-xs text-slate-400 py-3">正在加载订单信息...</div>}
-            {!loading && error && <div className="text-xs text-red-500 py-3">{error}</div>}
-            {!loading && !error && order && (
-              <div className="w-full text-left bg-white rounded-2xl border border-slate-100 shadow-sm px-4 py-3 text-sm text-slate-600 flex flex-col gap-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">订单号</span>
-                  <span className="font-mono text-xs text-slate-700">#{order.id}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">商品</span>
-                  <span className="font-medium text-slate-900 line-clamp-1 max-w-[60%] text-right">
-                    {order.product?.title || order.productTitle || '商品'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">金额</span>
-                  <span className="font-semibold text-blue-600">¥{order.priceSnapshot}</span>
-                </div>
-              </div>
-            )}
+            <CheckCircle2 size={32} />
           </motion.div>
-        )}
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.45 }}
-          className="w-full space-y-4"
-        >
-          <button
-            onClick={handleContactSeller}
-            className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2"
-          >
-            <MessageCircle size={20} />
-            联系卖家
-          </button>
+          <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight mb-2">下单成功</h1>
 
-          <Link to={orderId ? `/order/${orderId}` : '/my-orders'} className="block w-full">
-            <button className="w-full py-4 bg-white hover:bg-slate-50 text-slate-700 rounded-2xl font-bold border border-slate-200 transition-all flex items-center justify-center gap-2">
-              查看订单详情
-              <ArrowRight size={20} />
+          <p className="text-ink-secondary text-sm leading-relaxed mb-7 max-w-sm mx-auto">
+            请尽快联系卖家约定校园内的交接时间与地点，线下验货确认无误后再付款。
+          </p>
+
+          {orderId && (
+            <div className="w-full mb-7">
+              {loading && <div className="text-xs text-ink-muted py-3">正在加载订单信息...</div>}
+              {!loading && error && <div className="text-xs text-rose-600 py-3">{error}</div>}
+              {!loading && !error && order && (
+                <div className="w-full text-left bg-canvas rounded-2xl border border-line px-5 py-4 text-sm space-y-2.5">
+                  <div className="flex justify-between items-center">
+                    <span className="text-ink-muted text-xs">订单号</span>
+                    <span className="font-mono text-xs font-medium text-ink">#{order.id}</span>
+                  </div>
+                  <div className="flex justify-between items-center gap-4">
+                    <span className="text-ink-muted text-xs shrink-0">商品</span>
+                    <span className="font-medium text-ink line-clamp-1 text-right">
+                      {order.product?.title || order.productTitle || '商品'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center pt-2 border-t border-line">
+                    <span className="text-ink-muted text-xs">金额</span>
+                    <span className="font-bold text-base text-accent-600 tabular-nums">
+                      ¥{order.priceSnapshot}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="w-full space-y-3">
+            <button
+              type="button"
+              onClick={() => void handleContactSeller()}
+              className="w-full py-3.5 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+            >
+              <MessageCircle size={17} />
+              联系卖家
             </button>
-          </Link>
+
+            <Link
+              to={orderId ? `/order/${orderId}` : '/my-orders'}
+              className="w-full py-3.5 bg-canvas hover:bg-sand text-ink rounded-full text-sm font-medium border border-line transition-colors flex items-center justify-center gap-2"
+            >
+              查看订单详情
+              <ArrowRight size={16} />
+            </Link>
+          </div>
         </motion.div>
-      </div>
+      </main>
     </div>
   );
 };

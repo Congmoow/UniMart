@@ -19,89 +19,67 @@ import { getCurrentUser } from '../lib/auth';
 import { notify } from '../lib/notify';
 import type { OrderStatus, OrderWithDetails } from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
-
-interface StatusConfig {
-  label: string;
-  desc: string;
-  color: string;
-  bg: string;
-  border: string;
-  icon: React.ElementType;
-  progress: number;
-}
+import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
 
 type StatusAnimationModule = { default: Record<string, unknown> };
 
-interface StatusAnimationConfig {
-  className: string;
-  style: React.CSSProperties;
-  load: () => Promise<StatusAnimationModule>;
-}
-
-const getStatusAnimationConfig = (status: OrderStatus): StatusAnimationConfig | null => {
+const loadStatusAnimation = (status: OrderStatus): Promise<StatusAnimationModule> | null => {
   switch (status) {
     case 'PENDING':
-      return {
-        className: 'absolute -right-8 bottom-8 pointer-events-none',
-        style: { width: 230, height: 150 },
-        load: () => import('../assets/package-opening.json'),
-      };
+      return import('../assets/package-opening.json');
     case 'SHIPPED':
-      return {
-        className: 'absolute -right-8 bottom-12 pointer-events-none',
-        style: { width: 280, height: 200 },
-        load: () => import('../assets/Delivery-truck.json'),
-      };
+      return import('../assets/Delivery-truck.json');
     case 'COMPLETED':
-      return {
-        className: 'absolute -right-8 bottom-12 pointer-events-none',
-        style: { width: 280, height: 200 },
-        load: () => import('../assets/Food-delivered.json'),
-      };
+      return import('../assets/Food-delivered.json');
     default:
       return null;
   }
 };
+
+interface StatusConfig {
+  label: string;
+  desc: string;
+  badgeClass: string;
+  iconBg: string;
+  icon: React.ElementType;
+  progress: number;
+}
 
 const getStatusConfig = (status: OrderStatus | string): StatusConfig => {
   switch (status) {
     case 'PENDING':
       return {
         label: '待交易',
-        desc: '等待双方线下确认，请保持沟通。',
-        color: 'text-orange-600',
-        bg: 'bg-orange-50',
-        border: 'border-orange-100',
+        desc: '等待双方确认线下交接时间与地点，请保持沟通。',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
+        iconBg: 'bg-amber-100 text-amber-700',
         icon: Clock,
         progress: 1,
       };
     case 'SHIPPED':
       return {
         label: '交易中',
-        desc: '卖家已发货或准备交接，请及时确认。',
-        color: 'text-blue-600',
-        bg: 'bg-blue-50',
-        border: 'border-blue-100',
+        desc: '卖家已发货或备妥交接，验货无误后请及时确认收货。',
+        badgeClass: 'bg-campus-50 text-campus-700 border-campus-100',
+        iconBg: 'bg-campus-100 text-campus-700',
         icon: Truck,
         progress: 2,
       };
     case 'COMPLETED':
       return {
         label: '已完成',
-        desc: '交易顺利完成，欢迎继续逛校园市场。',
-        color: 'text-emerald-600',
-        bg: 'bg-emerald-50',
-        border: 'border-emerald-100',
+        desc: '本次交易已顺利完成，感谢使用 UniMart。',
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
+        iconBg: 'bg-emerald-100 text-emerald-700',
         icon: CheckCircle,
         progress: 3,
       };
     case 'CANCELLED':
       return {
         label: '已取消',
-        desc: '该订单已取消。',
-        color: 'text-slate-500',
-        bg: 'bg-slate-100',
-        border: 'border-slate-200',
+        desc: '该订单已取消，如需购买请重新下单。',
+        badgeClass: 'bg-sand text-ink-secondary border-line',
+        iconBg: 'bg-sand text-ink-muted',
         icon: Package,
         progress: 0,
       };
@@ -109,9 +87,8 @@ const getStatusConfig = (status: OrderStatus | string): StatusConfig => {
       return {
         label: status,
         desc: '当前状态暂不可识别。',
-        color: 'text-slate-600',
-        bg: 'bg-slate-50',
-        border: 'border-slate-200',
+        badgeClass: 'bg-sand text-ink-secondary border-line',
+        iconBg: 'bg-sand text-ink-muted',
         icon: Package,
         progress: 0,
       };
@@ -136,6 +113,29 @@ const OrderDetail: React.FC = () => {
   );
 
   useEffect(() => {
+    if (!order) {
+      setStatusAnimationData(null);
+      return;
+    }
+    const loader = loadStatusAnimation(order.status as OrderStatus);
+    if (!loader) {
+      setStatusAnimationData(null);
+      return;
+    }
+    let cancelled = false;
+    void loader
+      .then((mod) => {
+        if (!cancelled) setStatusAnimationData(mod.default);
+      })
+      .catch(() => {
+        if (!cancelled) setStatusAnimationData(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [order]);
+
+  useEffect(() => {
     const loadOrder = async () => {
       if (!id) return;
       try {
@@ -156,39 +156,6 @@ const OrderDetail: React.FC = () => {
 
     void loadOrder();
   }, [id]);
-
-  useEffect(() => {
-    if (!order) {
-      setStatusAnimationData(null);
-      return;
-    }
-
-    const statusAnimationConfig = getStatusAnimationConfig(order.status as OrderStatus);
-    if (!statusAnimationConfig) {
-      setStatusAnimationData(null);
-      return;
-    }
-
-    let cancelled = false;
-
-    void statusAnimationConfig
-      .load()
-      .then((module) => {
-        if (!cancelled) {
-          setStatusAnimationData(module.default);
-        }
-      })
-      .catch((caughtError) => {
-        console.error('Failed to load order status animation', caughtError);
-        if (!cancelled) {
-          setStatusAnimationData(null);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [order]);
 
   const handleContact = async () => {
     if (!order?.productId) {
@@ -215,6 +182,7 @@ const OrderDetail: React.FC = () => {
       const res = await orderApi.ship(order.id);
       if (res.success && res.data) {
         setOrder((prev) => (prev ? { ...prev, status: res.data.status } : null));
+        notify.success('已标记为发货/交接中');
       } else {
         notify.error(res.message || '发货失败');
       }
@@ -233,6 +201,7 @@ const OrderDetail: React.FC = () => {
       const res = await orderApi.complete(order.id);
       if (res.success && res.data) {
         setOrder((prev) => (prev ? { ...prev, status: res.data.status } : null));
+        notify.success('已确认收货，交易完成');
       } else {
         notify.error(res.message || '确认收货失败');
       }
@@ -265,6 +234,7 @@ const OrderDetail: React.FC = () => {
           }
         }
         setShowCancelModal(false);
+        notify.info('订单已取消');
       } else {
         notify.error(res.message || '取消订单失败');
       }
@@ -280,10 +250,10 @@ const OrderDetail: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-          <p className="text-slate-400 text-sm">加载订单详情...</p>
+      <div className="min-h-screen bg-canvas flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-2 border-line border-t-accent-500 rounded-full animate-spin" />
+          <p className="text-ink-muted text-sm">加载订单详情...</p>
         </div>
       </div>
     );
@@ -291,16 +261,17 @@ const OrderDetail: React.FC = () => {
 
   if (error || !order) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-        <div className="text-center max-w-md">
-          <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6 text-red-500">
-            <AlertCircle size={40} />
+      <div className="min-h-screen bg-canvas flex items-center justify-center px-4">
+        <div className="bg-surface border border-line rounded-3xl p-8 text-center max-w-md w-full shadow-card">
+          <div className="w-14 h-14 bg-rose-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-rose-600">
+            <AlertCircle size={28} />
           </div>
-          <h2 className="text-xl font-bold text-slate-900 mb-2">无法加载订单</h2>
-          <p className="text-slate-500 mb-8">{error || '找不到该订单信息'}</p>
+          <h2 className="text-lg font-bold text-ink mb-2">无法加载订单</h2>
+          <p className="text-ink-secondary text-sm mb-6">{error || '找不到该订单信息'}</p>
           <button
+            type="button"
             onClick={() => navigate(-1)}
-            className="px-6 py-3 bg-slate-900 text-white rounded-xl font-medium hover:bg-slate-800 transition-colors"
+            className="px-6 py-2.5 bg-ink text-white rounded-full text-sm font-medium hover:bg-slate-800 transition-colors"
           >
             返回上一页
           </button>
@@ -311,7 +282,6 @@ const OrderDetail: React.FC = () => {
 
   const statusCfg = getStatusConfig(order.status);
   const StatusIcon = statusCfg.icon;
-  const statusAnimationConfig = getStatusAnimationConfig(order.status as OrderStatus);
   const isBuyer = currentUser && String(currentUser.id) === String(order.buyerId);
 
   const partner = isBuyer ? order.seller : order.buyer;
@@ -326,221 +296,215 @@ const OrderDetail: React.FC = () => {
       )}`,
     ) || '';
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-        delayChildren: 0.2,
-      },
-    },
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { type: 'spring', stiffness: 300, damping: 24 },
-    },
-  };
-
   const productImage =
-    order.product?.images?.[0]?.url ||
-    order.productImage ||
-    'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800';
+    order.product?.images?.[0]?.url || order.productImage || PRODUCT_IMAGE_FALLBACK;
+
+  const steps = ['已下单', '交易中', '已完成'];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] pb-24">
+    <div className="min-h-screen bg-canvas pb-20">
       <Navbar />
 
-      <div className="absolute top-0 left-0 right-0 h-[400px] bg-gradient-to-b from-blue-50 via-indigo-50/50 to-transparent pointer-events-none" />
-
-      <motion.div
-        className="relative max-w-4xl mx-auto px-4 sm:px-6 pt-28"
-        variants={containerVariants}
-        initial="hidden"
-        animate="visible"
-      >
-        <motion.button
-          variants={itemVariants}
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-28">
+        <button
+          type="button"
           onClick={() => navigate(-1)}
-          className="mb-8 flex items-center gap-2 text-slate-500 hover:text-slate-900 transition-colors group"
+          className="mb-6 inline-flex items-center gap-2 text-sm text-ink-secondary hover:text-ink transition-colors group"
         >
-          <div className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center group-hover:border-slate-400 transition-colors">
-            <ChevronLeft size={18} />
-          </div>
+          <span className="w-8 h-8 rounded-full bg-surface border border-line flex items-center justify-center group-hover:border-ink transition-colors">
+            <ChevronLeft size={16} />
+          </span>
           <span className="font-medium">返回列表</span>
-        </motion.button>
+        </button>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7">
+          {/* Left Main Column */}
+          <div className="lg:col-span-8 space-y-6">
+            {/* Status Timeline Card */}
             <motion.div
-              variants={itemVariants}
-              className={`relative overflow-hidden rounded-3xl p-8 ${statusCfg.bg} border ${statusCfg.border} shadow-sm`}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-surface border border-line rounded-3xl p-6 sm:p-7 shadow-card"
             >
-              <div className="relative z-10">
-                <div className="flex items-center gap-3 mb-2">
-                  <StatusIcon size={32} className={statusCfg.color} />
-                  <h1 className={`text-2xl font-bold ${statusCfg.color}`}>{statusCfg.label}</h1>
+              <div className="flex items-center justify-between gap-4 mb-6">
+                <div className="flex items-start gap-4 min-w-0 flex-1">
+                  <div
+                    className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${statusCfg.iconBg}`}
+                  >
+                    <StatusIcon size={24} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h1 className="text-2xl font-bold text-ink tracking-tight">
+                        {statusCfg.label}
+                      </h1>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-medium border ${statusCfg.badgeClass}`}
+                      >
+                        订单 #{order.id}
+                      </span>
+                    </div>
+                    <p className="text-sm text-ink-secondary mt-1">{statusCfg.desc}</p>
+                  </div>
                 </div>
-                <p className="text-slate-600 opacity-80 font-medium ml-11">{statusCfg.desc}</p>
-                {statusAnimationConfig && statusAnimationData && (
-                  <div className={statusAnimationConfig.className}>
+                {statusAnimationData && (
+                  <div className="hidden sm:block w-36 h-28 shrink-0 -my-2 pointer-events-none">
                     <LazyLottie
                       animationData={statusAnimationData}
                       loop={true}
-                      style={statusAnimationConfig.style}
+                      className="w-full h-full"
                     />
                   </div>
                 )}
-
-                <div className="mt-8 ml-2 flex items-center gap-2 relative">
-                  {[1, 2, 3].map((step) => {
-                    const active = statusCfg.progress >= step;
-                    return (
-                      <React.Fragment key={step}>
-                        <div className="flex flex-col items-center gap-2 relative z-10">
-                          <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors duration-500 ${
-                              active
-                                ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30'
-                                : 'bg-white text-slate-400 border border-slate-200'
-                            }`}
-                          >
-                            {step}
-                          </div>
-                        </div>
-                        {step < 3 && (
-                          <div
-                            className={`h-1 flex-1 rounded-full mx-2 transition-colors duration-500 ${
-                              statusCfg.progress > step ? 'bg-blue-600' : 'bg-slate-200'
-                            }`}
-                          />
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-                <div className="flex justify-between text-xs font-medium text-slate-500 mt-2 px-1">
-                  <span>已下单</span>
-                  <span className="text-center">交易中</span>
-                  <span className="text-right">已完成</span>
-                </div>
               </div>
 
-              <div className="absolute top-0 right-0 -mt-4 -mr-4 w-48 h-48 bg-white opacity-40 blur-3xl rounded-full pointer-events-none" />
-              <div className="absolute bottom-0 left-0 -mb-8 -ml-8 w-32 h-32 bg-current opacity-5 blur-2xl rounded-full pointer-events-none" />
+              {order.status !== 'CANCELLED' && (
+                <div className="pt-5 border-t border-line">
+                  <div className="flex items-center">
+                    {[1, 2, 3].map((step) => {
+                      const active = statusCfg.progress >= step;
+                      return (
+                        <React.Fragment key={step}>
+                          <div className="flex flex-col items-center gap-1.5 shrink-0">
+                            <div
+                              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold tabular-nums transition-colors ${
+                                active
+                                  ? 'bg-accent-500 text-white'
+                                  : 'bg-canvas text-ink-muted border border-line'
+                              }`}
+                            >
+                              {step}
+                            </div>
+                            <span
+                              className={`text-xs font-medium ${active ? 'text-ink' : 'text-ink-muted'}`}
+                            >
+                              {steps[step - 1]}
+                            </span>
+                          </div>
+                          {step < 3 && (
+                            <div
+                              className={`h-0.5 flex-1 mx-3 -mt-5 rounded-full transition-colors ${
+                                statusCfg.progress > step ? 'bg-accent-500' : 'bg-line'
+                              }`}
+                            />
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </motion.div>
 
+            {/* Product & Order Meta */}
             <motion.div
-              variants={itemVariants}
-              className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.06 }}
+              className="bg-surface rounded-3xl border border-line shadow-card overflow-hidden"
             >
-              <div className="p-6 border-b border-slate-50 flex justify-between items-center">
-                <div className="flex items-center gap-2 text-slate-900 font-bold">
-                  <Package size={20} className="text-blue-500" />
-                  <h2>订单详情</h2>
-                </div>
+              <div className="px-6 py-4 border-b border-line flex items-center gap-2 text-ink font-bold text-sm">
+                <Package size={17} className="text-accent-500" />
+                <h2>商品与订单信息</h2>
               </div>
 
               <div className="p-6">
-                <div className="flex gap-6 mb-8 pb-8 border-b border-slate-50 border-dashed">
-                  <div className="w-28 h-28 rounded-2xl bg-slate-100 overflow-hidden border border-slate-100 shadow-inner flex-shrink-0">
+                <div className="flex gap-4 sm:gap-5 mb-6 pb-6 border-b border-line border-dashed">
+                  <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-sand overflow-hidden border border-line shrink-0">
                     <img
                       src={productImage}
                       alt={order.product?.title || '商品'}
+                      onError={handleProductImageError}
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="flex-1 flex flex-col">
-                    <div className="flex-1">
-                      <h3 className="text-lg font-bold text-slate-900 mb-2 line-clamp-2 leading-relaxed">
-                        {order.product?.title || order.productTitle || '商品'}
-                      </h3>
-                      <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 text-xs font-medium border border-slate-100">
-                        <span>二手交易</span>
-                      </div>
-                    </div>
-                    <div className="flex items-end justify-between">
-                      <div className="text-2xl font-bold text-blue-600 tracking-tight">
+                  <div className="flex-1 flex flex-col min-w-0">
+                    <h3 className="text-base sm:text-lg font-bold text-ink mb-2 line-clamp-2">
+                      {order.product?.title || order.productTitle || '商品'}
+                    </h3>
+                    <span className="inline-flex w-fit items-center px-2.5 py-0.5 rounded-full bg-canvas text-ink-secondary text-xs font-medium border border-line">
+                      校园二手交易
+                    </span>
+                    <div className="mt-auto pt-3 flex items-baseline justify-between">
+                      <span className="text-2xl font-bold text-accent-600 tabular-nums">
                         ¥{order.priceSnapshot}
-                      </div>
-                      <span className="text-slate-400 text-sm font-medium">x1</span>
+                      </span>
+                      <span className="text-ink-muted text-xs font-medium tabular-nums">× 1</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-y-4">
+                <div className="space-y-3.5">
                   <InfoRow label="订单编号" value={String(order.id)} copyable />
                   <InfoRow
                     label="创建时间"
                     value={new Date(order.createdAt).toLocaleString('zh-CN')}
                   />
-                  <InfoRow label="交易方式" value={order.meetLocation || '线下交易'} />
-                  <InfoRow label="订单状态" value={statusCfg.label} />
+                  <InfoRow label="交易地点" value={order.meetLocation || '校内线下交易'} />
+                  <InfoRow label="当前状态" value={statusCfg.label} />
                 </div>
               </div>
             </motion.div>
           </div>
 
-          <div className="lg:col-span-1 flex flex-col space-y-6">
+          {/* Right Sidebar */}
+          <div className="lg:col-span-4 space-y-6">
+            {/* Partner Card */}
             <motion.div
-              variants={itemVariants}
-              className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 }}
+              className="bg-surface rounded-3xl border border-line shadow-card p-6 text-center"
             >
-              <div className="text-center">
-                <div
-                  className="w-20 h-20 mx-auto bg-gradient-to-br from-blue-100 to-indigo-100 rounded-full p-1 mb-4 relative group cursor-pointer"
-                  onClick={() => navigate(`/user/${partnerId}`)}
-                >
-                  <img
-                    src={avatar}
-                    alt="Avatar"
-                    className="w-full h-full rounded-full object-cover border-2 border-white shadow-sm"
-                  />
-                  <div className="absolute bottom-0 right-0 w-6 h-6 bg-green-500 border-4 border-white rounded-full" />
-                </div>
-                <h3
-                  className="text-lg font-bold text-slate-900 mb-1 cursor-pointer hover:text-blue-600 transition-colors"
-                  onClick={() => navigate(`/user/${partnerId}`)}
-                >
-                  {partnerName}
-                </h3>
-                <p className="text-sm text-slate-500 mb-6">{partnerRole}</p>
+              <button
+                type="button"
+                onClick={() => navigate(`/user/${partnerId}`)}
+                className="w-18 h-18 mx-auto rounded-full overflow-hidden border-2 border-line hover:border-ink transition-colors mb-3 block"
+              >
+                <img src={avatar} alt={partnerName} className="w-16 h-16 object-cover bg-sand" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/user/${partnerId}`)}
+                className="text-base font-bold text-ink hover:text-accent-600 transition-colors"
+              >
+                {partnerName}
+              </button>
+              <p className="text-xs text-ink-muted mt-0.5 mb-5">{partnerRole}</p>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    onClick={handleContact}
-                    className="col-span-2 flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium shadow-lg shadow-blue-500/20 transition-all active:scale-95"
-                  >
-                    <MessageCircle size={18} />
-                    联系对方
-                  </button>
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => void handleContact()}
+                className="w-full flex items-center justify-center gap-2 py-3 bg-ink hover:bg-slate-800 text-white rounded-full text-sm font-semibold transition-all active:scale-[0.98]"
+              >
+                <MessageCircle size={16} />
+                联系对方
+              </button>
             </motion.div>
 
+            {/* Order Actions */}
             <motion.div
-              variants={itemVariants}
-              className="bg-white rounded-3xl border border-slate-100 shadow-sm p-6 sticky top-24 flex-1 flex flex-col"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.14 }}
+              className="bg-surface rounded-3xl border border-line shadow-card p-6 sticky top-24"
             >
-              <h3 className="font-bold text-slate-900 mb-6 flex items-center gap-2">
-                <span className="w-1 h-5 bg-blue-600 rounded-full" />
+              <h3 className="font-bold text-sm text-ink mb-4 pb-3 border-b border-line">
                 订单操作
               </h3>
-              <div className="space-y-3">
+
+              <div className="space-y-2.5">
                 {isBuyer && order.status === 'SHIPPED' && (
                   <button
-                    onClick={handleConfirmReceipt}
+                    type="button"
+                    onClick={() => void handleConfirmReceipt()}
                     disabled={confirmLoading}
-                    className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20"
+                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {confirmLoading ? (
-                      <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
-                      <CheckCircle size={18} />
+                      <CheckCircle size={16} />
                     )}
                     确认收货
                   </button>
@@ -548,29 +512,31 @@ const OrderDetail: React.FC = () => {
 
                 {!isBuyer && order.status === 'PENDING' && (
                   <button
-                    onClick={handleShip}
+                    type="button"
+                    onClick={() => void handleShip()}
                     disabled={shipLoading}
-                    className="w-full py-3.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
+                    className="w-full py-3 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {shipLoading ? (
-                      <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
-                      <Truck size={18} />
+                      <Truck size={16} />
                     )}
-                    发货
+                    确认发货 / 交付
                   </button>
                 )}
 
                 {(order.status === 'PENDING' || order.status === 'SHIPPED') && (
                   <button
+                    type="button"
                     onClick={() => setShowCancelModal(true)}
                     disabled={cancelLoading}
-                    className="w-full py-3.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
+                    className="w-full py-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/70 rounded-full text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {cancelLoading ? (
-                      <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                     ) : (
-                      <XCircle size={18} />
+                      <XCircle size={16} />
                     )}
                     取消订单
                   </button>
@@ -583,67 +549,63 @@ const OrderDetail: React.FC = () => {
                     setReportSubmitted(false);
                     setShowReportModal(true);
                   }}
-                  className="w-full py-3.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl font-medium transition-colors flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-canvas hover:bg-sand text-ink-secondary hover:text-ink border border-line rounded-full text-sm font-medium transition-colors flex items-center justify-center gap-2"
                 >
-                  <AlertCircle size={18} />
+                  <AlertCircle size={16} />
                   举报 / 投诉
                 </button>
               </div>
 
-              <div className="mt-8 pt-6 border-t border-slate-50 flex-1 flex items-center justify-center">
-                <p className="text-xs text-slate-400 leading-relaxed text-center">
-                  如遇交易纠纷，请及时联系平台介入处理。
-                  <br />
-                  为了你的资金安全，请勿脱离平台沟通渠道。
-                </p>
-              </div>
+              <p className="mt-6 pt-5 border-t border-line text-xs text-ink-muted leading-relaxed text-center">
+                如遇交易纠纷，请保留站内聊天记录并联系校园平台管理员介入处理。
+              </p>
             </motion.div>
           </div>
         </div>
-      </motion.div>
+      </main>
 
+      {/* Report Modal */}
       <AnimatePresence>
         {showReportModal && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm px-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 backdrop-blur-sm px-4"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              initial={{ opacity: 0, scale: 0.94, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="w-full max-w-md bg-white rounded-3xl shadow-xl overflow-hidden"
+              exit={{ opacity: 0, scale: 0.94, y: 16 }}
+              className="w-full max-w-md bg-surface border border-line rounded-3xl shadow-modal overflow-hidden p-6 sm:p-7"
             >
-              <div className="p-6">
-                <div className="w-14 h-14 bg-amber-50 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <AlertCircle size={28} />
-                </div>
-                <h3 className="text-xl font-bold text-slate-900 text-center mb-2">订单异常反馈</h3>
-                <p className="text-slate-500 text-sm text-center mb-4">
-                  订单编号{' '}
-                  <span className="font-mono text-slate-700">{order.orderNo || order.id}</span>
-                </p>
-                {reportSubmitted ? (
-                  <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-4 text-sm text-emerald-700 text-center">
-                    反馈记录已保存，建议先通过站内聊天保留沟通凭证，并联系校园平台管理员介入。
-                  </div>
-                ) : (
-                  <textarea
-                    rows={4}
-                    value={reportReason}
-                    onChange={(event) => setReportReason(event.target.value)}
-                    placeholder="请简要说明遇到的问题（如商品与描述不符、爽约、疑似欺诈等）..."
-                    className="w-full rounded-2xl border border-slate-200 p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                )}
+              <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <AlertCircle size={24} />
               </div>
-              <div className="p-6 pt-0 flex gap-3">
+              <h3 className="text-lg font-bold text-ink text-center mb-1">订单异常反馈</h3>
+              <p className="text-ink-muted text-xs text-center mb-5">
+                订单编号 <span className="font-mono text-ink">{order.orderNo || order.id}</span>
+              </p>
+
+              {reportSubmitted ? (
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200/80 p-4 text-xs text-emerald-800 leading-relaxed text-center mb-6">
+                  反馈记录已保存，建议先通过站内聊天保留沟通凭证，并联系校园平台管理员介入。
+                </div>
+              ) : (
+                <textarea
+                  rows={4}
+                  value={reportReason}
+                  onChange={(event) => setReportReason(event.target.value)}
+                  placeholder="请简要说明遇到的问题（如商品与描述不符、爽约、疑似欺诈等）..."
+                  className="um-input p-3.5 resize-none mb-5"
+                />
+              )}
+
+              <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={() => setShowReportModal(false)}
-                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition-colors"
+                  className="flex-1 py-2.5 bg-sand hover:bg-slate-200/80 text-ink rounded-full text-sm font-medium transition-colors"
                 >
                   {reportSubmitted ? '关闭' : '取消'}
                 </button>
@@ -652,7 +614,7 @@ const OrderDetail: React.FC = () => {
                     type="button"
                     disabled={!reportReason.trim()}
                     onClick={() => setReportSubmitted(true)}
-                    className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 py-2.5 bg-ink hover:bg-slate-800 text-white rounded-full text-sm font-semibold transition-colors disabled:opacity-50"
                   >
                     提交反馈
                   </button>
@@ -663,40 +625,41 @@ const OrderDetail: React.FC = () => {
         )}
       </AnimatePresence>
 
+      {/* Cancel Modal */}
       <AnimatePresence>
         {showCancelModal && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm px-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 backdrop-blur-sm px-4"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              initial={{ opacity: 0, scale: 0.94, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="w-full max-w-sm bg-white rounded-3xl shadow-xl overflow-hidden"
+              exit={{ opacity: 0, scale: 0.94, y: 16 }}
+              className="w-full max-w-sm bg-surface border border-line rounded-3xl shadow-modal p-6 sm:p-7 text-center"
             >
-              <div className="p-6 text-center">
-                <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <AlertCircle size={32} />
-                </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-2">确定要取消订单吗？</h3>
-                <p className="text-slate-500 text-sm leading-relaxed">
-                  取消后订单将无法恢复，如果卖家已经发货，请先与卖家沟通协商。
-                </p>
+              <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <AlertCircle size={24} />
               </div>
-              <div className="p-6 pt-0 flex gap-3">
+              <h3 className="text-lg font-bold text-ink mb-2">确定要取消订单吗？</h3>
+              <p className="text-ink-secondary text-sm leading-relaxed mb-6">
+                取消后订单将无法恢复，如对方已准备交接，请先通过聊天沟通协商。
+              </p>
+              <div className="flex gap-3">
                 <button
+                  type="button"
                   onClick={() => setShowCancelModal(false)}
-                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition-colors"
+                  className="flex-1 py-2.5 bg-sand hover:bg-slate-200/80 text-ink rounded-full text-sm font-medium transition-colors"
                 >
                   暂不取消
                 </button>
                 <button
-                  onClick={handleCancelOrder}
+                  type="button"
+                  onClick={() => void handleCancelOrder()}
                   disabled={cancelLoading}
-                  className="flex-1 py-3 bg-red-500 hover:bg-red-600 text-white rounded-xl font-bold transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed shadow-lg shadow-red-500/20"
+                  className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-full text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {cancelLoading && (
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -720,16 +683,20 @@ interface InfoRowProps {
 
 const InfoRow: React.FC<InfoRowProps> = ({ label, value, copyable }) => (
   <div className="flex justify-between items-center text-sm group">
-    <span className="text-slate-500">{label}</span>
-    <div className="flex items-center gap-2 text-slate-900 font-medium">
-      <span className="font-mono">{value}</span>
+    <span className="text-ink-muted">{label}</span>
+    <div className="flex items-center gap-2 text-ink font-medium">
+      <span className="font-mono text-xs sm:text-sm tabular-nums">{value}</span>
       {copyable && (
         <button
-          onClick={() => navigator.clipboard.writeText(value)}
-          className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-blue-600 transition-colors opacity-0 group-hover:opacity-100"
+          type="button"
+          onClick={() => {
+            void navigator.clipboard?.writeText(value);
+            notify.success('订单编号已复制');
+          }}
+          className="p-1.5 rounded-full hover:bg-sand text-ink-muted hover:text-ink transition-colors"
           title="复制"
         >
-          <Copy size={14} />
+          <Copy size={13} />
         </button>
       )}
     </div>
