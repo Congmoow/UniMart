@@ -236,24 +236,24 @@ uploadProductImage(file); // POST /upload/product
 
 Each file in `src/pages/` maps 1-to-1 with a route. Core server-state pages (`Home`, `ProductDetail`, `MyFavorites`, `MyOrders`) use **TanStack Query** (`useQuery` / `useMutation` + shared `queryKeys`) for caching, deduplication, and cache invalidation; `Admin` is split into modular tab components under `src/components/admin/`. Form flows (`Publish`, `Checkout`, `EditProductModal`, `EditProfileModal`) validate payloads with runtime Zod schemas from `@unimart/shared`.
 
-| Page            | Responsibility                                            |
-| --------------- | --------------------------------------------------------- |
-| `Home`          | Hero banner + featured product showcase                   |
-| `Marketplace`   | Full product listing with category and price filters      |
-| `SearchResults` | Search query results                                      |
-| `ProductDetail` | Single product view, add to favorites, initiate checkout  |
-| `Publish`       | Create new product listing with image upload              |
-| `MyProducts`    | Seller's own listings with inline edit/delete             |
-| `MyOrders`      | Buyer's order history and status tracking                 |
-| `MyFavorites`   | Favorited products                                        |
-| `Checkout`      | Order confirmation and payment simulation                 |
-| `OrderSuccess`  | Post-purchase confirmation screen                         |
-| `OrderDetail`   | Single order detail and status timeline                   |
-| `UserProfile`   | Public user profile                                       |
-| `Chat`          | In-app messaging between buyer and seller                 |
-| `Login`         | Unified login / register entry (delegates to `AuthModal`) |
-| `Admin`         | Admin dashboard — user/product/order management           |
-| `NotFound`      | 404 fallback                                              |
+| Page            | Responsibility                                                                               |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `Home`          | Campus Blue Hero with Lottie animations, clickable category tiles, latest items & Quick-Sell |
+| `Marketplace`   | Full product listing with flush-illustrated filter card, category & price-range controls     |
+| `SearchResults` | Meilisearch query results with category/campus facets                                        |
+| `ProductDetail` | Multi-image thumbnail gallery, share link, favorites, seller card, and checkout / chat CTA   |
+| `Publish`       | Create new product listing with optional Quick-Sell title prefill and direct image upload    |
+| `MyProducts`    | Seller's own listings with inline edit/delete and status toggles                             |
+| `MyOrders`      | Buyer/seller order history and status filtering                                              |
+| `MyFavorites`   | Favorited products grid with optimistic removal                                              |
+| `Checkout`      | Order confirmation, pickup/delivery selector, and Zod contact validation                     |
+| `OrderSuccess`  | Post-purchase confirmation screen with direct jump to chat or order detail                   |
+| `OrderDetail`   | Single order detail, visual status stepper, and status Lottie animations                     |
+| `UserProfile`   | Public/own user profile with on-sale & sold tabs and inline profile editing                  |
+| `Chat`          | Responsive in-app realtime messaging between buyer and seller                                |
+| `Login`         | Standalone split-screen login / register page wired to `authApi` and shared Zod schemas      |
+| `Admin`         | Light-workspace admin console — analytics dashboard and user/product/order/category tabs     |
+| `NotFound`      | 404 fallback                                                                                 |
 
 ---
 
@@ -261,46 +261,49 @@ Each file in `src/pages/` maps 1-to-1 with a route. Core server-state pages (`Ho
 
 Shared UI components in `src/components/`:
 
-| Component                  | Purpose                                                                       |
-| -------------------------- | ----------------------------------------------------------------------------- |
-| `Navbar`                   | Top navigation bar — search, auth state, user menu                            |
-| `ProductCard`              | Reusable product tile used in listing pages                                   |
-| `AuthModal`                | Login / register modal form                                                   |
-| `EditProductModal`         | Modal form to edit an existing product                                        |
-| `EditProfileModal`         | Modal form to update user profile                                             |
-| `Hero`                     | Landing page hero section                                                     |
-| `LazyLottie`               | Lazy-loaded Lottie animation wrapper                                          |
-| `Toast` / `ToastContainer` | Ephemeral notification messages                                               |
-| `GlobalNotifyHost`         | App-level Toast & Confirm modal host (`lib/notify`)                           |
-| `ErrorBoundary`            | Top-level render crash fallback with retry                                    |
-| `admin/*`                  | Modular admin tabs (`Dashboard`, `Users`, `Products`, `Orders`, `Categories`) |
+| Component                  | Purpose                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------- |
+| `BrandLogo`                | Custom geometric `U + spark` SVG brand emblem shared across Navbar, Footer, Auth, Admin       |
+| `Navbar`                   | Top navigation bar — brand emblem, search, auth state, user menu                              |
+| `Footer`                   | Shared 4-column campus footer with router-safe links (`useInRouterContext`)                   |
+| `ProductCard`              | Reusable product tile with campus pill, favorite toggle, and inline image fallback            |
+| `AuthModal`                | Split-screen login / register modal form with Storyset illustration & Zod validation          |
+| `EditProductModal`         | Modal form to edit an existing product                                                        |
+| `EditProfileModal`         | Modal form to update user profile                                                             |
+| `Hero`                     | Landing page Campus Blue hero section with responsive left/right Lottie animations            |
+| `LazyLottie`               | Lazy-loaded Lottie wrapper with above-the-fold playback and IntersectionObserver sync         |
+| `Toast` / `ToastContainer` | Ephemeral notification messages                                                               |
+| `GlobalNotifyHost`         | App-level Toast & Confirm modal host (`lib/notify`)                                           |
+| `ErrorBoundary`            | Top-level render crash fallback with retry                                                    |
+| `admin/*`                  | Light-workspace modular admin tabs (`Dashboard`, `Users`, `Products`, `Orders`, `Categories`) |
 
 ---
 
 ## Lib / Utilities
 
-| File                        | Exports                                                                      |
-| --------------------------- | ---------------------------------------------------------------------------- |
-| `lib/queryClient.ts`        | Shared `QueryClient` instance and hierarchical `queryKeys` factory           |
-| `lib/notify.ts`             | Context-free pub/sub `notify.*` toasts and async `confirmAction()` dialog    |
-| `lib/auth.ts`               | Auth session singleton (see [Authentication System](#authentication-system)) |
-| `lib/http.ts`               | Axios wrapper (see [HTTP Layer](#http-layer))                                |
-| `hooks/useChatSocket.ts`    | Short-lived WS ticket handshake + exponential backoff reconnection           |
-| `lib/utils.ts`              | `cn()` — Tailwind class merge helper                                         |
-| `lib/user-display.ts`       | Helpers for rendering user names and avatars                                 |
-| `lib/product-categories.ts` | Static category list and label lookups                                       |
-| `lib/profile-update.ts`     | Profile form submission helpers                                              |
+| File                        | Exports                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `lib/queryClient.ts`        | Shared `QueryClient` instance and hierarchical `queryKeys` factory                 |
+| `lib/notify.ts`             | Context-free pub/sub `notify.*` toasts and async `confirmAction()` dialog          |
+| `lib/auth.ts`               | Auth session singleton (see [Authentication System](#authentication-system))       |
+| `lib/http.ts`               | Axios wrapper (see [HTTP Layer](#http-layer))                                      |
+| `hooks/useChatSocket.ts`    | Short-lived WS ticket handshake + exponential backoff reconnection                 |
+| `lib/utils.ts`              | `cn()` — Tailwind class merge helper                                               |
+| `lib/user-display.ts`       | Helpers for rendering user names and avatars                                       |
+| `lib/image-fallback.ts`     | Inline SVG placeholder (`PRODUCT_IMAGE_FALLBACK`) and resilient `onError` fallback |
+| `lib/product-categories.ts` | Static category list and label lookups                                             |
+| `lib/profile-update.ts`     | Profile form submission helpers                                                    |
 
 ---
 
 ## Styling
 
-- **Tailwind CSS 3** — utility-first classes for all layout and styling
+- **Tailwind CSS 3 + Campus Blue Design Tokens** — semantic CSS variables (`canvas`, `surface`, `sand`, `ink`, `line`, `accent`, `campus`) configured in `tailwind.config.js` and `src/index.css` alongside reusable `.um-card`, `.um-input`, `.um-btn-*`, and `.editorial-grid` utilities
 - **`tailwind-merge` + `clsx`** — conditional class composition via the `cn()` helper
 - **`framer-motion`** — page transitions and micro-animations
-- **`lottie-react`** — JSON-based animation playback (lazy-loaded)
+- **`lottie-react` & Storyset SVGs** — JSON Lottie animations (lazy-loaded via `LazyLottie`) and campus vector illustrations under `src/assets/`
 
-Global base styles are in `src/index.css`.
+Global base styles and `rc-slider` theme overrides live in `src/index.css`.
 
 ---
 
