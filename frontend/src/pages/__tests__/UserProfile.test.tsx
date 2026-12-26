@@ -237,4 +237,53 @@ describe('UserProfile', () => {
     expect(apiMocks.userApi.getUserProducts).toHaveBeenCalledWith(2, 'SOLD');
     expect(productStatuses[0]).toBe('SOLD');
   });
+
+  it('does not loop or flicker when viewing own profile and syncing auth session cache', async () => {
+    window.history.replaceState({}, '', '/user/51');
+    mockUseParams.mockReturnValue({ id: '51' });
+
+    let currentSessionUser = {
+      id: 51,
+      studentId: '2026000001',
+      role: 'USER',
+    };
+
+    authState.useAuthSession.mockImplementation(() => ({
+      status: 'authenticated',
+      user: currentSessionUser,
+    }));
+    authState.updateAuthSessionUser.mockImplementation((nextUser: any) => {
+      currentSessionUser = { ...nextUser };
+    });
+
+    apiMocks.userApi.getProfile.mockResolvedValue({
+      success: true,
+      data: {
+        id: 51,
+        studentId: '2026000001',
+        name: '演示同学',
+        profile: {
+          campus: '下沙校区',
+        },
+      },
+    });
+    apiMocks.userApi.getUserProducts.mockResolvedValue({
+      success: true,
+      data: [],
+    });
+
+    const { rerender } = render(<UserProfile />);
+
+    expect(await screen.findByRole('heading', { name: '演示同学' })).toBeInTheDocument();
+    expect(authState.updateAuthSessionUser).toHaveBeenCalledTimes(1);
+
+    // Simulate auth store notifying subscriber with the new user object reference.
+    rerender(<UserProfile />);
+    await act(async () => {
+      await flushAsync();
+    });
+
+    expect(apiMocks.userApi.getProfile).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('heading', { name: '演示同学' })).toBeInTheDocument();
+  });
 });
