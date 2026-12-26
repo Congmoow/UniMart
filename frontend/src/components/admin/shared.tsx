@@ -4,7 +4,6 @@ import type { AdminCategoryListItem, OrderStatus, ProductStatus } from '@unimart
 import type { useToast } from '../../hooks/useToast';
 
 export type AdminToast = ReturnType<typeof useToast>;
-export type ColorTone = 'blue' | 'green' | 'purple' | 'orange';
 
 export type CategoryChartItem = {
   name: string;
@@ -12,53 +11,16 @@ export type CategoryChartItem = {
   color: string;
 };
 
+// Restrained Enterprise Data Palette
 export const CATEGORY_COLORS = [
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#8b5cf6',
-  '#ec4899',
-  '#06b6d4',
-  '#f43f5e',
+  '#2563EB', // Royal Blue
+  '#0EA5E9', // Sky
+  '#6366F1', // Indigo
+  '#10B981', // Emerald
+  '#F59E0B', // Amber
+  '#EC4899', // Rose
+  '#94A3B8', // Slate
 ];
-
-export const CATEGORY_ICONS: Record<string, string> = {
-  数码产品: '💻',
-  书籍教材: '📚',
-  图书教材: '📚',
-  生活用品: '🪥',
-  运动器材: '🏸',
-  衣物鞋帽: '👟',
-  服装配饰: '👕',
-  美妆护肤: '🧴',
-  食品饮料: '🍱',
-  文具办公: '🖊️',
-  家具家电: '🪑',
-  其他: '📦',
-};
-
-export const CARD_COLORS: Record<ColorTone, { bg: string; light: string; badge: string }> = {
-  blue: {
-    bg: 'bg-gradient-to-br from-blue-500 to-blue-600',
-    light: 'bg-blue-50',
-    badge: 'bg-blue-100 text-blue-700',
-  },
-  green: {
-    bg: 'bg-gradient-to-br from-green-500 to-green-600',
-    light: 'bg-green-50',
-    badge: 'bg-green-100 text-green-700',
-  },
-  purple: {
-    bg: 'bg-gradient-to-br from-purple-500 to-purple-600',
-    light: 'bg-purple-50',
-    badge: 'bg-purple-100 text-purple-700',
-  },
-  orange: {
-    bg: 'bg-gradient-to-br from-orange-500 to-orange-600',
-    light: 'bg-orange-50',
-    badge: 'bg-orange-100 text-orange-700',
-  },
-};
 
 const PRODUCT_STATUS_LABELS: Record<string, string> = {
   ON_SALE: '在售',
@@ -67,11 +29,11 @@ const PRODUCT_STATUS_LABELS: Record<string, string> = {
   DELETED: '已下架',
 };
 
-const PRODUCT_STATUS_COLORS: Record<string, string> = {
-  ON_SALE: 'bg-green-50 text-green-700',
-  RESERVED: 'bg-amber-50 text-amber-700',
-  SOLD: 'bg-slate-100 text-slate-700',
-  DELETED: 'bg-red-50 text-red-700',
+const PRODUCT_STATUS_DOTS: Record<string, { dot: string; text: string }> = {
+  ON_SALE: { dot: 'bg-emerald-500', text: 'text-emerald-700' },
+  RESERVED: { dot: 'bg-amber-500', text: 'text-amber-700' },
+  SOLD: { dot: 'bg-slate-400', text: 'text-slate-600' },
+  DELETED: { dot: 'bg-rose-500', text: 'text-rose-700' },
 };
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
@@ -81,11 +43,11 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   CANCELLED: '已取消',
 };
 
-const ORDER_STATUS_COLORS: Record<string, string> = {
-  PENDING: 'bg-amber-50 text-amber-700',
-  SHIPPED: 'bg-purple-50 text-purple-700',
-  COMPLETED: 'bg-green-50 text-green-700',
-  CANCELLED: 'bg-red-50 text-red-700',
+const ORDER_STATUS_DOTS: Record<string, { dot: string; text: string }> = {
+  PENDING: { dot: 'bg-amber-500', text: 'text-amber-700' },
+  SHIPPED: { dot: 'bg-blue-500', text: 'text-blue-700' },
+  COMPLETED: { dot: 'bg-emerald-500', text: 'text-emerald-700' },
+  CANCELLED: { dot: 'bg-slate-400', text: 'text-slate-500' },
 };
 
 export const getErrorMessage = (error: unknown, fallback: string): string => {
@@ -128,10 +90,10 @@ export const getProductStatusLabel = (status: ProductStatus | string) =>
   PRODUCT_STATUS_LABELS[status] ?? status;
 export const getOrderStatusLabel = (status: OrderStatus | string) =>
   ORDER_STATUS_LABELS[status] ?? status;
-export const getProductStatusColor = (status: ProductStatus | string) =>
-  PRODUCT_STATUS_COLORS[status] ?? 'bg-slate-100 text-slate-700';
-export const getOrderStatusColor = (status: OrderStatus | string) =>
-  ORDER_STATUS_COLORS[status] ?? 'bg-slate-100 text-slate-700';
+export const getProductStatusTone = (status: ProductStatus | string) =>
+  PRODUCT_STATUS_DOTS[status] ?? { dot: 'bg-slate-400', text: 'text-slate-600' };
+export const getOrderStatusTone = (status: OrderStatus | string) =>
+  ORDER_STATUS_DOTS[status] ?? { dot: 'bg-slate-400', text: 'text-slate-600' };
 
 export const PaginationControls: React.FC<{
   page: number;
@@ -146,24 +108,28 @@ export const PaginationControls: React.FC<{
   const totalPages = Math.ceil(total / pageSize);
 
   return (
-    <div className="flex items-center justify-center gap-2">
-      <button
-        onClick={() => onPageChange((current) => Math.max(1, current - 1))}
-        disabled={page === 1}
-        className="px-4 py-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        上一页
-      </button>
-      <span className="text-sm text-slate-600">
-        第 {page} / {totalPages} 页
+    <div className="flex items-center justify-between pt-2 text-xs text-slate-500">
+      <span className="tabular-nums">
+        第 <span className="font-semibold text-slate-900">{page}</span> / {totalPages} 页
       </span>
-      <button
-        onClick={() => onPageChange((current) => Math.min(totalPages, current + 1))}
-        disabled={page >= totalPages}
-        className="px-4 py-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        下一页
-      </button>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => onPageChange((current) => Math.max(1, current - 1))}
+          disabled={page === 1}
+          className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+        >
+          上一页
+        </button>
+        <button
+          type="button"
+          onClick={() => onPageChange((current) => Math.min(totalPages, current + 1))}
+          disabled={page >= totalPages}
+          className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+        >
+          下一页
+        </button>
+      </div>
     </div>
   );
 };
@@ -173,13 +139,14 @@ export const ModalShell: React.FC<{ children: React.ReactNode; onClose: () => vo
   onClose,
 }) => (
   <div
-    className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+    className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4"
     onClick={onClose}
   >
     <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
+      initial={{ opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="bg-white rounded-2xl p-6 w-full max-w-md m-4"
+      transition={{ duration: 0.15 }}
+      className="bg-white border border-slate-200 rounded-xl shadow-modal p-6 w-full max-w-md"
       onClick={(event) => event.stopPropagation()}
     >
       {children}
@@ -196,22 +163,24 @@ export const ConfirmDialog: React.FC<{
   onConfirm: () => void;
 }> = ({ title, description, confirmText, confirmTone = 'primary', onCancel, onConfirm }) => {
   const confirmClassName =
-    confirmTone === 'danger' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700';
+    confirmTone === 'danger' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-slate-900 hover:bg-slate-800';
 
   return (
     <ModalShell onClose={onCancel}>
-      <h3 className="text-xl font-bold text-slate-900 mb-2">{title}</h3>
-      <p className="text-slate-600 mb-6">{description}</p>
-      <div className="flex gap-3">
+      <h3 className="text-base font-semibold text-slate-900 mb-1.5">{title}</h3>
+      <p className="text-sm text-slate-500 mb-6 leading-relaxed">{description}</p>
+      <div className="flex justify-end gap-2.5">
         <button
+          type="button"
           onClick={onCancel}
-          className="flex-1 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors font-medium"
+          className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-sm transition-colors font-medium"
         >
           取消
         </button>
         <button
+          type="button"
           onClick={onConfirm}
-          className={`flex-1 px-4 py-2 text-white rounded-xl transition-colors font-medium ${confirmClassName}`}
+          className={`px-4 py-2 text-white rounded-lg text-sm transition-colors font-medium ${confirmClassName}`}
         >
           {confirmText}
         </button>
