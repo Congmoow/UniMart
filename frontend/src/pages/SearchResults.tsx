@@ -1,12 +1,14 @@
 ﻿import { useEffect, useState, FC, FormEvent } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, PackageX, ArrowLeft, Sparkles, MapPin, Tag } from 'lucide-react';
+import { Search, PackageX, ArrowLeft, Sparkles, MapPin, Tag, X } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import AuthModal from '../components/AuthModal';
 import ProductCard from '../components/ProductCard';
 import { productApi } from '../api';
 import { getUserDisplayName } from '../lib/user-display';
+import { PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
 import type { Category, ProductFacets, ProductListItem, SearchSuggestion } from '@unimart/shared';
 
 interface CardProduct {
@@ -47,9 +49,7 @@ const mapToCardProduct = (product: ProductListItem): CardProduct => {
     title: product.title,
     price: product.price,
     description: product.description || '',
-    image:
-      product.images?.[0]?.url ||
-      'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800',
+    image: product.images?.[0]?.url || PRODUCT_IMAGE_FALLBACK,
     location: product.location || '校内',
     timeAgo: formatRelativeTime(createdAt),
     seller: {
@@ -66,19 +66,17 @@ const containerVariants = {
   show: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.1,
-      delayChildren: 0.2,
+      staggerChildren: 0.05,
     },
   },
 };
 
 const itemVariants = {
-  hidden: { opacity: 0, y: 20, scale: 0.95 },
+  hidden: { opacity: 0, y: 14 },
   show: {
     opacity: 1,
     y: 0,
-    scale: 1,
-    transition: { type: 'spring', stiffness: 100, damping: 15 },
+    transition: { duration: 0.3 },
   },
 };
 
@@ -213,7 +211,7 @@ const SearchResults: FC = () => {
   const locationFacets = Object.entries(facets?.location || {});
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20 font-sans text-slate-900">
+    <div className="min-h-screen bg-canvas flex flex-col text-ink">
       <Navbar />
 
       <AuthModal
@@ -222,23 +220,23 @@ const SearchResults: FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <div className="pt-32 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <main className="flex-1 pt-28 pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div
-          initial={{ opacity: 0, y: -10 }}
+          initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           className="mb-10"
         >
           <Link
             to="/market"
-            className="inline-flex items-center text-slate-500 hover:text-blue-600 mb-4 transition-colors"
+            className="inline-flex items-center gap-1.5 text-sm text-ink-secondary hover:text-ink mb-5 transition-colors"
           >
-            <ArrowLeft size={16} className="mr-1" />
-            返回市场
+            <ArrowLeft size={15} />
+            返回集市
           </Link>
 
-          <form onSubmit={handleSearchSubmit} className="relative max-w-xl mb-6">
-            <div className="flex items-center bg-white rounded-full border border-slate-200 shadow-sm px-4 py-2">
-              <Search size={18} className="text-slate-400 mr-2" />
+          <form onSubmit={handleSearchSubmit} className="relative max-w-2xl mb-7">
+            <div className="flex items-center bg-surface rounded-full border border-line shadow-card p-1.5 focus-within:border-ink focus-within:ring-4 focus-within:ring-ink/5 transition-all">
+              <Search size={17} className="text-ink-muted ml-3.5 mr-2.5 shrink-0" />
               <input
                 type="text"
                 value={inputValue}
@@ -249,17 +247,28 @@ const SearchResults: FC = () => {
                   setShowSuggestions(true);
                 }}
                 placeholder="输入关键词，支持模糊搜索与拼写容错"
-                className="flex-1 bg-transparent outline-none text-sm text-slate-800"
+                className="flex-1 bg-transparent outline-none text-sm text-ink placeholder:text-ink-faint py-1.5"
               />
+              {inputValue && (
+                <button
+                  type="button"
+                  aria-label="清空搜索词"
+                  onClick={() => setInputValue('')}
+                  className="p-1.5 text-ink-muted hover:text-ink rounded-full mr-1"
+                >
+                  <X size={15} />
+                </button>
+              )}
               <button
                 type="submit"
-                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-full transition-colors"
+                className="px-5 py-2 bg-ink hover:bg-slate-800 text-white text-sm font-medium rounded-full transition-colors shrink-0"
               >
                 搜索
               </button>
             </div>
+
             {showSuggestions && suggestions.length > 0 && (
-              <ul className="absolute z-20 mt-2 w-full bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
+              <ul className="absolute z-20 mt-2 w-full bg-surface rounded-2xl border border-line shadow-popover overflow-hidden divide-y divide-line/60">
                 {suggestions.map((item) => (
                   <li key={item.id}>
                     <button
@@ -268,11 +277,13 @@ const SearchResults: FC = () => {
                         setInputValue(item.title);
                         applyFilter({ q: item.title });
                       }}
-                      className="w-full px-4 py-2.5 text-left hover:bg-slate-50 flex items-center justify-between text-sm"
+                      className="w-full px-4 py-3 text-left hover:bg-canvas flex items-center justify-between text-sm transition-colors"
                     >
-                      <span className="text-slate-800 truncate">{item.title}</span>
+                      <span className="text-ink truncate">{item.title}</span>
                       {item.price !== undefined && (
-                        <span className="text-blue-600 font-medium ml-3">¥{item.price}</span>
+                        <span className="text-accent-600 font-semibold ml-3 tabular-nums">
+                          ¥{item.price}
+                        </span>
                       )}
                     </button>
                   </li>
@@ -281,20 +292,22 @@ const SearchResults: FC = () => {
             )}
           </form>
 
-          <div className="flex items-baseline gap-3">
-            <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-600">
-              “{query}” 的搜索结果
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+              {query ? `“${query}” 的搜索结果` : '搜索闲置好物'}
             </h1>
-            <span className="text-slate-400 font-medium">
-              {!loading && `共找到 ${products.length} 件宝贝`}
-            </span>
+            {!loading && query && (
+              <span className="text-sm text-ink-muted tabular-nums">
+                共找到 <span className="font-semibold text-ink">{products.length}</span> 件宝贝
+              </span>
+            )}
           </div>
 
           {(categoryFacets.length > 0 ||
             locationFacets.length > 0 ||
             selectedCategoryId ||
             selectedLocation) && (
-            <div className="mt-4 flex flex-wrap gap-2 items-center">
+            <div className="mt-5 flex flex-wrap gap-2 items-center">
               {categoryFacets.map(([categoryId, count]) => {
                 const active = selectedCategoryId === Number(categoryId);
                 return (
@@ -304,15 +317,15 @@ const SearchResults: FC = () => {
                     onClick={() =>
                       applyFilter({ categoryId: active ? undefined : Number(categoryId) })
                     }
-                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                       active
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+                        ? 'bg-ink text-white border-ink'
+                        : 'bg-surface text-ink-secondary border-line hover:border-ink'
                     }`}
                   >
                     <Tag size={12} />
                     <span>{categoryNameById.get(categoryId) || `分类 ${categoryId}`}</span>
-                    <span className="opacity-75">({count})</span>
+                    <span className="opacity-70 tabular-nums">({count})</span>
                   </button>
                 );
               })}
@@ -323,15 +336,15 @@ const SearchResults: FC = () => {
                     key={`loc-${location}`}
                     type="button"
                     onClick={() => applyFilter({ location: active ? '' : location })}
-                    className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors ${
                       active
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300'
+                        ? 'bg-accent-500 text-white border-accent-500'
+                        : 'bg-surface text-ink-secondary border-line hover:border-accent-400'
                     }`}
                   >
                     <MapPin size={12} />
                     <span>{location}</span>
-                    <span className="opacity-75">({count})</span>
+                    <span className="opacity-70 tabular-nums">({count})</span>
                   </button>
                 );
               })}
@@ -339,7 +352,7 @@ const SearchResults: FC = () => {
                 <button
                   type="button"
                   onClick={() => applyFilter({ categoryId: undefined, location: '' })}
-                  className="text-xs text-slate-500 hover:text-blue-600 underline ml-1"
+                  className="text-xs font-medium text-ink-muted hover:text-accent-600 underline underline-offset-4 ml-1"
                 >
                   清除筛选
                 </button>
@@ -355,30 +368,36 @@ const SearchResults: FC = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6"
             >
-              {[...Array(8)].map((_, index) => (
+              {Array.from({ length: 8 }).map((_, index) => (
                 <div
                   key={index}
-                  className="bg-white rounded-2xl aspect-[3/4] animate-pulse shadow-sm border border-slate-100"
-                />
+                  className="bg-surface rounded-2xl overflow-hidden animate-pulse border border-line"
+                >
+                  <div className="aspect-[4/3] bg-sand" />
+                  <div className="p-4 space-y-3">
+                    <div className="h-4 bg-sand rounded-lg w-3/4" />
+                    <div className="h-3 bg-sand rounded-lg w-full" />
+                  </div>
+                </div>
               ))}
             </motion.div>
           ) : error ? (
             <motion.div
               key="error"
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="flex flex-col items-center justify-center py-20 text-center"
+              className="bg-surface border border-line rounded-3xl flex flex-col items-center justify-center py-20 px-6 text-center"
             >
-              <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mb-4">
-                <PackageX size={32} />
+              <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mb-4">
+                <PackageX size={28} />
               </div>
-              <p className="text-slate-600 mb-2">{error}</p>
+              <p className="text-ink-secondary mb-3 text-sm">{error}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((tick) => tick + 1)}
-                className="text-blue-600 hover:underline"
+                className="px-5 py-2 rounded-full bg-ink text-white text-sm font-medium hover:bg-slate-800 transition-colors"
               >
                 刷新试试
               </button>
@@ -386,22 +405,23 @@ const SearchResults: FC = () => {
           ) : products.length === 0 ? (
             <motion.div
               key="empty"
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="flex flex-col items-center justify-center py-20 text-center"
+              className="bg-surface border border-line rounded-3xl flex flex-col items-center justify-center py-20 px-6 text-center"
             >
-              <div className="w-24 h-24 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-full flex items-center justify-center mb-6 shadow-inner">
-                <Search size={40} className="text-blue-400" />
+              <div className="w-16 h-16 bg-sand rounded-2xl flex items-center justify-center mb-5 text-ink-muted">
+                <Search size={28} />
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-2">没有找到相关商品</h3>
-              <p className="text-slate-500 max-w-md mx-auto mb-8">
-                换个关键词试试？或者看看现在的热门推荐。
+              <h3 className="text-lg font-bold text-ink mb-1.5">没有找到相关商品</h3>
+              <p className="text-ink-secondary text-sm max-w-md mx-auto mb-7">
+                换个关键词试试？或者先去集市看看大家最新发布的好物。
               </p>
-              <Link to="/market">
-                <button className="px-8 py-3 bg-slate-900 text-white rounded-full hover:bg-slate-800 transition-all hover:shadow-lg flex items-center gap-2">
-                  <Sparkles size={18} />
-                  浏览全部好物
-                </button>
+              <Link
+                to="/market"
+                className="px-7 py-3 bg-ink text-white rounded-full text-sm font-medium hover:bg-slate-800 transition-colors inline-flex items-center gap-2"
+              >
+                <Sparkles size={16} />
+                浏览全部好物
               </Link>
             </motion.div>
           ) : (
@@ -410,7 +430,7 @@ const SearchResults: FC = () => {
               variants={containerVariants}
               initial="hidden"
               animate="show"
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6"
             >
               {products.map((product) => (
                 <motion.div key={product.id} variants={itemVariants} layout>
@@ -420,7 +440,9 @@ const SearchResults: FC = () => {
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </main>
+
+      <Footer />
     </div>
   );
 };
