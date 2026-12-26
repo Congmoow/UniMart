@@ -75,6 +75,18 @@ module.exports = {
       extends: ['eslint:recommended'],
     },
     {
+      files: ['frontend/*.js'],
+      parserOptions: {
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+      env: {
+        node: true,
+        es2021: true,
+      },
+      extends: ['eslint:recommended'],
+    },
+    {
       files: ['frontend/**/*.ts', 'frontend/**/*.tsx'],
       parser: '@typescript-eslint/parser',
       parserOptions: {

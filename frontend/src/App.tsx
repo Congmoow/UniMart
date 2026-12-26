@@ -24,8 +24,9 @@ const Admin = lazy(() => import('./pages/Admin'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 const AppFallback = () => (
-  <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500">
-    正在加载页面...
+  <div className="min-h-screen flex flex-col items-center justify-center bg-canvas text-ink-muted gap-3">
+    <div className="w-8 h-8 rounded-full border-2 border-line border-t-accent-500 animate-spin" />
+    <span className="text-sm font-medium tracking-wide">正在加载页面...</span>
   </div>
 );
 

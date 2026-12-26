@@ -12,11 +12,13 @@ import {
   Package,
   ChevronRight,
   Shield,
+  MessageCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import AuthModal from './AuthModal';
+import BrandLogo from './BrandLogo';
 import { chatApi } from '../api';
 import { logout, useAuthSession } from '../lib/auth';
 import { getUserDisplayName } from '../lib/user-display';
@@ -63,6 +65,7 @@ const Navbar: React.FC = () => {
   const [showMobileNotifications, setShowMobileNotifications] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const isLoggedIn = status === 'authenticated';
   const currentUser: UserData | null = user
     ? {
@@ -87,7 +90,7 @@ const Navbar: React.FC = () => {
 
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 20);
+      setIsScrolled(window.scrollY > 12);
     };
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
@@ -128,7 +131,7 @@ const Navbar: React.FC = () => {
       }
     };
 
-    loadNotifications();
+    void loadNotifications();
   }, [isLoggedIn]);
 
   const handleSearchSubmit = () => {
@@ -154,39 +157,66 @@ const Navbar: React.FC = () => {
       currentUser?.id || currentUser?.studentId || currentUser?.username || 'guest'
     }`;
 
+  const isHome = location.pathname === '/';
+  const isMarket = location.pathname === '/market';
+
   return (
     <>
       <nav
         className={cn(
-          'fixed top-0 left-0 right-0 z-50 transition-all duration-300 border-b border-transparent',
+          'fixed top-0 left-0 right-0 z-50 transition-all duration-300',
           isScrolled
-            ? 'bg-white/80 backdrop-blur-md border-slate-200/50 py-3 shadow-sm'
-            : 'bg-transparent py-5',
+            ? 'bg-canvas/90 backdrop-blur-md border-b border-line py-3 shadow-[0_1px_12px_-6px_rgba(28,25,23,0.12)]'
+            : 'bg-canvas/75 backdrop-blur-sm border-b border-line/60 py-3.5',
         )}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between">
-            <Link to="/" className="flex items-center gap-2 group">
-              <div className="bg-blue-600 text-white p-2 rounded-xl shadow-lg group-hover:shadow-blue-500/30 transition-all duration-300">
-                <ShoppingBag size={24} />
-              </div>
-              <span
-                className={cn(
-                  'text-xl font-bold tracking-tight transition-colors',
-                  isScrolled ? 'text-slate-900' : 'text-slate-800',
-                )}
-              >
-                Uni<span className="text-blue-600">Mart</span>
-              </span>
-            </Link>
+          <div className="flex items-center justify-between gap-4">
+            {/* Brand + primary links */}
+            <div className="flex items-center gap-7">
+              <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+                <div className="rounded-xl shadow-sm shadow-accent-500/25 group-hover:shadow-md group-hover:scale-[1.03] transition-all duration-300">
+                  <BrandLogo size={36} />
+                </div>
+                <span className="text-xl font-bold tracking-tight text-ink">
+                  Uni<span className="text-accent-500">Mart</span>
+                </span>
+              </Link>
 
-            <div className="hidden md:flex items-center flex-1 max-w-md mx-8 relative group">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-500 transition-colors">
-                <Search size={18} />
+              <div className="hidden md:flex items-center gap-1">
+                <Link
+                  to="/"
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors',
+                    isHome
+                      ? 'bg-accent-50 text-accent-600'
+                      : 'text-ink-secondary hover:text-ink hover:bg-sand/80',
+                  )}
+                >
+                  首页
+                </Link>
+                <Link
+                  to="/market"
+                  className={cn(
+                    'px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors',
+                    isMarket
+                      ? 'bg-accent-50 text-accent-600'
+                      : 'text-ink-secondary hover:text-ink hover:bg-sand/80',
+                  )}
+                >
+                  逛集市
+                </Link>
+              </div>
+            </div>
+
+            {/* Search bar */}
+            <div className="hidden md:flex items-center flex-1 max-w-md relative group">
+              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-muted group-focus-within:text-ink transition-colors">
+                <Search size={16} />
               </div>
               <input
                 type="text"
-                placeholder="搜索你感兴趣的物品..."
+                placeholder="搜索教材、数码、生活好物..."
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 onKeyDown={(e) => {
@@ -194,53 +224,67 @@ const Navbar: React.FC = () => {
                     handleSearchSubmit();
                   }
                 }}
-                className="block w-full pl-10 pr-3 py-2.5 border-none rounded-full bg-slate-100/50 focus:bg-white ring-1 ring-transparent focus:outline-none focus:ring-blue-500/20 focus:shadow-lg transition-all duration-300 text-sm placeholder:text-slate-400"
+                className="block w-full pl-10 pr-4 py-2 rounded-full bg-surface border border-line focus:border-ink focus:ring-4 focus:ring-ink/5 outline-none transition-all duration-200 text-sm text-ink placeholder:text-ink-faint"
               />
             </div>
 
-            <div className="hidden md:flex items-center gap-4">
+            {/* Desktop actions */}
+            <div className="hidden md:flex items-center gap-2.5 shrink-0">
+              {/* Notifications */}
               <div
                 className="relative group"
                 onMouseEnter={() => {
                   if (unreadCount > 0) {
-                    markAllNotificationsRead();
+                    void markAllNotificationsRead();
                   }
                 }}
               >
-                <button className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors relative">
-                  <Bell size={20} />
+                <button
+                  type="button"
+                  aria-label="消息通知"
+                  onClick={() => {
+                    if (isLoggedIn) {
+                      navigate('/chat');
+                    } else {
+                      setShowAuthModal(true);
+                    }
+                  }}
+                  className="w-10 h-10 flex items-center justify-center text-ink-secondary hover:text-ink bg-surface hover:bg-sand border border-line rounded-full transition-colors relative"
+                >
+                  <Bell size={18} />
                   {isLoggedIn && unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] leading-[18px] rounded-full border-2 border-white flex items-center justify-center">
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-accent-500 text-white text-[10px] font-semibold leading-[18px] rounded-full border-2 border-canvas flex items-center justify-center tabular-nums">
                       {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
                 </button>
 
                 {isLoggedIn && (
-                  <div className="absolute right-0 top-full pt-2 w-80 opacity-0 translate-y-2 invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:visible transition-all duration-200 ease-out z-50">
-                    <div className="bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden">
-                      <div className="px-4 py-3 flex items-center justify-between border-b border-slate-100">
-                        <span className="text-sm font-semibold text-slate-900">消息通知</span>
+                  <div className="absolute right-0 top-full pt-2.5 w-80 opacity-0 translate-y-1.5 invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:visible transition-all duration-200 ease-out z-50">
+                    <div className="bg-surface rounded-2xl shadow-popover border border-line overflow-hidden">
+                      <div className="px-4 py-3 flex items-center justify-between border-b border-line bg-canvas/60">
+                        <span className="text-sm font-semibold text-ink">消息通知</span>
                         {unreadCount > 0 && (
-                          <span className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                          <span className="text-xs font-medium text-accent-600 bg-accent-50 px-2 py-0.5 rounded-full tabular-nums">
                             {unreadCount} 条未读
                           </span>
                         )}
                       </div>
 
-                      <div className="max-h-80 overflow-y-auto">
+                      <div className="max-h-80 overflow-y-auto divide-y divide-line/60">
                         {notifications.length === 0 ? (
-                          <div className="px-4 py-6 text-xs text-slate-400 text-center">
+                          <div className="px-4 py-8 text-xs text-ink-muted text-center">
                             暂无新消息
                           </div>
                         ) : (
                           notifications.map((n) => (
                             <button
                               key={n.id}
+                              type="button"
                               onClick={() => navigate(`/chat?sessionId=${n.sessionId}`)}
-                              className="w-full px-4 py-3 flex items-start gap-3 hover:bg-slate-50 text-left"
+                              className="w-full px-4 py-3 flex items-start gap-3 hover:bg-canvas transition-colors text-left"
                             >
-                              <div className="w-9 h-9 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center text-xs font-medium text-slate-500">
+                              <div className="w-9 h-9 rounded-full bg-sand border border-line overflow-hidden flex items-center justify-center text-xs font-medium text-ink-secondary shrink-0">
                                 {n.avatarUrl ? (
                                   <img
                                     src={n.avatarUrl}
@@ -252,109 +296,123 @@ const Navbar: React.FC = () => {
                                 )}
                               </div>
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between mb-1">
-                                  <span className="text-sm font-medium text-slate-900 truncate">
+                                <div className="flex items-center justify-between mb-0.5">
+                                  <span className="text-sm font-medium text-ink truncate">
                                     {n.fromName}
                                   </span>
-                                  <span className="text-[11px] text-slate-400 ml-2 whitespace-nowrap">
+                                  <span className="text-[11px] text-ink-muted ml-2 whitespace-nowrap tabular-nums">
                                     {n.time}
                                   </span>
                                 </div>
-                                <p className="text-xs text-slate-500 truncate">{n.preview}</p>
+                                <p className="text-xs text-ink-secondary truncate">{n.preview}</p>
                               </div>
                               {n.unreadCount > 0 && (
-                                <span className="mt-1 w-2 h-2 rounded-full bg-blue-500" />
+                                <span className="mt-1.5 w-2 h-2 rounded-full bg-accent-500 shrink-0" />
                               )}
                             </button>
                           ))
                         )}
                       </div>
 
-                      <div
-                        className="px-4 py-2 border-t border-slate-100 text-xs text-blue-600 hover:bg-blue-50 cursor-pointer text-center"
+                      <button
+                        type="button"
+                        className="w-full px-4 py-2.5 border-t border-line text-xs font-medium text-ink hover:bg-canvas transition-colors text-center"
                         onClick={() => navigate('/chat')}
                       >
                         查看全部消息
-                      </div>
+                      </button>
                     </div>
                   </div>
                 )}
               </div>
 
+              {/* User menu / Login */}
               {isLoggedIn ? (
                 <div className="relative group">
                   <Link
                     to={`/user/${currentUser?.id}`}
-                    className="block w-10 h-10 rounded-full overflow-hidden cursor-pointer hover:scale-105 transition-transform"
+                    className="block w-10 h-10 rounded-full overflow-hidden border border-line hover:border-ink transition-colors bg-sand"
                   >
-                    <div className="w-full h-full rounded-full overflow-hidden">
-                      <img src={avatarUrl} alt="User" className="w-full h-full object-cover" />
-                    </div>
+                    <img src={avatarUrl} alt="User" className="w-full h-full object-cover" />
                   </Link>
 
-                  <div className="absolute right-0 top-full pt-3 w-72 opacity-0 translate-y-2 invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:visible transition-all duration-200 ease-out z-50">
-                    <div className="bg-white rounded-2xl shadow-xl border border-slate-100 p-3 overflow-hidden">
+                  <div className="absolute right-0 top-full pt-2.5 w-72 opacity-0 translate-y-1.5 invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:visible transition-all duration-200 ease-out z-50">
+                    <div className="bg-surface rounded-2xl shadow-popover border border-line p-2 overflow-hidden">
                       <Link
                         to={`/user/${currentUser?.id}`}
-                        className="flex items-center gap-4 px-4 py-4 hover:bg-slate-50 rounded-xl transition-colors mb-2"
+                        className="flex items-center gap-3.5 px-3 py-3 hover:bg-canvas rounded-xl transition-colors"
                       >
-                        <div className="w-14 h-14 rounded-full bg-slate-100 overflow-hidden flex-shrink-0">
+                        <div className="w-12 h-12 rounded-full bg-sand border border-line overflow-hidden shrink-0">
                           <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="font-bold text-base text-slate-900 truncate">
+                          <p className="font-semibold text-sm text-ink truncate">
                             {currentUserDisplayName}
                           </p>
-                          <p className="text-xs text-slate-400 mt-0.5">
+                          <p className="text-xs text-ink-muted mt-0.5 truncate">
                             {currentUser?.campus || '下沙校区'}
                           </p>
                         </div>
-                        <ChevronRight size={18} className="text-slate-300 flex-shrink-0" />
+                        <ChevronRight size={16} className="text-ink-faint shrink-0" />
                       </Link>
-                      <div className="h-px bg-slate-100 my-2" />
+
+                      <div className="h-px bg-line my-1.5 mx-2" />
+
                       <Link
                         to="/my-products"
-                        className="menu-item-float flex items-center gap-3 px-4 py-3 text-base text-slate-600 hover:text-blue-600 rounded-xl"
+                        className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-canvas rounded-xl"
                       >
-                        <Package size={20} />
+                        <Package size={17} />
                         <span className="flex-1">我的发布</span>
-                        <ChevronRight size={18} className="text-slate-300" />
+                        <ChevronRight size={15} className="text-ink-faint" />
                       </Link>
                       <Link
                         to="/my-orders"
-                        className="menu-item-float flex items-center gap-3 px-4 py-3 text-base text-slate-600 hover:text-blue-600 rounded-xl"
+                        className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-canvas rounded-xl"
                       >
-                        <ShoppingBag size={20} />
+                        <ShoppingBag size={17} />
                         <span className="flex-1">我的订单</span>
-                        <ChevronRight size={18} className="text-slate-300" />
+                        <ChevronRight size={15} className="text-ink-faint" />
                       </Link>
                       <Link
                         to="/my-favorites"
-                        className="menu-item-float flex items-center gap-3 px-4 py-3 text-base text-slate-600 hover:text-blue-600 rounded-xl"
+                        className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-canvas rounded-xl"
                       >
-                        <Heart size={20} />
+                        <Heart size={17} />
                         <span className="flex-1">我的收藏</span>
-                        <ChevronRight size={18} className="text-slate-300" />
+                        <ChevronRight size={15} className="text-ink-faint" />
                       </Link>
+                      <Link
+                        to="/chat"
+                        className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-canvas rounded-xl"
+                      >
+                        <MessageCircle size={17} />
+                        <span className="flex-1">聊天消息</span>
+                        <ChevronRight size={15} className="text-ink-faint" />
+                      </Link>
+
                       {currentUser?.role === 'ADMIN' && (
                         <>
-                          <div className="h-px bg-slate-100 my-2" />
+                          <div className="h-px bg-line my-1.5 mx-2" />
                           <Link
                             to="/admin"
-                            className="menu-item-float flex items-center gap-3 px-4 py-3 text-base text-slate-600 hover:text-purple-600 rounded-xl"
+                            className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-campus-600 hover:bg-campus-50 rounded-xl"
                           >
-                            <Shield size={20} />
+                            <Shield size={17} />
                             <span className="flex-1">管理后台</span>
-                            <ChevronRight size={18} className="text-slate-300" />
+                            <ChevronRight size={15} className="text-campus-500/50" />
                           </Link>
                         </>
                       )}
-                      <div className="h-px bg-slate-100 my-2" />
+
+                      <div className="h-px bg-line my-1.5 mx-2" />
+
                       <button
+                        type="button"
                         onClick={handleLogout}
-                        className="menu-item-float w-full flex items-center gap-3 px-4 py-3 text-base text-red-600 rounded-xl"
+                        className="menu-item-float w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50 rounded-xl"
                       >
-                        <LogOut size={20} />
+                        <LogOut size={17} />
                         退出登录
                       </button>
                     </div>
@@ -362,72 +420,79 @@ const Navbar: React.FC = () => {
                 </div>
               ) : (
                 <button
+                  type="button"
                   onClick={() => setShowAuthModal(true)}
-                  className="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 transition-colors"
+                  className="h-10 px-4 rounded-full bg-surface hover:bg-sand border border-line flex items-center gap-2 text-sm font-medium text-ink transition-colors"
                 >
-                  <User size={20} />
+                  <User size={16} />
+                  <span>登录</span>
                 </button>
               )}
 
+              {/* Primary Publish CTA */}
               <Link to="/publish">
                 <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-full shadow-lg shadow-blue-500/30 font-medium transition-all"
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  className="h-10 flex items-center gap-1.5 bg-accent-500 hover:bg-accent-600 text-white px-5 rounded-full text-sm font-semibold shadow-sm transition-colors"
                 >
-                  <Plus size={18} />
+                  <Plus size={16} strokeWidth={2.5} />
                   <span>发布闲置</span>
                 </motion.button>
               </Link>
             </div>
 
+            {/* Mobile right icons */}
             <div className="flex items-center gap-2 md:hidden">
               <div className="relative">
                 <button
-                  className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors relative"
+                  type="button"
+                  aria-label="消息通知"
+                  className="w-9 h-9 flex items-center justify-center text-ink-secondary hover:bg-sand rounded-full transition-colors relative"
                   onClick={() => {
                     const next = !showMobileNotifications;
                     setShowMobileNotifications(next);
                     if (next && unreadCount > 0) {
-                      markAllNotificationsRead();
+                      void markAllNotificationsRead();
                     }
                   }}
                 >
-                  <Bell size={20} />
+                  <Bell size={19} />
                   {isLoggedIn && unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] leading-[18px] rounded-full border-2 border-white flex items-center justify-center">
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 bg-accent-500 text-white text-[10px] leading-[16px] rounded-full border-2 border-canvas flex items-center justify-center">
                       {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                   )}
                 </button>
 
                 {isLoggedIn && showMobileNotifications && (
-                  <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden z-50">
-                    <div className="px-4 py-3 flex items-center justify-between border-b border-slate-100">
-                      <span className="text-sm font-semibold text-slate-900">消息通知</span>
+                  <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-surface rounded-2xl shadow-popover border border-line overflow-hidden z-50">
+                    <div className="px-4 py-3 flex items-center justify-between border-b border-line bg-canvas/60">
+                      <span className="text-sm font-semibold text-ink">消息通知</span>
                       {unreadCount > 0 && (
-                        <span className="text-xs text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                        <span className="text-xs text-accent-600 bg-accent-50 px-2 py-0.5 rounded-full">
                           {unreadCount} 条未读
                         </span>
                       )}
                     </div>
 
-                    <div className="max-h-80 overflow-y-auto">
+                    <div className="max-h-80 overflow-y-auto divide-y divide-line/60">
                       {notifications.length === 0 ? (
-                        <div className="px-4 py-6 text-xs text-slate-400 text-center">
+                        <div className="px-4 py-6 text-xs text-ink-muted text-center">
                           暂无新消息
                         </div>
                       ) : (
                         notifications.map((n) => (
                           <button
                             key={n.id}
+                            type="button"
                             onClick={() => {
                               navigate(`/chat?sessionId=${n.sessionId}`);
                               setShowMobileNotifications(false);
                             }}
-                            className="w-full px-4 py-3 flex items-start gap-3 hover:bg-slate-50 text-left"
+                            className="w-full px-4 py-3 flex items-start gap-3 hover:bg-canvas text-left"
                           >
-                            <div className="w-9 h-9 rounded-full bg-slate-100 overflow-hidden flex items-center justify-center text-xs font-medium text-slate-500">
+                            <div className="w-9 h-9 rounded-full bg-sand overflow-hidden flex items-center justify-center text-xs font-medium text-ink-secondary shrink-0">
                               {n.avatarUrl ? (
                                 <img
                                   src={n.avatarUrl}
@@ -439,18 +504,18 @@ const Navbar: React.FC = () => {
                               )}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between mb-1">
-                                <span className="text-sm font-medium text-slate-900 truncate">
+                              <div className="flex items-center justify-between mb-0.5">
+                                <span className="text-sm font-medium text-ink truncate">
                                   {n.fromName}
                                 </span>
-                                <span className="text-[11px] text-slate-400 ml-2 whitespace-nowrap">
+                                <span className="text-[11px] text-ink-muted ml-2 whitespace-nowrap">
                                   {n.time}
                                 </span>
                               </div>
-                              <p className="text-xs text-slate-500 truncate">{n.preview}</p>
+                              <p className="text-xs text-ink-secondary truncate">{n.preview}</p>
                             </div>
                             {n.unreadCount > 0 && (
-                              <span className="mt-1 w-2 h-2 rounded-full bg-blue-500" />
+                              <span className="mt-1.5 w-2 h-2 rounded-full bg-accent-500" />
                             )}
                           </button>
                         ))
@@ -458,7 +523,8 @@ const Navbar: React.FC = () => {
                     </div>
 
                     <button
-                      className="w-full px-4 py-2 border-t border-slate-100 text-xs text-blue-600 hover:bg-blue-50 text-center"
+                      type="button"
+                      className="w-full px-4 py-2.5 border-t border-line text-xs font-medium text-ink hover:bg-canvas text-center"
                       onClick={() => {
                         navigate('/chat');
                         setShowMobileNotifications(false);
@@ -471,13 +537,15 @@ const Navbar: React.FC = () => {
               </div>
 
               <button
+                type="button"
+                aria-label="打开菜单"
                 onClick={() => {
                   setIsMobileMenuOpen(!isMobileMenuOpen);
                   setShowMobileNotifications(false);
                 }}
-                className="p-2 text-slate-600"
+                className="w-9 h-9 flex items-center justify-center text-ink rounded-full hover:bg-sand transition-colors"
               >
-                {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+                {isMobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
               </button>
             </div>
           </div>
@@ -493,85 +561,110 @@ const Navbar: React.FC = () => {
       <AnimatePresence>
         {isMobileMenuOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -20 }}
+            initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="fixed inset-0 top-[70px] z-40 bg-white/95 backdrop-blur-lg md:hidden p-4"
+            exit={{ opacity: 0, y: -12 }}
+            className="fixed inset-0 top-[64px] z-40 bg-canvas/95 backdrop-blur-xl md:hidden p-5 overflow-y-auto border-t border-line"
           >
-            <div className="flex flex-col gap-4">
-              <input
-                type="text"
-                placeholder="搜索..."
-                value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleSearchSubmit();
-                    setIsMobileMenuOpen(false);
-                  }
-                }}
-                className="w-full px-4 py-3 rounded-xl bg-slate-100 border-none focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-              <Link to="/publish" className="w-full">
-                <button className="w-full py-3 bg-blue-600 text-white rounded-xl font-medium shadow-lg shadow-blue-500/30">
-                  发布闲置
-                </button>
-              </Link>
+            <div className="flex flex-col gap-4 max-w-md mx-auto">
+              <div className="relative">
+                <Search
+                  size={16}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
+                />
+                <input
+                  type="text"
+                  placeholder="搜索教材、数码、生活好物..."
+                  value={searchKeyword}
+                  onChange={(e) => setSearchKeyword(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      handleSearchSubmit();
+                      setIsMobileMenuOpen(false);
+                    }
+                  }}
+                  className="w-full pl-10 pr-4 py-3 rounded-2xl bg-surface border border-line focus:border-ink outline-none text-sm"
+                />
+              </div>
 
-              <div className="flex flex-col gap-2 mt-4">
+              <div className="grid grid-cols-2 gap-2.5">
+                <Link
+                  to="/market"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="py-3 text-center rounded-2xl bg-surface border border-line text-sm font-medium text-ink"
+                >
+                  逛集市
+                </Link>
+                <Link
+                  to="/publish"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="py-3 text-center rounded-2xl bg-accent-500 text-white text-sm font-semibold"
+                >
+                  发布闲置
+                </Link>
+              </div>
+
+              <div className="bg-surface border border-line rounded-2xl p-2 flex flex-col gap-1">
                 {isLoggedIn ? (
                   <>
                     <Link
                       to={`/user/${currentUser?.id}`}
-                      className="p-3 hover:bg-slate-50 rounded-lg flex items-center gap-3 text-slate-700"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm font-semibold text-ink"
                     >
-                      <div className="w-6 h-6 rounded-full bg-slate-200 overflow-hidden">
+                      <div className="w-8 h-8 rounded-full bg-sand overflow-hidden border border-line">
                         <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
                       </div>
                       {currentUserDisplayName}
                     </Link>
                     <Link
                       to="/my-products"
-                      className="p-3 hover:bg-slate-50 rounded-lg flex items-center gap-3 text-slate-700"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm text-ink-secondary"
                     >
-                      <Package size={20} /> 我的发布
+                      <Package size={18} /> 我的发布
                     </Link>
                     <Link
                       to="/my-orders"
-                      className="p-3 hover:bg-slate-50 rounded-lg flex items-center gap-3 text-slate-700"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm text-ink-secondary"
                     >
-                      <ShoppingBag size={20} /> 我的订单
+                      <ShoppingBag size={18} /> 我的订单
                     </Link>
                     <Link
                       to="/my-favorites"
-                      className="p-3 hover:bg-slate-50 rounded-lg flex items-center gap-3 text-slate-700"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm text-ink-secondary"
                     >
-                      <Heart size={20} /> 我的收藏
+                      <Heart size={18} /> 我的收藏
                     </Link>
                     {currentUser?.role === 'ADMIN' && (
                       <Link
                         to="/admin"
-                        className="p-3 hover:bg-purple-50 rounded-lg flex items-center gap-3 text-purple-600"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="p-3 hover:bg-campus-50 rounded-xl flex items-center gap-3 text-sm text-campus-600 font-medium"
                       >
-                        <Shield size={20} /> 管理后台
+                        <Shield size={18} /> 管理后台
                       </Link>
                     )}
                     <button
+                      type="button"
                       onClick={handleLogout}
-                      className="p-3 hover:bg-red-50 text-red-600 rounded-lg flex items-center gap-3 text-left"
+                      className="p-3 hover:bg-rose-50 text-rose-600 rounded-xl flex items-center gap-3 text-sm text-left font-medium"
                     >
-                      <LogOut size={20} /> 退出登录
+                      <LogOut size={18} /> 退出登录
                     </button>
                   </>
                 ) : (
                   <button
+                    type="button"
                     onClick={() => {
                       setShowAuthModal(true);
                       setIsMobileMenuOpen(false);
                     }}
-                    className="p-3 hover:bg-slate-50 rounded-lg flex items-center gap-3 text-slate-700 text-left"
+                    className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm font-medium text-ink text-left"
                   >
-                    <User size={20} /> 登录 / 注册
+                    <User size={18} /> 登录 / 注册
                   </button>
                 )}
                 <button
@@ -580,9 +673,9 @@ const Navbar: React.FC = () => {
                     setIsMobileMenuOpen(false);
                     navigate('/chat');
                   }}
-                  className="p-3 hover:bg-slate-50 rounded-lg flex items-center gap-3 text-slate-700 text-left"
+                  className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm text-ink-secondary text-left"
                 >
-                  <Bell size={20} /> 消息通知
+                  <Bell size={18} /> 消息通知
                 </button>
               </div>
             </div>

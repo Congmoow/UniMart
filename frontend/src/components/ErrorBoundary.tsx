@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -40,15 +41,19 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         return this.props.fallback;
       }
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center">
-            <h1 className="text-xl font-bold text-slate-900 mb-2">页面加载遇到了问题</h1>
-            <p className="text-sm text-slate-500 mb-6">{this.state.errorMessage}</p>
+        <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-surface rounded-3xl border border-line shadow-card p-8 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle size={22} />
+            </div>
+            <h1 className="text-xl font-bold text-ink mb-2">页面加载遇到了问题</h1>
+            <p className="text-sm text-ink-secondary mb-6 break-words">{this.state.errorMessage}</p>
             <button
               type="button"
               onClick={this.handleReload}
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-ink hover:bg-slate-800 text-white rounded-full text-sm font-medium transition-colors"
             >
+              <RotateCcw size={15} />
               重新加载页面
             </button>
           </div>

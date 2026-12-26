@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { FileText, GraduationCap, MapPin, School, User, X } from 'lucide-react';
+import { FileText, GraduationCap, MapPin, School, User, X, Camera } from 'lucide-react';
 import { updateProfileSchema } from '@unimart/shared';
 import { fileApi, userApi } from '../api';
 import { mergeUpdatedProfile, type ProfileContainer } from '../lib/profile-update';
@@ -154,33 +154,42 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       >
-        <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
+        <div className="absolute inset-0 bg-ink/45 backdrop-blur-sm" onClick={onClose} />
 
         <motion.div
-          initial={{ scale: 0.9, opacity: 0, y: 20 }}
+          initial={{ scale: 0.94, opacity: 0, y: 16 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden relative z-10"
+          exit={{ scale: 0.94, opacity: 0, y: 16 }}
+          className="w-full max-w-2xl bg-surface border border-line rounded-3xl shadow-modal overflow-hidden relative z-10 max-h-[90vh] flex flex-col"
         >
-          <div className="bg-gradient-to-r from-blue-600 to-cyan-500 px-8 py-6 text-white relative">
+          <div className="px-7 py-5 border-b border-line bg-canvas/70 flex items-center justify-between shrink-0">
+            <div>
+              <h3 className="text-lg font-bold text-ink">编辑个人信息</h3>
+              <p className="text-ink-muted text-xs mt-0.5">
+                完善校园名片，让交易对象更安心地了解你
+              </p>
+            </div>
             <button
+              type="button"
+              aria-label="关闭弹窗"
               onClick={onClose}
-              className="absolute top-4 right-4 p-2 bg-white/10 hover:bg-white/20 rounded-full transition-colors"
+              className="w-9 h-9 flex items-center justify-center hover:bg-sand text-ink-secondary hover:text-ink rounded-full transition-colors"
             >
-              <X size={20} />
+              <X size={18} />
             </button>
-            <h3 className="text-2xl font-bold">编辑个人信息</h3>
-            <p className="text-blue-100 text-sm mt-1">完善你的个人资料，让大家更了解你</p>
           </div>
 
-          <div className="p-8">
+          <div className="p-7 overflow-y-auto">
             {error && (
-              <div className="mb-4 p-3 bg-red-50 text-red-500 text-sm rounded-lg">{error}</div>
+              <div className="mb-4 px-3.5 py-2.5 bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-medium rounded-xl">
+                {error}
+              </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-full overflow-hidden bg-slate-100 flex items-center justify-center">
+              {/* Avatar upload */}
+              <div className="flex items-center gap-4 p-4 rounded-2xl bg-canvas border border-line">
+                <div className="w-16 h-16 rounded-full overflow-hidden bg-sand border border-line flex items-center justify-center shrink-0">
                   {formData.avatarUrl ? (
                     <img
                       src={formData.avatarUrl}
@@ -188,13 +197,13 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span className="text-xs text-slate-400">暂无头像</span>
+                    <Camera size={20} className="text-ink-faint" />
                   )}
                 </div>
-                <div className="space-y-1">
-                  <p className="text-xs text-slate-500">自定义头像</p>
-                  <div className="flex items-center gap-2">
-                    <label className="inline-flex items-center px-3 py-1.5 rounded-full bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer hover:bg-slate-200 transition-colors">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-ink">自定义头像</p>
+                  <div className="flex items-center gap-2.5">
+                    <label className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-surface border border-line text-xs font-medium text-ink cursor-pointer hover:bg-sand transition-colors">
                       {uploadingAvatar ? '上传中...' : '选择图片'}
                       <input
                         type="file"
@@ -207,21 +216,21 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     {formData.avatarUrl && (
                       <button
                         type="button"
-                        className="text-xs text-slate-400 hover:text-red-500"
+                        className="text-xs text-ink-muted hover:text-rose-600 transition-colors"
                         onClick={() => setFormData((prev) => ({ ...prev, avatarUrl: '' }))}
                       >
                         清除
                       </button>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-400">建议使用正方形图片，大小不超过2MB</p>
+                  <p className="text-[11px] text-ink-muted">建议使用正方形图片，大小不超过 2MB</p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700 ml-1 flex items-center gap-1">
-                    <User size={14} /> 姓名
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
+                    <User size={13} /> 姓名
                   </label>
                   <input
                     type="text"
@@ -229,13 +238,13 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     value={formData.name}
                     onChange={handleInputChange}
                     placeholder="如：张三"
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                    className="um-input px-4 py-2.5"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700 ml-1 flex items-center gap-1">
-                    <School size={14} /> 学号
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
+                    <School size={13} /> 学号
                   </label>
                   <input
                     type="text"
@@ -243,15 +252,15 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     value={formData.studentId}
                     onChange={handleInputChange}
                     placeholder="如：2023b46037"
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm font-mono"
+                    className="um-input px-4 py-2.5 font-mono"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700 ml-1 flex items-center gap-1">
-                    <GraduationCap size={14} /> 专业
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
+                    <GraduationCap size={13} /> 专业
                   </label>
                   <input
                     type="text"
@@ -259,65 +268,65 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     value={formData.major}
                     onChange={handleInputChange}
                     placeholder="如：计算机科学与技术"
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                    className="um-input px-4 py-2.5"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700 ml-1 flex items-center gap-1">
-                    <School size={14} /> 年级
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
+                    <School size={13} /> 年级
                   </label>
                   <input
                     type="text"
                     name="grade"
                     value={formData.grade}
                     onChange={handleInputChange}
-                    placeholder="如：2021级"
-                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                    placeholder="如：2023级"
+                    className="um-input px-4 py-2.5"
                   />
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-700 ml-1 flex items-center gap-1">
-                  <MapPin size={14} /> 校区
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
+                  <MapPin size={13} /> 校区
                 </label>
                 <input
                   type="text"
                   name="campus"
                   value={formData.campus}
                   onChange={handleInputChange}
-                  placeholder="如：南校区 / 北校区"
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                  placeholder="如：下沙校区 / 南浔校区"
+                  className="um-input px-4 py-2.5"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-700 ml-1 flex items-center gap-1">
-                  <FileText size={14} /> 个人简介
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
+                  <FileText size={13} /> 个人简介
                 </label>
                 <textarea
                   name="bio"
                   value={formData.bio}
                   onChange={handleInputChange}
                   placeholder="介绍一下自己吧，让大家更了解你～"
-                  rows={4}
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm resize-none"
+                  rows={3}
+                  className="um-input px-4 py-2.5 resize-none"
                 />
               </div>
 
-              <div className="flex gap-3 pt-4">
+              <div className="flex gap-3 pt-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 py-3 bg-slate-100 text-slate-600 rounded-xl font-medium hover:bg-slate-200 transition-colors"
+                  className="flex-1 py-2.5 bg-sand hover:bg-slate-200/80 text-ink rounded-full text-sm font-medium transition-colors"
                 >
                   取消
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-lg shadow-blue-500/30 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                  className="flex-1 py-2.5 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {loading ? '保存中...' : '保存修改'}
                 </button>

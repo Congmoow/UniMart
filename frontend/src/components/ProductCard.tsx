@@ -4,6 +4,7 @@ import { Heart, MapPin, Clock } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { favoriteApi } from '../api';
 import { isAuthenticated } from '../lib/auth';
+import { handleProductImageError } from '../lib/image-fallback';
 
 interface ProductSeller {
   avatar: string;
@@ -84,7 +85,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNe
       setIsFavorite(false);
       return;
     }
-    (async () => {
+    void (async () => {
       const ids = await loadFavoriteIds();
       if (!mounted) return;
       setIsFavorite(ids.has(product.id));
@@ -131,70 +132,79 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNe
   return (
     <Link to={`/product/${product.id}`} className="block h-full">
       <motion.div
-        whileHover={{ y: -8 }}
-        className="group bg-white rounded-2xl overflow-hidden border border-slate-100 shadow-sm hover:shadow-xl hover:shadow-blue-500/10 transition-all duration-300 h-full flex flex-col"
+        whileHover={{ y: -4 }}
+        className="group bg-surface rounded-2xl overflow-hidden border border-line shadow-card hover:shadow-card-hover hover:border-line-strong transition-all duration-300 h-full flex flex-col"
       >
-        <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
+        <div className="relative aspect-[4/3] overflow-hidden bg-sand">
           <img
             src={product.image}
             alt={product.title}
-            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+            onError={handleProductImageError}
+            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          <div className="absolute inset-0 bg-gradient-to-t from-ink/20 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
           {isSold && (
-            <div className="absolute inset-0 pointer-events-none">
+            <div className="absolute inset-0 pointer-events-none bg-ink/35 backdrop-blur-[1px]">
               <img
                 src="/images/sold-out.jpg"
                 alt="已售出"
-                className="w-full h-full object-cover opacity-90"
+                className="w-full h-full object-cover opacity-80 mix-blend-luminosity"
               />
             </div>
           )}
-          <div className="absolute top-3 right-3 flex flex-col items-end gap-1">
+          <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
             <button
-              className={`p-2 bg-white/80 backdrop-blur-md rounded-full hover:bg-white transition-all shadow-sm hover:shadow-md transform hover:scale-110 ${
-                isFavorite ? 'text-rose-500' : 'text-slate-600 hover:text-red-500'
+              type="button"
+              aria-label={isFavorite ? '取消收藏' : '加入收藏'}
+              className={`w-9 h-9 flex items-center justify-center bg-surface/90 backdrop-blur-md rounded-full border border-line/80 hover:bg-surface transition-all shadow-sm active:scale-95 ${
+                isFavorite ? 'text-rose-500' : 'text-ink-secondary hover:text-rose-500'
               }`}
               onClick={handleToggleFavorite}
             >
-              <Heart size={18} className={isFavorite ? 'fill-rose-500' : ''} />
+              <Heart size={16} className={isFavorite ? 'fill-rose-500' : ''} />
             </button>
             {favoriteTip && (
-              <div className="px-3 py-1 rounded-full bg-slate-900/90 text-white text-xs shadow-lg whitespace-nowrap">
+              <div className="px-3 py-1 rounded-full bg-ink text-white text-xs font-medium shadow-popover whitespace-nowrap">
                 {favoriteTip}
               </div>
             )}
           </div>
 
           <div className="absolute bottom-3 left-3">
-            <span className="bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium text-slate-700 shadow-sm flex items-center gap-1">
-              <MapPin size={12} className="text-blue-500" />
+            <span className="bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-full text-xs font-medium text-ink shadow-md border border-line/90 inline-flex items-center gap-1">
+              <MapPin size={11} className="text-accent-500" />
               {product.location}
             </span>
           </div>
         </div>
 
-        <div className="p-5 flex flex-col flex-1">
-          <div className="flex justify-between items-start mb-2">
-            <h3 className="font-semibold text-lg text-slate-900 line-clamp-1 group-hover:text-blue-600 transition-colors">
+        <div className="p-4 flex flex-col flex-1">
+          <div className="flex items-start justify-between gap-3 mb-1.5">
+            <h3 className="font-semibold text-[15px] text-ink line-clamp-1 group-hover:text-accent-600 transition-colors leading-snug">
               {product.title}
             </h3>
-            <span className="font-bold text-lg text-blue-600">¥{product.price}</span>
+            <span className="font-bold text-base text-accent-600 tabular-nums shrink-0 leading-snug">
+              ¥{product.price}
+            </span>
           </div>
 
-          <p className="text-slate-500 text-sm line-clamp-2 mb-4 flex-1">{product.description}</p>
+          <p className="text-ink-secondary text-xs leading-relaxed line-clamp-2 mb-4 flex-1">
+            {product.description}
+          </p>
 
-          <div className="flex items-center justify-between pt-4 border-t border-slate-100 text-xs text-slate-400">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between pt-3 border-t border-line/80 text-xs text-ink-muted">
+            <div className="flex items-center gap-2 min-w-0">
               <img
                 src={product.seller.avatar}
                 alt={product.seller.name}
-                className="w-6 h-6 rounded-full object-cover ring-2 ring-white"
+                className="w-5 h-5 rounded-full object-cover border border-line shrink-0"
               />
-              <span className="truncate max-w-[80px]">{product.seller.name}</span>
+              <span className="truncate max-w-[96px] text-ink-secondary">
+                {product.seller.name}
+              </span>
             </div>
-            <div className="flex items-center gap-1">
-              <Clock size={12} />
+            <div className="flex items-center gap-1 shrink-0 tabular-nums">
+              <Clock size={11} />
               <span>{product.timeAgo}</span>
             </div>
           </div>

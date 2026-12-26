@@ -4,76 +4,71 @@ import type { LottieRefCurrentProps } from 'lottie-react';
 const Lottie = lazy(() => import('lottie-react'));
 
 interface LazyLottieProps {
-  animationData: any;
+  animationData: unknown;
   loop?: boolean;
   autoplay?: boolean;
   style?: React.CSSProperties;
   className?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 /**
  * 性能优化的 Lottie 动画组件
  * - 使用 memo 避免不必要的重渲染
- * - 使用 Intersection Observer 仅在可见时播放
- * - 优化渲染设置
+ * - 默认允许首屏立即播放，配合 IntersectionObserver 在离开视口时暂停、回到视口时恢复
  */
-const LazyLottie: React.FC<LazyLottieProps> = memo(({ 
-  animationData, 
-  loop = true, 
-  autoplay = true,
-  style,
-  className,
-  ...props 
-}) => {
-  const [isVisible, setIsVisible] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const lottieRef = useRef<LottieRefCurrentProps>(null);
+const LazyLottie: React.FC<LazyLottieProps> = memo(
+  ({ animationData, loop = true, autoplay = true, style, className, ...props }) => {
+    const [isVisible, setIsVisible] = useState(true);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const lottieRef = useRef<LottieRefCurrentProps>(null);
 
-  // Intersection Observer - 仅在可见时播放动画
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        setIsVisible(entry.isIntersecting);
-        // 控制动画播放/暂停
-        if (lottieRef.current) {
-          if (entry.isIntersecting) {
-            lottieRef.current.play();
-          } else {
-            lottieRef.current.pause();
-          }
-        }
-      },
-      { rootMargin: '50px', threshold: 0.1 }
-    );
+    useEffect(() => {
+      if (typeof IntersectionObserver === 'undefined' || !containerRef.current) {
+        return;
+      }
 
-    if (containerRef.current) {
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          setIsVisible(entry.isIntersecting);
+        },
+        { rootMargin: '80px', threshold: 0.01 },
+      );
+
       observer.observe(containerRef.current);
-    }
+      return () => observer.disconnect();
+    }, []);
 
-    return () => observer.disconnect();
-  }, []);
+    useEffect(() => {
+      if (!lottieRef.current) return;
+      if (isVisible && autoplay) {
+        lottieRef.current.play();
+      } else {
+        lottieRef.current.pause();
+      }
+    }, [isVisible, autoplay]);
 
-  return (
-    <div ref={containerRef} className={className}>
-      <Suspense fallback={null}>
-        <Lottie
-          lottieRef={lottieRef}
-          animationData={animationData}
-          loop={loop}
-          autoplay={isVisible && autoplay}
-          style={style}
-          rendererSettings={{
-            preserveAspectRatio: 'xMidYMid slice',
-            progressiveLoad: true,
-            hideOnTransparent: true,
-          }}
-          {...props}
-        />
-      </Suspense>
-    </div>
-  );
-});
+    return (
+      <div ref={containerRef} className={className} style={style}>
+        <Suspense fallback={null}>
+          <Lottie
+            lottieRef={lottieRef}
+            animationData={animationData}
+            loop={loop}
+            autoplay={autoplay}
+            className="w-full h-full"
+            rendererSettings={{
+              preserveAspectRatio: 'xMidYMid meet',
+              progressiveLoad: true,
+              hideOnTransparent: true,
+            }}
+            {...props}
+          />
+        </Suspense>
+      </div>
+    );
+  },
+);
 
 LazyLottie.displayName = 'LazyLottie';
 

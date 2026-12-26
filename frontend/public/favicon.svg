@@ -1,0 +1,18 @@
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="52%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="24" y1="8" x2="32" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#BAE6FD"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#bg)"/>
+  <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="10.25" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5"/>
+  <path d="M12.5 22.2C12.5 26.8 15.8 30 20 30C24.2 30 27.5 26.8 27.5 22.2" stroke="#93C5FD" stroke-opacity="0.55" stroke-width="7.2" stroke-linecap="round"/>
+  <path d="M12.5 13V22C12.5 26.7 15.8 29.8 20 29.8C24.2 29.8 27.5 26.7 27.5 22V20.5" stroke="#FFFFFF" stroke-width="4.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M27.5 8.2L28.7 11.3L31.8 12.5L28.7 13.7L27.5 16.8L26.3 13.7L23.2 12.5L26.3 11.3L27.5 8.2Z" fill="url(#spark)"/>
+</svg>

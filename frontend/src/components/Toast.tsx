@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle, XCircle, AlertCircle, Info, X } from 'lucide-react';
+import { CheckCircle2, XCircle, AlertTriangle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -22,51 +22,47 @@ const Toast: React.FC<ToastProps> = ({ message, type = 'info', duration = 3000, 
 
   const config = {
     success: {
-      icon: CheckCircle,
-      bgColor: 'bg-green-50',
-      borderColor: 'border-green-200',
-      iconColor: 'text-green-600',
-      textColor: 'text-green-900',
+      icon: CheckCircle2,
+      badge: 'bg-emerald-50 text-emerald-600',
+      border: 'border-emerald-200/80',
     },
     error: {
       icon: XCircle,
-      bgColor: 'bg-red-50',
-      borderColor: 'border-red-200',
-      iconColor: 'text-red-600',
-      textColor: 'text-red-900',
+      badge: 'bg-rose-50 text-rose-600',
+      border: 'border-rose-200/80',
     },
     warning: {
-      icon: AlertCircle,
-      bgColor: 'bg-yellow-50',
-      borderColor: 'border-yellow-200',
-      iconColor: 'text-yellow-600',
-      textColor: 'text-yellow-900',
+      icon: AlertTriangle,
+      badge: 'bg-amber-50 text-amber-600',
+      border: 'border-amber-200/80',
     },
     info: {
       icon: Info,
-      bgColor: 'bg-blue-50',
-      borderColor: 'border-blue-200',
-      iconColor: 'text-blue-600',
-      textColor: 'text-blue-900',
+      badge: 'bg-sand text-ink',
+      border: 'border-line',
     },
   };
 
-  const { icon: Icon, bgColor, borderColor, iconColor, textColor } = config[type];
+  const { icon: Icon, badge, border } = config[type];
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: -20, scale: 0.95 }}
+      initial={{ opacity: 0, y: -14, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -20, scale: 0.95 }}
-      className={`${bgColor} ${borderColor} border rounded-xl shadow-lg p-4 flex items-center gap-3 min-w-[320px] max-w-md`}
+      exit={{ opacity: 0, y: -14, scale: 0.96 }}
+      className={`bg-surface ${border} border rounded-2xl shadow-popover px-4 py-3 flex items-center gap-3 min-w-[300px] max-w-md`}
     >
-      <Icon className={`${iconColor} flex-shrink-0`} size={20} />
-      <p className={`${textColor} flex-1 text-sm font-medium`}>{message}</p>
+      <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${badge}`}>
+        <Icon size={16} />
+      </div>
+      <p className="text-ink flex-1 text-sm font-medium leading-snug">{message}</p>
       <button
+        type="button"
         onClick={onClose}
-        className="flex-shrink-0 p-1 hover:bg-black/5 rounded-lg transition-colors"
+        aria-label="关闭通知"
+        className="shrink-0 p-1 hover:bg-sand rounded-full transition-colors text-ink-muted hover:text-ink"
       >
-        <X size={16} className="text-slate-400" />
+        <X size={15} />
       </button>
     </motion.div>
   );
