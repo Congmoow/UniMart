@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import AuthModal from '../components/AuthModal';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
@@ -12,6 +13,8 @@ import {
   ShieldCheck,
   ShoppingBag,
   Eye,
+  ChevronRight,
+  ArrowUpRight,
 } from 'lucide-react';
 import { productApi, chatApi, favoriteApi } from '../api';
 import { invalidateFavoriteIdsCache } from '../components/ProductCard';
@@ -19,6 +22,7 @@ import { isAuthenticated } from '../lib/auth';
 import { notify } from '../lib/notify';
 import { queryKeys } from '../lib/queryClient';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
+import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
 import type { ProductWithDetails } from '@unimart/shared';
 
 const formatTimeFromString = (timeStr: Date | string | undefined): string => {
@@ -61,7 +65,7 @@ interface ProductDetailState {
 const mapProductDetail = (rawProduct: ProductWithDetails): ProductDetailState => {
   const images = rawProduct.images.length
     ? rawProduct.images.map((image) => image.url)
-    : ['https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800'];
+    : [PRODUCT_IMAGE_FALLBACK];
   const sellerAvatar =
     getUserAvatarUrl(
       rawProduct.seller,
@@ -94,6 +98,7 @@ const ProductDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const productId = Number(id);
   const queryClient = useQueryClient();
+  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [isFavorite, setIsFavorite] = useState<boolean>(false);
   const [favoriteTip, setFavoriteTip] = useState<string>('');
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
@@ -117,6 +122,10 @@ const ProductDetail: React.FC = () => {
   });
 
   const error = queryError instanceof Error ? queryError.message : '';
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -184,6 +193,17 @@ const ProductDetail: React.FC = () => {
     }
   };
 
+  const handleShare = async () => {
+    try {
+      if (navigator.clipboard && window.location?.href) {
+        await navigator.clipboard.writeText(window.location.href);
+        notify.success('商品链接已复制到剪贴板');
+      }
+    } catch {
+      notify.info('请复制浏览器地址栏链接分享');
+    }
+  };
+
   const handleContactSeller = async () => {
     if (!isAuthenticated()) {
       setShowAuthModal(true);
@@ -222,8 +242,14 @@ const ProductDetail: React.FC = () => {
     setAuthRefreshTick((tick) => tick + 1);
   };
 
+  const currentImage = product?.images[activeImageIndex] || product?.images[0];
+  const discountRate =
+    product?.originalPrice && product.originalPrice > product.price
+      ? Math.max(1, Math.round((product.price / product.originalPrice) * 100) / 10)
+      : null;
+
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-canvas flex flex-col">
       <Navbar />
 
       <AuthModal
@@ -232,63 +258,122 @@ const ProductDetail: React.FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <div className="pt-32 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <main className="flex-1 pt-28 pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Breadcrumb */}
+        <nav className="flex items-center gap-1.5 text-xs text-ink-muted mb-7">
+          <Link to="/" className="hover:text-ink transition-colors">
+            首页
+          </Link>
+          <ChevronRight size={13} />
+          <Link to="/market" className="hover:text-ink transition-colors">
+            逛集市
+          </Link>
+          <ChevronRight size={13} />
+          <span className="text-ink-secondary truncate max-w-[240px]">
+            {product?.title || '商品详情'}
+          </span>
+        </nav>
+
         {loading && (
-          <div className="text-center text-slate-400 text-sm py-20">正在加载商品详情...</div>
-        )}
-        {error && !loading && <div className="text-center text-red-500 text-sm py-20">{error}</div>}
-        {!loading && !error && product && (
-          <div className="grid lg:grid-cols-2 gap-12">
-            <div className="space-y-4">
-              <div className="aspect-[4/3] rounded-2xl overflow-hidden bg-white shadow-sm border border-slate-100 group">
-                <img
-                  src={product.images[0]}
-                  alt={product.title}
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                />
-              </div>
-              <div className="grid grid-cols-4 gap-4">
-                {product.images.map((image, index) => (
-                  <div
-                    key={index}
-                    className="aspect-square rounded-xl overflow-hidden bg-white shadow-sm border border-slate-100 cursor-pointer hover:ring-2 hover:ring-blue-500 transition-all opacity-80 hover:opacity-100"
-                  >
-                    <img src={image} alt="" className="w-full h-full object-cover" />
-                  </div>
+          <div className="grid lg:grid-cols-12 gap-10 animate-pulse">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="aspect-[4/3] rounded-3xl bg-sand" />
+              <div className="grid grid-cols-4 gap-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="aspect-square rounded-2xl bg-sand" />
                 ))}
               </div>
             </div>
+            <div className="lg:col-span-5 space-y-5">
+              <div className="h-9 bg-sand rounded-xl w-3/4" />
+              <div className="h-10 bg-sand rounded-xl w-1/3" />
+              <div className="h-40 bg-sand rounded-2xl" />
+              <div className="h-24 bg-sand rounded-2xl" />
+            </div>
+          </div>
+        )}
 
-            <div className="space-y-8">
-              <div>
-                <div className="flex items-start justify-between mb-4">
-                  <h1 className="text-3xl font-bold text-slate-900 leading-tight">
+        {error && !loading && (
+          <div className="bg-surface border border-line rounded-3xl py-20 px-6 text-center">
+            <p className="text-rose-600 text-sm mb-4">{error}</p>
+            <Link
+              to="/market"
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-ink text-white rounded-full text-sm font-medium"
+            >
+              返回集市
+            </Link>
+          </div>
+        )}
+
+        {!loading && !error && product && (
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+            {/* Left Image Gallery */}
+            <div className="lg:col-span-7 space-y-4">
+              <div className="relative aspect-[4/3] rounded-3xl overflow-hidden bg-sand border border-line shadow-card group">
+                <img
+                  src={currentImage}
+                  alt={product.title}
+                  onError={handleProductImageError}
+                  className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                />
+                {product.images.length > 1 && (
+                  <span className="absolute bottom-4 right-4 px-3 py-1 rounded-full bg-ink/75 backdrop-blur-md text-white text-xs font-medium tabular-nums">
+                    {activeImageIndex + 1} / {product.images.length}
+                  </span>
+                )}
+              </div>
+
+              {product.images.length > 1 && (
+                <div className="grid grid-cols-4 sm:grid-cols-5 gap-3">
+                  {product.images.map((image, index) => (
+                    <button
+                      type="button"
+                      key={index}
+                      onClick={() => setActiveImageIndex(index)}
+                      className={`aspect-square rounded-2xl overflow-hidden bg-sand border-2 transition-all ${
+                        activeImageIndex === index
+                          ? 'border-ink ring-2 ring-ink/10 opacity-100'
+                          : 'border-transparent opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={image} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Right Product Info & Sticky Action */}
+            <div className="lg:col-span-5 space-y-6">
+              <div className="bg-surface border border-line rounded-3xl p-6 sm:p-7 shadow-card space-y-6">
+                <div className="flex items-start justify-between gap-3">
+                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink leading-snug">
                     {product.title}
                   </h1>
-                  <div className="flex gap-2 items-center">
-                    <span
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 text-sm text-slate-600 shadow-sm"
-                      title="浏览量"
+                  <div className="flex gap-2 items-center shrink-0">
+                    <button
+                      type="button"
+                      aria-label="分享商品"
+                      onClick={() => void handleShare()}
+                      className="w-10 h-10 flex items-center justify-center rounded-full bg-canvas border border-line text-ink-secondary hover:text-ink hover:bg-sand transition-colors"
                     >
-                      <Eye size={16} />
-                      {product.viewCount ?? 0} 人看过
-                    </span>
-                    <button className="p-2.5 rounded-full bg-slate-100 text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition-colors">
-                      <Share2 size={20} />
+                      <Share2 size={17} />
                     </button>
                     <div className="relative">
                       <button
-                        className={`p-2.5 rounded-full bg-slate-100 transition-colors ${
+                        type="button"
+                        aria-label={isFavorite ? '取消收藏' : '加入收藏'}
+                        className={`w-10 h-10 flex items-center justify-center rounded-full border transition-colors ${
                           isFavorite
-                            ? 'text-rose-500 bg-rose-50 hover:bg-rose-100'
-                            : 'text-slate-600 hover:bg-red-50 hover:text-red-500'
+                            ? 'text-rose-500 bg-rose-50 border-rose-200'
+                            : 'bg-canvas border-line text-ink-secondary hover:text-rose-500 hover:bg-rose-50/60'
                         }`}
-                        onClick={handleToggleFavorite}
+                        onClick={() => void handleToggleFavorite()}
                       >
-                        <Heart size={20} className={isFavorite ? 'fill-rose-500' : ''} />
+                        <Heart size={17} className={isFavorite ? 'fill-rose-500' : ''} />
                       </button>
                       {favoriteTip && (
-                        <div className="absolute right-0 mt-2 px-3 py-1 rounded-full bg-slate-900/90 text-white text-xs shadow-lg whitespace-nowrap">
+                        <div className="absolute right-0 mt-2 px-3 py-1 rounded-full bg-ink text-white text-xs font-medium shadow-popover whitespace-nowrap z-10">
                           {favoriteTip}
                         </div>
                       )}
@@ -296,82 +381,109 @@ const ProductDetail: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-baseline gap-4 mb-6">
-                  <span className="text-4xl font-bold text-blue-600">¥{product.price}</span>
+                {/* Price Block */}
+                <div className="flex items-baseline flex-wrap gap-3 pb-5 border-b border-line">
+                  <span className="text-4xl font-bold text-accent-600 tabular-nums tracking-tight">
+                    ¥{product.price}
+                  </span>
                   {product.originalPrice && (
-                    <span className="text-lg text-slate-400 line-through">
+                    <span className="text-base text-ink-muted line-through tabular-nums">
                       原价 ¥{product.originalPrice}
+                    </span>
+                  )}
+                  {discountRate && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-accent-50 text-accent-700 text-xs font-semibold tabular-nums">
+                      约 {discountRate} 折
                     </span>
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-4 text-sm text-slate-500 mb-8">
-                  <span className="flex items-center gap-1 bg-white px-3 py-1.5 rounded-full shadow-sm border border-slate-100">
-                    <MapPin size={14} className="text-blue-500" />
+                {/* Metadata pills */}
+                <div className="flex flex-wrap gap-2 text-xs text-ink-secondary">
+                  <span className="inline-flex items-center gap-1.5 bg-canvas border border-line px-3 py-1.5 rounded-full">
+                    <MapPin size={13} className="text-accent-500" />
                     {product.location}
                   </span>
-                  <span className="flex items-center gap-1 bg-white px-3 py-1.5 rounded-full shadow-sm border border-slate-100">
-                    <Clock size={14} className="text-blue-500" />
+                  <span className="inline-flex items-center gap-1.5 bg-canvas border border-line px-3 py-1.5 rounded-full tabular-nums">
+                    <Clock size={13} className="text-ink-muted" />
                     {product.timeAgo}
                   </span>
-                  <span className="flex items-center gap-1 bg-white px-3 py-1.5 rounded-full shadow-sm border border-slate-100">
-                    <ShieldCheck size={14} className="text-green-500" />
+                  <span
+                    className="inline-flex items-center gap-1.5 bg-canvas border border-line px-3 py-1.5 rounded-full tabular-nums"
+                    title="浏览量"
+                  >
+                    <Eye size={13} className="text-ink-muted" />
+                    {product.viewCount ?? 0} 人看过
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200/70 text-emerald-700 px-3 py-1.5 rounded-full font-medium">
+                    <ShieldCheck size={13} />
                     {product.seller.credit}
                   </span>
                 </div>
 
-                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-                  <h3 className="text-lg font-semibold mb-3 text-slate-900">商品描述</h3>
-                  <p className="text-slate-600 leading-relaxed whitespace-pre-line">
+                {/* Description */}
+                <div className="pt-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2.5">
+                    商品描述
+                  </h3>
+                  <p className="text-ink-secondary text-sm leading-relaxed whitespace-pre-line">
                     {product.description}
                   </p>
                 </div>
+
+                {/* Actions */}
+                <div className="flex gap-3 pt-4 sticky bottom-3 bg-surface/95 backdrop-blur-md p-2 -mx-2 rounded-full lg:static lg:p-0 lg:bg-transparent lg:mx-0 border border-line lg:border-none shadow-popover lg:shadow-none">
+                  <button
+                    type="button"
+                    onClick={handleCheckout}
+                    className="flex-1 py-3.5 bg-accent-500 hover:bg-accent-600 text-white rounded-full font-semibold text-sm shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+                  >
+                    <ShoppingBag size={18} />
+                    <span>立即购买</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleContactSeller()}
+                    className="flex-1 py-3.5 bg-surface text-ink border border-line hover:border-ink hover:bg-canvas rounded-full font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+                  >
+                    <MessageCircle size={18} />
+                    联系卖家
+                  </button>
+                </div>
               </div>
 
-              <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+              {/* Seller Card */}
+              <div className="bg-surface border border-line rounded-3xl p-5 shadow-card flex items-center justify-between gap-4">
                 <Link
                   to={product.seller.id ? `/user/${product.seller.id}` : '#'}
-                  className="flex items-center gap-4 group"
+                  className="flex items-center gap-3.5 group min-w-0"
                 >
                   <img
                     src={product.seller.avatar}
-                    alt=""
-                    className="w-14 h-14 rounded-full bg-slate-100 ring-2 ring-slate-50 group-hover:ring-blue-200 transition-all"
+                    alt={product.seller.name}
+                    className="w-12 h-12 rounded-full bg-sand border border-line object-cover shrink-0"
                   />
-                  <div>
-                    <h3 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-ink group-hover:text-accent-600 transition-colors truncate">
                       {product.seller.name}
                     </h3>
-                    <p className="text-sm text-slate-500">{product.seller.major}</p>
+                    <p className="text-xs text-ink-muted truncate mt-0.5">{product.seller.major}</p>
                   </div>
                 </Link>
-                <Link to={product.seller.id ? `/user/${product.seller.id}` : '#'}>
-                  <button className="px-6 py-2.5 bg-slate-900 text-white rounded-full font-medium hover:bg-slate-800 transition-colors text-sm">
-                    查看主页
-                  </button>
+                <Link
+                  to={product.seller.id ? `/user/${product.seller.id}` : '#'}
+                  className="inline-flex items-center gap-1 px-4 py-2 bg-canvas hover:bg-sand border border-line text-ink rounded-full text-xs font-medium transition-colors shrink-0"
+                >
+                  查看主页
+                  <ArrowUpRight size={13} />
                 </Link>
-              </div>
-
-              <div className="flex gap-4 pt-4 sticky bottom-0 bg-slate-50/80 backdrop-blur-md p-4 -mx-4 lg:static lg:p-0 lg:bg-transparent lg:mx-0">
-                <button
-                  onClick={handleCheckout}
-                  className="flex-1 py-4 bg-blue-600 text-white rounded-full font-bold text-lg shadow-lg shadow-blue-500/30 hover:bg-blue-700 hover:scale-[1.02] transition-all active:scale-95 flex items-center justify-center gap-2"
-                >
-                  <ShoppingBag size={22} />
-                  <span>立即购买</span>
-                </button>
-                <button
-                  onClick={handleContactSeller}
-                  className="flex-1 py-4 bg-white text-slate-900 border border-slate-200 rounded-full font-bold text-lg hover:bg-slate-50 transition-all flex items-center justify-center gap-2 hover:border-slate-300 active:scale-95"
-                >
-                  <MessageCircle size={20} />
-                  联系卖家
-                </button>
               </div>
             </div>
           </div>
         )}
-      </div>
+      </main>
+
+      <Footer />
     </div>
   );
 };

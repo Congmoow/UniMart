@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useState } from 'react';
-import { Filter } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal, PackageSearch } from 'lucide-react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
 import type { ProductListItem } from '@unimart/shared';
@@ -7,8 +7,10 @@ import { productApi } from '../api';
 import { getUserDisplayName } from '../lib/user-display';
 import AuthModal from '../components/AuthModal';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import ProductCard from '../components/ProductCard';
 import openRafiki from '../assets/open-rafiki.svg';
+import { PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
 import { sortCategoriesByPublishOrder } from '../lib/product-categories';
 
 const SORT_OPTIONS = ['最新发布', '价格最低', '价格最高', '浏览最多'] as const;
@@ -61,9 +63,7 @@ const mapToCardProduct = (product: ProductListItem): CardProduct => ({
   title: product.title,
   price: product.price,
   description: product.description || '',
-  image:
-    product.images?.[0]?.url ||
-    'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800',
+  image: product.images?.[0]?.url || PRODUCT_IMAGE_FALLBACK,
   location: product.location || '校内',
   timeAgo: formatTimeAgo(product.createdAt),
   seller: {
@@ -181,19 +181,31 @@ const Marketplace: React.FC = () => {
       try {
         const res = await productApi.getCategories();
         if (res.success && Array.isArray(res.data)) {
-          setCategories([{ id: null, name: '全部' }, ...sortCategoriesByPublishOrder(res.data)]);
+          const sorted = sortCategoriesByPublishOrder(res.data);
+          setCategories([{ id: null, name: '全部' }, ...sorted]);
+
+          const initialCategoryName =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('category')
+              : null;
+          if (initialCategoryName) {
+            const matched = sorted.find((item) => item.name === initialCategoryName);
+            if (matched) {
+              setSelectedCategoryId(matched.id);
+            }
+          }
         }
       } catch {
         // 分类加载失败时保留“全部”入口。
       }
     };
 
-    init();
+    void init();
   }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      loadProducts(selectedCategoryId, sortBy, priceRange);
+      void loadProducts(selectedCategoryId, sortBy, priceRange);
     }, 300);
 
     return () => window.clearTimeout(timer);
@@ -212,7 +224,7 @@ const Marketplace: React.FC = () => {
       : '没有符合当前价格区间的商品，试试调整筛选条件吧。';
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-canvas flex flex-col">
       <Navbar />
 
       <AuthModal
@@ -221,164 +233,202 @@ const Marketplace: React.FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <div className="pt-32 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-8">
-          <div className="flex items-start gap-6">
-            <div className="hidden md:block w-64 h-64 lg:w-72 lg:h-72 flex-shrink-0">
+      <main className="flex-1 pt-28 pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Editorial Page Header & Unified Filter Card */}
+        <div className="mb-10">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 mb-1">
+                Campus Marketplace
+              </p>
+              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-ink">发现好物</h1>
+            </div>
+            {!loading && (
+              <p className="text-sm text-ink-muted tabular-nums">
+                当前展示 <span className="font-semibold text-ink">{filteredProducts.length}</span>{' '}
+                件在售闲置
+              </p>
+            )}
+          </div>
+
+          <div className="bg-surface border border-line rounded-3xl shadow-card flex flex-col md:flex-row md:items-stretch">
+            {/* 经典校园小店 SVG 插画：左侧贴边全高展示 */}
+            <div className="hidden md:block relative md:w-[224px] lg:w-[252px] min-h-[224px] shrink-0 rounded-l-[23px] overflow-hidden bg-gradient-to-br from-accent-50/95 via-accent-50/60 to-campus-50/45 border-r border-accent-100/80">
               <img
                 src={openRafiki}
                 alt="发现好物插画"
-                className="w-full h-full object-contain drop-shadow-md"
+                className="absolute inset-0 w-full h-full object-contain object-bottom px-2 pt-2"
               />
             </div>
 
-            <div className="flex-1">
-              <h1 className="text-3xl font-bold text-slate-900 mb-4">发现好物</h1>
-
-              <div className="flex flex-col gap-6">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div data-testid="marketplace-category-bar" className="flex-1">
-                    <div
-                      data-testid="marketplace-category-list"
-                      className="flex max-h-24 flex-wrap content-start gap-2"
-                    >
-                      {categories.map((category) => (
-                        <button
-                          key={category.id ?? 'all'}
-                          type="button"
-                          onClick={() => setSelectedCategoryId(category.id)}
-                          className={`px-5 py-2.5 rounded-full whitespace-nowrap text-sm font-medium transition-all duration-300 ${
-                            selectedCategoryId === category.id
-                              ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30 scale-105'
-                              : 'bg-white text-slate-600 hover:bg-slate-100 hover:text-blue-600'
-                          }`}
-                        >
-                          {category.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="relative">
+            <div className="flex-1 min-w-0 p-5 sm:p-6 lg:px-7 lg:py-6 space-y-6 flex flex-col justify-center">
+              {/* Category Bar + Sort */}
+              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                <div data-testid="marketplace-category-bar" className="flex-1">
+                  <div
+                    data-testid="marketplace-category-list"
+                    className="flex max-h-24 flex-wrap content-start gap-2"
+                  >
+                    {categories.map((category) => (
                       <button
+                        key={category.id ?? 'all'}
                         type="button"
-                        onClick={() => setIsSortOpen((prev) => !prev)}
-                        className="inline-flex items-center justify-between gap-2 min-w-[120px] px-4 py-2 bg-white rounded-full text-sm font-medium text-slate-700 hover:bg-slate-50 border border-slate-100 shadow-sm transition-all"
+                        onClick={() => setSelectedCategoryId(category.id)}
+                        className={`px-4 py-2 rounded-full whitespace-nowrap text-sm font-medium transition-all duration-200 ${
+                          selectedCategoryId === category.id
+                            ? 'bg-accent-500 text-white shadow-sm shadow-accent-500/25'
+                            : 'bg-canvas text-ink-secondary border border-line hover:border-accent-300 hover:text-accent-600'
+                        }`}
                       >
-                        <span>{sortBy}</span>
-                        <span
-                          className={`inline-flex items-center justify-center w-6 h-6 text-slate-500 transition-transform duration-300 ${
-                            isSortOpen ? 'rotate-180' : 'rotate-0'
-                          }`}
-                        >
-                          <Filter size={14} />
-                        </span>
+                        {category.name}
                       </button>
-
-                      {isSortOpen && (
-                        <div className="absolute right-0 mt-2 w-40 bg-white rounded-2xl shadow-lg border border-slate-100 py-1 z-20">
-                          {SORT_OPTIONS.map((option) => (
-                            <button
-                              key={option}
-                              type="button"
-                              onClick={() => {
-                                setSortBy(option);
-                                setIsSortOpen(false);
-                              }}
-                              className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between rounded-xl transition-colors ${
-                                sortBy === option
-                                  ? 'bg-blue-50 text-blue-600 font-semibold'
-                                  : 'text-slate-700 hover:bg-slate-50'
-                              }`}
-                            >
-                              <span>{option}</span>
-                              {sortBy === option && (
-                                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                              )}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    ))}
                   </div>
                 </div>
 
-                <div className="px-2 max-w-2xl mt-8">
-                  <div className="flex items-center justify-between text-sm font-medium text-slate-500 mb-4">
-                    <span className="ml-1">价格区间</span>
-                    <span className="text-slate-600">
-                      ¥{minPrice} - {maxPrice === DEFAULT_PRICE_RANGE[1] ? '¥1k+' : `¥${maxPrice}`}
-                    </span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setIsSortOpen((prev) => !prev)}
+                      className="inline-flex items-center justify-between gap-2.5 min-w-[132px] px-4 py-2 bg-canvas hover:bg-sand rounded-full text-sm font-medium text-ink border border-line transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <SlidersHorizontal size={14} className="text-ink-muted" />
+                        {sortBy}
+                      </span>
+                      <ChevronDown
+                        size={14}
+                        className={`text-ink-muted transition-transform duration-200 ${
+                          isSortOpen ? 'rotate-180' : 'rotate-0'
+                        }`}
+                      />
+                    </button>
+
+                    {isSortOpen && (
+                      <div className="absolute right-0 mt-2 w-40 bg-surface rounded-2xl shadow-popover border border-line p-1.5 z-20">
+                        {SORT_OPTIONS.map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => {
+                              setSortBy(option);
+                              setIsSortOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between rounded-xl transition-colors ${
+                              sortBy === option
+                                ? 'bg-accent-50 text-accent-600 font-semibold'
+                                : 'text-ink-secondary hover:bg-canvas hover:text-ink'
+                            }`}
+                          >
+                            <span>{option}</span>
+                            {sortBy === option && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-accent-500" />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <div className="px-2">
-                    <Slider
-                      range
-                      min={DEFAULT_PRICE_RANGE[0]}
-                      max={DEFAULT_PRICE_RANGE[1]}
-                      step={10}
-                      value={priceRange}
-                      onChange={(value) => setPriceRange(value as [number, number])}
-                      marks={{
-                        0: '¥0',
-                        200: '¥200',
-                        400: '¥400',
-                        600: '¥600',
-                        800: '¥800',
-                        1000: '¥1k+',
-                      }}
-                      trackStyle={[{ backgroundColor: '#334155', height: 6 }]}
-                      railStyle={{ backgroundColor: '#e2e8f0', height: 6 }}
-                      handleStyle={[
-                        {
-                          borderColor: '#334155',
-                          height: 20,
-                          width: 20,
-                          marginTop: -7,
-                          backgroundColor: '#ffffff',
-                          opacity: 1,
-                          borderWidth: 4,
-                          boxShadow: 'none',
-                        },
-                        {
-                          borderColor: '#334155',
-                          height: 20,
-                          width: 20,
-                          marginTop: -7,
-                          backgroundColor: '#ffffff',
-                          opacity: 1,
-                          borderWidth: 4,
-                          boxShadow: 'none',
-                        },
-                      ]}
-                      dotStyle={{
-                        borderColor: '#e2e8f0',
-                        backgroundColor: '#ffffff',
-                        borderWidth: 4,
-                        bottom: -9,
-                        width: 20,
-                        height: 20,
-                      }}
-                      activeDotStyle={{
-                        borderColor: '#334155',
-                        backgroundColor: '#ffffff',
-                        borderWidth: 4,
-                      }}
-                    />
-                  </div>
+                </div>
+              </div>
+
+              {/* Price Range Slider */}
+              <div className="pt-5 border-t border-line max-w-2xl">
+                <div className="flex items-center justify-between text-xs font-medium mb-4">
+                  <span className="text-ink-muted uppercase tracking-wider">价格区间</span>
+                  <span className="text-sm font-semibold text-accent-600 bg-accent-50 border border-accent-100 px-3 py-1 rounded-full tabular-nums">
+                    ¥{minPrice} – {maxPrice === DEFAULT_PRICE_RANGE[1] ? '¥1k+' : `¥${maxPrice}`}
+                  </span>
+                </div>
+                <div className="px-2 pb-4">
+                  <Slider
+                    range
+                    min={DEFAULT_PRICE_RANGE[0]}
+                    max={DEFAULT_PRICE_RANGE[1]}
+                    step={10}
+                    value={priceRange}
+                    onChange={(value) => setPriceRange(value as [number, number])}
+                    marks={{
+                      0: '¥0',
+                      200: '¥200',
+                      400: '¥400',
+                      600: '¥600',
+                      800: '¥800',
+                      1000: '¥1k+',
+                    }}
+                    trackStyle={[{ backgroundColor: '#2563EB', height: 5 }]}
+                    railStyle={{ backgroundColor: '#E2E8F0', height: 5 }}
+                    handleStyle={[
+                      {
+                        borderColor: '#2563EB',
+                        height: 18,
+                        width: 18,
+                        marginTop: -7,
+                        backgroundColor: '#FFFFFF',
+                        opacity: 1,
+                        borderWidth: 3,
+                        boxShadow: '0 2px 6px rgba(37, 99, 235, 0.22)',
+                      },
+                      {
+                        borderColor: '#2563EB',
+                        height: 18,
+                        width: 18,
+                        marginTop: -7,
+                        backgroundColor: '#FFFFFF',
+                        opacity: 1,
+                        borderWidth: 3,
+                        boxShadow: '0 2px 6px rgba(37, 99, 235, 0.22)',
+                      },
+                    ]}
+                    dotStyle={{
+                      borderColor: '#E2E8F0',
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 2,
+                      bottom: -4,
+                      width: 12,
+                      height: 12,
+                    }}
+                    activeDotStyle={{
+                      borderColor: '#2563EB',
+                      backgroundColor: '#FFFFFF',
+                      borderWidth: 2,
+                    }}
+                  />
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {error && <div className="text-red-500 text-sm mb-4">{error}</div>}
+        {error && (
+          <div className="mb-6 px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-700 text-sm">
+            {error}
+          </div>
+        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6">
           {loading ? (
-            <div className="col-span-full text-center text-slate-400 text-sm">正在加载商品...</div>
+            Array.from({ length: 8 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="bg-surface border border-line rounded-2xl overflow-hidden animate-pulse"
+              >
+                <div className="aspect-[4/3] bg-sand" />
+                <div className="p-4 space-y-3">
+                  <div className="h-4 bg-sand rounded-lg w-3/4" />
+                  <div className="h-3 bg-sand rounded-lg w-full" />
+                  <div className="h-3 bg-sand rounded-lg w-1/2" />
+                </div>
+              </div>
+            ))
           ) : filteredProducts.length === 0 ? (
-            <div className="col-span-full text-center text-slate-400 text-sm">{emptyStateText}</div>
+            <div className="col-span-full bg-surface border border-line rounded-3xl py-16 px-6 text-center">
+              <div className="w-12 h-12 rounded-2xl bg-sand text-ink-muted flex items-center justify-center mx-auto mb-3">
+                <PackageSearch size={22} />
+              </div>
+              <p className="text-ink-secondary text-sm">{emptyStateText}</p>
+            </div>
           ) : (
             filteredProducts.map((product) => (
               <ProductCard
@@ -391,20 +441,22 @@ const Marketplace: React.FC = () => {
         </div>
 
         {!loading && page + 1 < totalPages && (
-          <div className="mt-16 text-center">
+          <div className="mt-14 text-center">
             <button
               type="button"
               disabled={loadingMore}
               onClick={() =>
                 void loadProducts(selectedCategoryId, sortBy, priceRange, page + 1, true)
               }
-              className="px-8 py-3 bg-white border border-slate-200 rounded-full text-slate-600 font-medium hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
+              className="px-8 py-3 bg-surface border border-line hover:border-ink rounded-full text-ink text-sm font-medium transition-all shadow-card disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loadingMore ? '加载中...' : '加载更多商品'}
             </button>
           </div>
         )}
-      </div>
+      </main>
+
+      <Footer />
     </div>
   );
 };
