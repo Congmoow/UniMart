@@ -60,11 +60,11 @@
   <tr>
     <td width="50%">
       <img src="docs/images/LoginPage.png" alt="UniMart Login & Register" />
-      <p align="center"><strong>Login &amp; Register</strong> — Dual-token auth (in-memory JWT + <code>httpOnly</code> refresh cookie) and campus verification</p>
+      <p align="center"><strong>Login &amp; Register</strong> — Split-screen campus auth with runtime Zod validation, Storyset illustration, and dual-token refresh (in-memory JWT + <code>httpOnly</code> cookie)</p>
     </td>
     <td width="50%">
       <img src="docs/images/ProductList.png" alt="UniMart Marketplace" />
-      <p align="center"><strong>Faceted Marketplace</strong> — Category/price range filters, pagination, and AVIF/WebP image content negotiation</p>
+      <p align="center"><strong>Faceted Marketplace</strong> — Flush-illustrated filter bar, category &amp; price-range controls, pagination, and AVIF/WebP image content negotiation</p>
     </td>
   </tr>
   <tr>
@@ -74,7 +74,7 @@
     </td>
     <td width="50%">
       <img src="docs/images/ProductDetailPage.png" alt="UniMart Product Detail" />
-      <p align="center"><strong>Product Detail</strong> — TanStack Query detail cache, view tracking, favorite toggle, seller card, and direct checkout / chat</p>
+      <p align="center"><strong>Product Detail</strong> — Interactive thumbnail gallery &amp; link sharing, TanStack Query detail cache, view tracking, favorites, seller card, and direct checkout / chat</p>
     </td>
   </tr>
 </table>
@@ -85,11 +85,11 @@
   <tr>
     <td width="50%">
       <img src="docs/images/PublishPage.png" alt="UniMart Publish Flow" />
-      <p align="center"><strong>Publish Listing</strong> — Runtime Zod validation, presigned MinIO direct PUT, magic-byte inspection, and async compression</p>
+      <p align="center"><strong>Publish Listing</strong> — Quick-sell title prefill, runtime Zod validation, presigned MinIO direct PUT, magic-byte inspection, and async compression</p>
     </td>
     <td width="50%">
       <img src="docs/images/ChatPage.png" alt="UniMart Realtime Chat" />
-      <p align="center"><strong>Realtime WebSocket Chat</strong> — Single-use Redis WS ticket, live connection indicator, recall window, and order status notices</p>
+      <p align="center"><strong>Realtime WebSocket Chat</strong> — Single-use Redis WS ticket, responsive thread/chat pane, live connection indicator, recall window, and order status notices</p>
     </td>
   </tr>
   <tr>
@@ -110,7 +110,7 @@
   <tr>
     <td width="50%">
       <img src="docs/images/OrderDetailPage.png" alt="UniMart Order Detail" />
-      <p align="center"><strong>Order Detail &amp; Progress</strong> — Visual state machine stepper (<code>PENDING → SHIPPED → COMPLETED</code>), receipt confirmation &amp; dispute feedback</p>
+      <p align="center"><strong>Order Detail &amp; Progress</strong> — Visual state machine stepper (<code>PENDING → SHIPPED → COMPLETED</code>), status Lottie cues, receipt confirmation &amp; dispute feedback</p>
     </td>
     <td width="50%">
       <img src="docs/images/MyOrdersPage.png" alt="UniMart My Orders" />
@@ -135,11 +135,11 @@
   <tr>
     <td width="50%">
       <img src="docs/images/UserProfilePage.png" alt="UniMart User Profile" />
-      <p align="center"><strong>Public User Profile</strong> — Campus/major/grade profile, credit score, on-sale vs. sold tabs, and one-click seller contact</p>
+      <p align="center"><strong>Public User Profile</strong> — Campus/major/grade profile, credit score, on-sale vs. sold tabs, stable own-profile editing, and one-click seller contact</p>
     </td>
     <td width="50%">
       <img src="docs/images/BackgroundManagement.png" alt="UniMart Admin Console" />
-      <p align="center"><strong>Modular Admin Console</strong> — Role-guarded analytics charts, user ban revocation, and product/order/category tabs</p>
+      <p align="center"><strong>Modular Admin Console</strong> — Clean light workspace with role-guarded Recharts analytics, user ban revocation, and product/order/category tabs</p>
     </td>
   </tr>
 </table>
@@ -340,14 +340,14 @@ sequenceDiagram
 
 ## 💡 Engineering Highlights
 
-| Area                              | Problem Addressed                                                                              | Implemented Solution & Outcome                                                                                                                                                                                                                              |
-| --------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Shared Go `pkg/` + `go.work`**  | Telemetry, JWT auth, and MinIO clients duplicated across 3 Go services                         | Extracted shared `pkg/` module (`auth`, `metrics`, `objectstore`, `telemetry`) via `go.work` and local `replace` directives; removed 11 duplicate files while keeping isolated Docker builds (`GOWORK=off`)                                                 |
-| **Domain Store & Service Split**  | 48-method `store.Store` God interface and cross-domain logic in HTTP handlers                  | Split `store.Store` into 7 focused domain interfaces (`AuthStore`, `ProductStore`, `OrderStore`, etc.), extracted `service.OrderService`, and replaced all 58 hand-built `map[string]interface{}` responses with generated `contract.*` structs             |
-| **Query & Sync Optimization**     | Order list N+1 queries, unbounded list endpoints, full-table search scans                      | Batch pre-hydration (`hydrateOrders`) + SQL status filter & bounded pagination (`limit`/`offset`/`beforeId`); `search-sync` upgraded to `updated_at` watermark incremental sync + periodic full reconcile                                                   |
-| **Upload & Auth Hardening**       | Disguised uploads, spoofed proxy IPs, WS token leakage, banned user sessions                   | Magic-byte sniffing & object purge on failure, 1 MB JSON body guard, trusted-proxy rate limiting, immediate Redis user-ban revocation, single-use 30 s WS tickets with exponential backoff reconnect                                                        |
-| **Resilient Stream Worker**       | Crashed workers leaving orphaned PEL jobs and unbounded goroutines                             | Bounded concurrency pool (`IMAGE_WORKER_CONCURRENCY=4`), periodic `XAUTOCLAIM` recovery, `XPendingExt` retry tracking (`MAX_RETRIES=3`) to DLQ, graceful channel drain, `/health` & `/metrics`                                                              |
-| **Modern React SPA Architecture** | Raw `useEffect` fetch boilerplate, 39 blocking `alert`/`confirm` calls, 1,172-line `Admin.tsx` | Adopted **TanStack Query v5** (`queryKeys` + cache invalidation), global `ErrorBoundary` + context-free `notify`/`confirmAction` bus (`0` native alerts remaining), split `Admin` into 5 modular tabs, and wired `@unimart/shared` Zod schemas across forms |
+| Area                                 | Problem Addressed                                                                                                         | Implemented Solution & Outcome                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Shared Go `pkg/` + `go.work`**     | Telemetry, JWT auth, and MinIO clients duplicated across 3 Go services                                                    | Extracted shared `pkg/` module (`auth`, `metrics`, `objectstore`, `telemetry`) via `go.work` and local `replace` directives; removed 11 duplicate files while keeping isolated Docker builds (`GOWORK=off`)                                                                                                                                                              |
+| **Domain Store & Service Split**     | 48-method `store.Store` God interface and cross-domain logic in HTTP handlers                                             | Split `store.Store` into 7 focused domain interfaces (`AuthStore`, `ProductStore`, `OrderStore`, etc.), extracted `service.OrderService`, and replaced all 58 hand-built `map[string]interface{}` responses with generated `contract.*` structs                                                                                                                          |
+| **Query & Sync Optimization**        | Order list N+1 queries, unbounded list endpoints, full-table search scans                                                 | Batch pre-hydration (`hydrateOrders`) + SQL status filter & bounded pagination (`limit`/`offset`/`beforeId`); `search-sync` upgraded to `updated_at` watermark incremental sync + periodic full reconcile                                                                                                                                                                |
+| **Upload & Auth Hardening**          | Disguised uploads, spoofed proxy IPs, WS token leakage, banned user sessions                                              | Magic-byte sniffing & object purge on failure, 1 MB JSON body guard, trusted-proxy rate limiting, immediate Redis user-ban revocation, single-use 30 s WS tickets with exponential backoff reconnect                                                                                                                                                                     |
+| **Resilient Stream Worker**          | Crashed workers leaving orphaned PEL jobs and unbounded goroutines                                                        | Bounded concurrency pool (`IMAGE_WORKER_CONCURRENCY=4`), periodic `XAUTOCLAIM` recovery, `XPendingExt` retry tracking (`MAX_RETRIES=3`) to DLQ, graceful channel drain, `/health` & `/metrics`                                                                                                                                                                           |
+| **Modern React SPA & Design System** | Raw `useEffect` fetch boilerplate, 39 blocking `alert`/`confirm` calls, inconsistent page styling, 1,172-line `Admin.tsx` | Unified **Campus Blue** token system (`BrandLogo`, shared `Footer`, Storyset/Lottie visual cues, inline SVG image fallbacks, interactive Home Quick-Sell), **TanStack Query v5** (`queryKeys` + cache invalidation), global `ErrorBoundary` + `notify`/`confirmAction` bus (`0` native alerts), light-workspace 5-tab `Admin`, and `@unimart/shared` runtime Zod schemas |
 
 ---
 
@@ -367,14 +367,14 @@ Executed against the live Docker Compose stack through nginx (`BASE_URL=http://f
 
 ### Multi-Layer Automated Quality Gate
 
-| Layer                     | Tooling                                             | Verified Scope                                                                                                                |
-| ------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| **Go Modules (×4)**       | `gofmt` + `go vet` + `go test -race`                | `pkg`, `api` (with live PostgreSQL 16 `pgx` & migration integration tests), `realtime`, `worker`                              |
-| **Rust Codec Sidecar**    | `cargo test --locked`                               | AVIF (`ravif`) & WebP (`webp`) encoding pipeline and malformed-input handling                                                 |
-| **Frontend SPA**          | ESLint + `tsc` + Vitest + Testing Library           | **18 test files / 84 passing tests** (auth, HTTP refresh, `useChatSocket`, `ErrorBoundary`, `GlobalNotifyHost`, Admin, forms) |
-| **API & Event Contracts** | `openapi-typescript` + `node --test` + Ajv          | **21 / 21 contract tests** enforcing zero drift between OpenAPI, JSON Schema, generated Go/TS types, and Zod                  |
-| **Full-Stack Regression** | Docker Compose + Acceptance + Playwright + k6       | **52 / 52 acceptance checks** + **3 / 3 Playwright E2E specs** (two-browser WS ticket chat/recall) + k6 smoke & mixed race    |
-| **Security Pipeline**     | GitHub CodeQL + `npm audit` + `govulncheck` + Trivy | Static analysis (Go & TS), zero high prod npm advisories, Go vulnerability check across all 4 modules, filesystem scan        |
+| Layer                     | Tooling                                             | Verified Scope                                                                                                                                                |
+| ------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Go Modules (×4)**       | `gofmt` + `go vet` + `go test -race`                | `pkg`, `api` (with live PostgreSQL 16 `pgx` & migration integration tests), `realtime`, `worker`                                                              |
+| **Rust Codec Sidecar**    | `cargo test --locked`                               | AVIF (`ravif`) & WebP (`webp`) encoding pipeline and malformed-input handling                                                                                 |
+| **Frontend SPA**          | ESLint + `tsc` + Vitest + Testing Library           | **18 test files / 85 passing tests** (auth, HTTP refresh, `useChatSocket`, `ErrorBoundary`, `GlobalNotifyHost`, `UserProfile`, `Marketplace`, `Admin`, forms) |
+| **API & Event Contracts** | `openapi-typescript` + `node --test` + Ajv          | **21 / 21 contract tests** enforcing zero drift between OpenAPI, JSON Schema, generated Go/TS types, and Zod                                                  |
+| **Full-Stack Regression** | Docker Compose + Acceptance + Playwright + k6       | **52 / 52 acceptance checks** + **3 / 3 Playwright E2E specs** (two-browser WS ticket chat/recall) + k6 smoke & mixed race                                    |
+| **Security Pipeline**     | GitHub CodeQL + `npm audit` + `govulncheck` + Trivy | Static analysis (Go & TS), zero high prod npm advisories, Go vulnerability check across all 4 modules, filesystem scan                                        |
 
 ---
 
@@ -404,7 +404,7 @@ UniMart/
 ├── codec-rust/                 # Rust AVIF/WebP encoder sidecar
 ├── contracts/                  # OpenAPI 3.0.3 & Redis Stream event JSON Schema + contract tests
 ├── packages/shared/            # Shared Zod schemas, DTOs, and OpenAPI-generated TS types
-├── frontend/                   # React 18 + Vite SPA (TanStack Query, modular admin/, Vitest, nginx)
+├── frontend/                   # React 18 + Vite SPA (Campus Blue UI, TanStack Query, modular admin/, Vitest, nginx)
 ├── observability/              # Prometheus (4 targets), Grafana 12-panel dashboard, Tempo, Loki, OTel
 ├── perf/                       # k6 smoke & mixed workload / concurrent oversell scripts
 ├── e2e/                        # Playwright cross-browser & WebSocket smoke specs

@@ -60,11 +60,11 @@
   <tr>
     <td width="50%">
       <img src="docs/images/LoginPage.png" alt="UniMart 登录与注册" />
-      <p align="center"><strong>登录与注册</strong> — 校园实名认证入口、双 Token 无感刷新（内存 JWT + <code>httpOnly</code> Cookie）</p>
+      <p align="center"><strong>登录与注册</strong> — 分栏校园认证界面、Storyset 插画、运行时 Zod 校验与双 Token 无感刷新（内存 JWT + <code>httpOnly</code> Cookie）</p>
     </td>
     <td width="50%">
       <img src="docs/images/ProductList.png" alt="UniMart 商品集市" />
-      <p align="center"><strong>商品集市</strong> — 分类与价格区间筛选、分页加载以及 AVIF/WebP 图片内容协商</p>
+      <p align="center"><strong>商品集市</strong> — 左侧贴边插画筛选卡、分类与价格区间筛选、分页加载以及 AVIF/WebP 图片内容协商</p>
     </td>
   </tr>
   <tr>
@@ -74,7 +74,7 @@
     </td>
     <td width="50%">
       <img src="docs/images/ProductDetailPage.png" alt="UniMart 商品详情" />
-      <p align="center"><strong>商品详情页</strong> — TanStack Query 详情缓存、浏览量统计、收藏切换、卖家名片与一键沟通/下单</p>
+      <p align="center"><strong>商品详情页</strong> — 多图缩略图切换与分享复制、TanStack Query 详情缓存、浏览量统计、收藏切换、卖家名片与一键沟通/下单</p>
     </td>
   </tr>
 </table>
@@ -85,11 +85,11 @@
   <tr>
     <td width="50%">
       <img src="docs/images/PublishPage.png" alt="UniMart 发布闲置" />
-      <p align="center"><strong>发布闲置</strong> — 运行时 Zod 表单校验、MinIO 预签名直传、魔数检测与异步转码压缩</p>
+      <p align="center"><strong>发布闲置</strong> — 支持首页快捷预填标题、运行时 Zod 表单校验、MinIO 预签名直传、魔数检测与异步转码压缩</p>
     </td>
     <td width="50%">
       <img src="docs/images/ChatPage.png" alt="UniMart 实时聊天" />
-      <p align="center"><strong>站内实时聊天</strong> — 单次 Redis WS Ticket 建连、实时连接状态灯、2 分钟消息撤回与订单事件通知</p>
+      <p align="center"><strong>站内实时聊天</strong> — 单次 Redis WS Ticket 建连、响应式会话列表、实时连接状态灯、2 分钟消息撤回与订单事件通知</p>
     </td>
   </tr>
   <tr>
@@ -110,7 +110,7 @@
   <tr>
     <td width="50%">
       <img src="docs/images/OrderDetailPage.png" alt="UniMart 订单详情" />
-      <p align="center"><strong>订单详情与状态流转</strong> — 可视化进度条（<code>待交易 → 交易中 → 已完成</code>）、发货/确认收货与异常反馈</p>
+      <p align="center"><strong>订单详情与状态流转</strong> — 可视化进度条（<code>待交易 → 交易中 → 已完成</code>）、状态 Lottie 动效、发货/确认收货与异常反馈</p>
     </td>
     <td width="50%">
       <img src="docs/images/MyOrdersPage.png" alt="UniMart 我的订单" />
@@ -135,11 +135,11 @@
   <tr>
     <td width="50%">
       <img src="docs/images/UserProfilePage.png" alt="UniMart 个人主页" />
-      <p align="center"><strong>个人主页</strong> — 院系/年级/校区资料、信用分展示、在售与已卖出 Tab 切换及联系卖家入口</p>
+      <p align="center"><strong>个人主页</strong> — 院系/年级/校区资料、信用分展示、在售与已卖出 Tab 切换、本人资料稳定编辑及联系卖家入口</p>
     </td>
     <td width="50%">
       <img src="docs/images/BackgroundManagement.png" alt="UniMart 管理后台" />
-      <p align="center"><strong>模块化管理后台</strong> — 管理员鉴权、趋势看板图表、用户封禁实时踢线及商品/订单/分类独立 Tab 管理</p>
+      <p align="center"><strong>模块化管理后台</strong> — 浅色极简工作台、管理员鉴权、Recharts 趋势看板、用户封禁实时踢线及商品/订单/分类独立 Tab</p>
     </td>
   </tr>
 </table>
@@ -340,14 +340,14 @@ sequenceDiagram
 
 ## 💡 工程亮点与架构演进
 
-| 工程领域                     | 解决的真实痛点                                                          | 落地实现与可验证收益                                                                                                                                                                                        |
-| ---------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **共享 `pkg/` 与 `go.work`** | 遥测、JWT 认证、MinIO 客户端在 3 个 Go 服务间重复维护                   | 抽离统一 `pkg/` 模块（`auth`、`metrics`、`objectstore`、`telemetry`），移除 11 份重复源码；通过本地 `replace` 保持 Docker/CI 独立构建（`GOWORK=off`）                                                       |
-| **领域分层与强类型契约**     | 48 方法 God Interface、跨领域逻辑耦合在 Handler、手写 Map 响应          | 将 `store.Store` 拆分为 7 个领域接口，提炼 `service.OrderService`，将全部 58 处 `map[string]interface{}` 响应重构为 OpenAPI 生成的 `contract.*` 结构体                                                      |
-| **性能治理与增量同步**       | 订单列表 N+1 查询、无界列表分页、全表周期扫描同步 Meilisearch           | `hydrateOrders` 批量预加载 + SQL 状态过滤与有界分页（`limit`/`offset`/`beforeId`）；`search-sync` 升级为 `updated_at` 增量水位线同步 + 定期全量对账                                                         |
-| **纵深安全加固**             | 伪装图片上传、伪造代理 IP 绕过限流、WS Token 泄露、封禁延迟生效         | 上传魔数校验与脏文件自动清理、1 MB JSON 体积护栏、可信代理感知限流、封禁即时写入 Redis 吊销并踢出 WS、30s 单次 WS Ticket + 指数退避重连                                                                     |
-| **高可靠异步 Worker**        | 进程崩溃导致 Redis Stream PEL 悬挂消息、无界并发打满 CPU                | 有界并发池（`IMAGE_WORKER_CONCURRENCY=4`）、定时 `XAUTOCLAIM` 恢复、`XPendingExt` 计数重试（`MAX_RETRIES=3`）后入 DLQ、优雅关闭排空与 `/health`/`/metrics`                                                  |
-| **前端架构现代化**           | 手写 `useEffect` 缓存缺失、39 处阻塞 `alert`/`confirm`、千行 Admin 文件 | 接入 **TanStack Query v5**（统一 `queryKeys` 与失效刷新）、全局 `ErrorBoundary` + 无 Context 通知/确认总线（原生弹窗归零）、`Admin.tsx` 拆分为 5 个独立 Tab、全面启用 `@unimart/shared` 运行时 Zod 表单校验 |
+| 工程领域                     | 解决的真实痛点                                                                          | 落地实现与可验证收益                                                                                                                                                                                                                                                                             |
+| ---------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **共享 `pkg/` 与 `go.work`** | 遥测、JWT 认证、MinIO 客户端在 3 个 Go 服务间重复维护                                   | 抽离统一 `pkg/` 模块（`auth`、`metrics`、`objectstore`、`telemetry`），移除 11 份重复源码；通过本地 `replace` 保持 Docker/CI 独立构建（`GOWORK=off`）                                                                                                                                            |
+| **领域分层与强类型契约**     | 48 方法 God Interface、跨领域逻辑耦合在 Handler、手写 Map 响应                          | 将 `store.Store` 拆分为 7 个领域接口，提炼 `service.OrderService`，将全部 58 处 `map[string]interface{}` 响应重构为 OpenAPI 生成的 `contract.*` 结构体                                                                                                                                           |
+| **性能治理与增量同步**       | 订单列表 N+1 查询、无界列表分页、全表周期扫描同步 Meilisearch                           | `hydrateOrders` 批量预加载 + SQL 状态过滤与有界分页（`limit`/`offset`/`beforeId`）；`search-sync` 升级为 `updated_at` 增量水位线同步 + 定期全量对账                                                                                                                                              |
+| **纵深安全加固**             | 伪装图片上传、伪造代理 IP 绕过限流、WS Token 泄露、封禁延迟生效                         | 上传魔数校验与脏文件自动清理、1 MB JSON 体积护栏、可信代理感知限流、封禁即时写入 Redis 吊销并踢出 WS、30s 单次 WS Ticket + 指数退避重连                                                                                                                                                          |
+| **高可靠异步 Worker**        | 进程崩溃导致 Redis Stream PEL 悬挂消息、无界并发打满 CPU                                | 有界并发池（`IMAGE_WORKER_CONCURRENCY=4`）、定时 `XAUTOCLAIM` 恢复、`XPendingExt` 计数重试（`MAX_RETRIES=3`）后入 DLQ、优雅关闭排空与 `/health`/`/metrics`                                                                                                                                       |
+| **前端架构与视觉体系重构**   | 手写 `useEffect` 缓存缺失、39 处阻塞 `alert`/`confirm`、各页视觉不统一、千行 Admin 文件 | 建立统一**校园蓝设计 Token 体系**（自定义 `BrandLogo`/SVG Favicon、共享 `Footer`、Storyset/Lottie 视觉语言、内联 SVG 断图兜底、首页互动速卖卡片），接入 **TanStack Query v5**、全局 `ErrorBoundary` + 通知/确认总线（原生弹窗归零）、浅色极简 5 Tab `Admin` 与 `@unimart/shared` 运行时 Zod 校验 |
 
 ---
 
@@ -367,13 +367,13 @@ sequenceDiagram
 
 ### 五层自动化质量与安全门禁
 
-| 门禁层级               | 工具链                                                      | 验证覆盖面                                                                                                  |
-| ---------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Go 多模块（×4）**    | `gofmt` + `go vet` + `go test -race`                        | `pkg`、`api`（含 PostgreSQL 16 实库事务防超卖与迁移集成测试）、`realtime`、`worker`                         |
-| **Rust 编解码侧车**    | `cargo test --locked`                                       | AVIF（`ravif`）与 WebP（`webp`）编码管线及异常输入安全防护                                                  |
-| **前端单测与构建**     | ESLint + `tsc` + Vitest + Testing Library                   | **18 个测试文件 / 84 项用例**（鉴权刷新、`useChatSocket`、`ErrorBoundary`、`GlobalNotifyHost`、后台与表单） |
-| **跨语言契约校验**     | `openapi-typescript` + `node --test` + Ajv                  | **21 / 21 契约测试**，确保 OpenAPI、JSON Schema、Go/TS 生成类型与 Zod 零漂移                                |
-| **整栈回归与安全扫描** | Docker Compose + Playwright + k6 + CodeQL/govulncheck/Trivy | **52 / 52 项 Docker 验收** + **3 / 3 Playwright E2E**（双端 WS Ticket 实时收发/撤回）+ 零高危依赖漏洞       |
+| 门禁层级               | 工具链                                                      | 验证覆盖面                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| **Go 多模块（×4）**    | `gofmt` + `go vet` + `go test -race`                        | `pkg`、`api`（含 PostgreSQL 16 实库事务防超卖与迁移集成测试）、`realtime`、`worker`                                                       |
+| **Rust 编解码侧车**    | `cargo test --locked`                                       | AVIF（`ravif`）与 WebP（`webp`）编码管线及异常输入安全防护                                                                                |
+| **前端单测与构建**     | ESLint + `tsc` + Vitest + Testing Library                   | **18 个测试文件 / 85 项用例**（鉴权刷新、`useChatSocket`、`ErrorBoundary`、`GlobalNotifyHost`、`UserProfile`、`Marketplace`、后台与表单） |
+| **跨语言契约校验**     | `openapi-typescript` + `node --test` + Ajv                  | **21 / 21 契约测试**，确保 OpenAPI、JSON Schema、Go/TS 生成类型与 Zod 零漂移                                                              |
+| **整栈回归与安全扫描** | Docker Compose + Playwright + k6 + CodeQL/govulncheck/Trivy | **52 / 52 项 Docker 验收** + **3 / 3 Playwright E2E**（双端 WS Ticket 实时收发/撤回）+ 零高危依赖漏洞                                     |
 
 ---
 
@@ -403,7 +403,7 @@ UniMart/
 ├── codec-rust/                 # Rust AVIF/WebP 编码侧车
 ├── contracts/                  # OpenAPI 3.0.3 与 Redis Streams 事件 JSON Schema 及契约测试
 ├── packages/shared/            # 共享 Zod Schema、DTO 与 OpenAPI 生成的 TS 类型
-├── frontend/                   # React 18 + Vite SPA（TanStack Query、模块化 admin/、Vitest、nginx）
+├── frontend/                   # React 18 + Vite SPA（校园蓝 UI 体系、TanStack Query、模块化 admin/、Vitest、nginx）
 ├── observability/              # Prometheus（4 目标）、Grafana 12 面板配置、Tempo、Loki、OTel
 ├── perf/                       # k6 冒烟与混合负载 / 并发防超卖压测脚本
 ├── e2e/                        # Playwright 浏览器与实时 WebSocket 端到端用例
