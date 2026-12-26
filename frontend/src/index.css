@@ -2,15 +2,97 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * UniMart Design System — 清透现代校园蓝
+ * Crisp cool-white canvas + pure white surfaces + deep slate ink + vibrant campus blue accent
+ */
 @layer base {
+  :root {
+    color-scheme: light;
+
+    /* Clean cool-neutral surfaces */
+    --surface-canvas: 248 250 252; /* #F8FAFC */
+    --surface-sand: 241 245 249; /* #F1F5F9 */
+    --surface-card: 255 255 255; /* #FFFFFF */
+
+    /* Crisp hairline borders */
+    --border-subtle: 226 232 240; /* #E2E8F0 */
+    --border-strong: 203 213 225; /* #CBD5E1 */
+
+    /* Deep slate typography */
+    --ink-primary: 15 23 42; /* #0F172A */
+    --ink-secondary: 71 85 105; /* #475569 */
+    --ink-muted: 100 116 139; /* #64748B */
+    --ink-faint: 148 163 184; /* #94A3B8 */
+
+    /* Signature Vibrant Campus Blue */
+    --accent-50: 239 246 255; /* #EFF6FF */
+    --accent-100: 219 234 254; /* #DBEAFE */
+    --accent-200: 191 219 254; /* #BFDBFE */
+    --accent-300: 147 197 253; /* #93C5FD */
+    --accent-400: 96 165 250; /* #60A5FA */
+    --accent-500: 37 99 235; /* #2563EB */
+    --accent-600: 29 78 216; /* #1D4ED8 */
+    --accent-700: 30 64 175; /* #1E40AF */
+    --accent-800: 30 58 138; /* #1E3A8A */
+    --accent-900: 23 37 84; /* #172554 */
+
+    /* Sky / Cyan complementary accent (harmonizes with Storyset SVGs) */
+    --campus-50: 240 249 255; /* #F0F9FF */
+    --campus-100: 224 242 254; /* #E0F2FE */
+    --campus-500: 14 165 233; /* #0EA5E9 */
+    --campus-600: 2 132 199; /* #0284C7 */
+    --campus-700: 3 105 161; /* #0369A1 */
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    @apply bg-canvas text-ink antialiased selection:bg-accent-100 selection:text-accent-800;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 }
 
-/* 自定义滚动条 */
+@layer components {
+  .um-card {
+    @apply bg-surface border border-line rounded-2xl shadow-card;
+  }
+
+  .um-input {
+    @apply w-full bg-canvas border border-line rounded-xl text-sm text-ink placeholder:text-ink-faint
+      focus:bg-surface focus:border-accent-500 focus:ring-4 focus:ring-accent-500/10 outline-none transition-all;
+  }
+
+  .um-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 bg-ink text-white font-medium rounded-full
+      hover:bg-slate-800 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .um-btn-accent {
+    @apply inline-flex items-center justify-center gap-2 bg-accent-500 text-white font-semibold rounded-full
+      hover:bg-accent-600 active:scale-[0.98] transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .um-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 bg-surface text-ink border border-line font-medium rounded-full
+      hover:bg-sand hover:border-line-strong active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+}
+
+/* Subtle clean architectural dot/grid background */
+.editorial-grid {
+  background-image:
+    linear-gradient(to right, rgba(37, 99, 235, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(37, 99, 235, 0.035) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* Crisp minimal scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -19,60 +101,67 @@
 
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
-  border-radius: 4px;
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
 }
 
-/* 玻璃拟态效果 */
+/* Frosted light glass */
 .glass {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
 }
 
 .glass-dark {
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(15, 23, 42, 0.78);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* 隐藏滚动条但仍可滚动 */
+/* Hide scrollbars cleanly */
 .no-scrollbar {
-  -ms-overflow-style: none; /* IE and Edge */
-  scrollbar-width: none; /* Firefox */
-}
-
-/* 悬浮菜单项动画效果 */
-.menu-item-float {
-  position: relative;
-  transform: translateX(0);
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.menu-item-float::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 0.75rem;
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(99, 102, 241, 0.05) 100%);
-  opacity: 0;
-  transition: opacity 0.25s ease-out;
-  pointer-events: none;
-}
-
-.menu-item-float:hover {
-  transform: translateX(4px);
-}
-
-.menu-item-float:hover::before {
-  opacity: 1;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 .no-scrollbar::-webkit-scrollbar {
-  display: none; /* Chrome, Safari, Opera */
+  display: none;
+}
+
+/* Smooth hover slide for popover menu items */
+.menu-item-float {
+  position: relative;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.menu-item-float:hover {
+  transform: translateX(2px);
+}
+
+/* rc-slider clean blue overrides */
+.rc-slider-mark-text {
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+
+.rc-slider-mark-text-active {
+  color: #1d4ed8 !important;
+  font-weight: 600 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float,
+  .animate-pulse-slow {
+    animation: none;
+  }
 }

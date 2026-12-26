@@ -1,107 +1,90 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Search } from '@icon-park/react';
 import LazyLottie from './LazyLottie';
 import shoppingCartAnimation from '../assets/shopping-cart.json';
 import mobileEarnAnimation from '../assets/men-using-mobile-and-earn-money.json';
 
-// 首页顶部 Hero 区域：品牌标语 + CTA 按钮 + Lottie 动画装饰
+// 首页顶部 Hero 区域：聚焦主标题 + 单一探索 CTA + 左右 Lottie 动画
 const Hero: React.FC = () => {
   return (
-    <section className="relative pt-32 pb-20 lg:pt-48 lg:pb-32 overflow-hidden">
-      {/* 背景渐变光斑装饰 */}
-      <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[1000px] h-[1000px] bg-blue-100/50 rounded-full blur-3xl opacity-60 animate-pulse-slow"></div>
-        <div className="absolute top-0 right-0 w-[800px] h-[800px] bg-cyan-100/40 rounded-full blur-3xl opacity-50 translate-x-1/3 -translate-y-1/4"></div>
-        <div className="absolute bottom-0 left-0 w-[600px] h-[600px] bg-indigo-100/40 rounded-full blur-3xl opacity-40 -translate-x-1/4 translate-y-1/4"></div>
+    <section className="relative pt-28 pb-16 lg:pt-32 lg:pb-20 overflow-hidden editorial-grid border-b border-line">
+      {/* 清透蓝天光晕背景 */}
+      <div className="absolute inset-0 -z-10 pointer-events-none overflow-hidden">
+        <div className="absolute -top-28 left-1/2 -translate-x-1/2 w-[920px] h-[520px] rounded-full bg-accent-200/45 blur-3xl" />
+        <div className="absolute top-12 right-0 w-[460px] h-[460px] rounded-full bg-campus-100/70 blur-3xl translate-x-1/4" />
+        <div className="absolute bottom-0 left-0 w-[420px] h-[420px] rounded-full bg-accent-100/50 blur-3xl -translate-x-1/4" />
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
-        {/* 左侧购物车动画 */}
-        <motion.div
-          initial={{ opacity: 0, x: -30 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.8, delay: 0.4 }}
-          className="absolute left-0 top-1/2 -translate-y-1/2 hidden xl:block"
-        >
-          <div className="w-[200px] h-[200px]">
-            <LazyLottie 
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative lg:min-h-[340px] flex items-center justify-center">
+        {/* 左侧购物车 Lottie 动画（外层普通 div 负责垂直居中，1024px 起即可展示） */}
+        <div className="absolute left-2 xl:left-4 top-1/2 -translate-y-1/2 hidden lg:block pointer-events-none">
+          <motion.div
+            initial={{ opacity: 0.9, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.45 }}
+            className="w-[165px] h-[165px] xl:w-[210px] xl:h-[210px]"
+          >
+            <LazyLottie
               animationData={shoppingCartAnimation}
               loop={true}
-              className="w-full h-full drop-shadow-lg"
+              className="w-full h-full drop-shadow-md"
             />
-          </div>
-        </motion.div>
+          </motion.div>
+        </div>
 
-        {/* 右侧手机赚钱动画 */}
-        <motion.div
-          initial={{ opacity: 0, x: 30 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.8, delay: 0.5 }}
-          className="absolute right-0 top-1/2 -translate-y-1/2 hidden xl:block"
-        >
-          <div className="w-[350px] h-[350px]">
-            <LazyLottie 
+        {/* 右侧校园交易 Lottie 动画（外层普通 div 负责垂直居中，1024px 起完整展示） */}
+        <div className="absolute right-0 xl:right-2 top-1/2 -translate-y-1/2 hidden lg:block pointer-events-none">
+          <motion.div
+            initial={{ opacity: 0.9, x: 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.45 }}
+            className="w-[235px] h-[235px] xl:w-[325px] xl:h-[325px]"
+          >
+            <LazyLottie
               animationData={mobileEarnAnimation}
               loop={true}
-              className="w-full h-full drop-shadow-lg"
+              className="w-full h-full drop-shadow-md"
             />
-          </div>
-        </motion.div>
-
-        <div className="text-center max-w-3xl mx-auto">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-2 bg-blue-50 text-blue-700 px-4 py-1.5 rounded-full text-sm font-medium mb-8 border border-blue-100 shadow-sm"
-          >
-            <Sparkles size={16} />
-            <span>校园安全交易首选平台</span>
           </motion.div>
-          
+        </div>
+
+        {/* 居中品牌主内容 */}
+        <div className="text-center max-w-lg xl:max-w-2xl mx-auto relative z-10 space-y-6">
           <motion.h1
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0.9, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.1 }}
-            className="text-5xl lg:text-7xl font-bold tracking-tight text-slate-900 mb-6 leading-tight"
+            transition={{ duration: 0.25 }}
+            className="text-4xl sm:text-5xl xl:text-[58px] font-extrabold tracking-tight text-ink leading-[1.12]"
           >
             让闲置好物
-            <span className="block text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-cyan-500 mt-2">
+            <span className="block mt-2 text-transparent bg-clip-text bg-gradient-to-r from-accent-600 via-accent-500 to-campus-500">
               在校园里流动起来
             </span>
           </motion.h1>
-          
+
           <motion.p
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0.9, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.2 }}
-            className="text-xl text-slate-600 mb-10 max-w-2xl mx-auto leading-relaxed"
+            transition={{ duration: 0.25 }}
+            className="text-base sm:text-lg text-ink-secondary max-w-md xl:max-w-xl mx-auto leading-relaxed"
           >
-            连接全校师生，打造最安全、便捷的二手交易社区。
-            <br className="hidden sm:block" />
-            书籍教材、数码产品、生活好物，一站式搞定。
+            连接全校师生，打造安全、便捷的二手交易社区。书籍教材、数码装备、宿舍好物，当面验货一站式搞定。
           </motion.p>
-          
+
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0.9, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4"
+            transition={{ duration: 0.25 }}
+            className="pt-2"
           >
-            <Link to="/market" className="w-full sm:w-auto">
-              <button className="w-full sm:w-auto px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-full font-semibold shadow-lg shadow-blue-500/30 transition-all hover:scale-105 flex items-center justify-center gap-2 group">
-                立即开始探索
-                <Search
-                  theme="outline"
-                  size="30"
-                  fill="#ffffff"
-                  strokeLinecap="square"
-                  className="group-hover:translate-x-1 transition-transform"
-                />
-              </button>
+            <Link
+              to="/market"
+              className="inline-flex items-center gap-2 px-8 py-3.5 bg-gradient-to-r from-accent-600 to-accent-500 hover:from-accent-700 hover:to-accent-600 text-white rounded-full text-sm font-semibold shadow-lg shadow-accent-500/25 transition-all active:scale-[0.98] group"
+            >
+              立即开始探索
+              <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
             </Link>
           </motion.div>
         </div>

@@ -36,32 +36,34 @@ const GlobalNotifyHost: React.FC = () => {
       />
       {pendingConfirm && (
         <div
-          className="fixed inset-0 z-[10000] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[10000] bg-ink/45 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => handleCloseConfirm(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-6"
+            className="w-full max-w-md bg-surface border border-line rounded-3xl shadow-modal p-6 sm:p-7"
             onClick={(event) => event.stopPropagation()}
           >
-            <h3 className="text-lg font-bold text-slate-900 mb-2">{pendingConfirm.title}</h3>
-            <p className="text-sm text-slate-600 mb-6">{pendingConfirm.description}</p>
+            <h3 className="text-lg font-bold text-ink mb-2">{pendingConfirm.title}</h3>
+            <p className="text-sm text-ink-secondary leading-relaxed mb-6">
+              {pendingConfirm.description}
+            </p>
             <div className="flex gap-3">
               <button
                 type="button"
                 onClick={() => handleCloseConfirm(false)}
-                className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors"
+                className="flex-1 py-2.5 bg-sand hover:bg-slate-200/80 text-ink rounded-full text-sm font-medium transition-colors"
               >
                 {pendingConfirm.cancelText ?? '取消'}
               </button>
               <button
                 type="button"
                 onClick={() => handleCloseConfirm(true)}
-                className={`flex-1 py-2.5 text-white rounded-xl font-medium transition-colors ${
+                className={`flex-1 py-2.5 text-white rounded-full text-sm font-semibold transition-colors ${
                   pendingConfirm.tone === 'danger'
-                    ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-blue-600 hover:bg-blue-700'
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-ink hover:bg-slate-800'
                 }`}
               >
                 {pendingConfirm.confirmText ?? '确认'}

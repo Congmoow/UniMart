@@ -1,6 +1,19 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, Lock, Mail, ArrowRight, X, KeyRound, ArrowLeft, Phone } from 'lucide-react';
+import {
+  User,
+  Lock,
+  Mail,
+  ArrowRight,
+  X,
+  KeyRound,
+  ArrowLeft,
+  Phone,
+  ShieldCheck,
+  MapPin,
+  MessageCircle,
+} from 'lucide-react';
+import BrandLogo from './BrandLogo';
 import { loginSchema, registerSchema } from '@unimart/shared';
 import { authApi } from '../api';
 import { setAuthSession } from '../lib/auth';
@@ -170,36 +183,44 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
         exit={{ opacity: 0 }}
         className="fixed inset-0 z-[60] flex items-center justify-center p-4"
       >
-        <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
+        <div className="absolute inset-0 bg-ink/45 backdrop-blur-sm" onClick={onClose} />
 
         <motion.div
-          initial={{ scale: 0.9, opacity: 0, y: 20 }}
+          initial={{ scale: 0.94, opacity: 0, y: 16 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row relative z-10"
+          exit={{ scale: 0.94, opacity: 0, y: 16 }}
+          className="w-full max-w-4xl bg-accent-600 rounded-3xl shadow-modal overflow-hidden flex flex-col md:flex-row relative z-10"
         >
           <button
+            type="button"
+            aria-label="关闭弹窗"
             onClick={onClose}
-            className="absolute top-4 right-4 z-20 p-2 bg-black/5 hover:bg-black/10 rounded-full transition-colors md:text-white md:bg-white/10 md:hover:bg-white/20"
+            className="absolute top-4 right-4 z-20 w-9 h-9 flex items-center justify-center bg-canvas hover:bg-sand text-ink-secondary hover:text-ink rounded-full border border-line transition-colors"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
 
-          <div className="md:w-1/2 bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-400 p-8 md:p-10 text-white flex flex-col relative overflow-hidden min-h-[480px]">
-            <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -translate-y-1/2 translate-x-1/2" />
-            <div className="absolute bottom-0 left-0 w-48 h-48 bg-white/5 rounded-full translate-y-1/3 -translate-x-1/3" />
+          {/* Left Modern Campus Blue Illustration Panel */}
+          <div className="md:w-[45%] bg-gradient-to-br from-accent-600 via-accent-500 to-campus-500 p-8 md:p-9 text-white flex flex-col justify-between relative overflow-hidden min-h-[280px] md:min-h-[520px]">
+            <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-white/10 blur-2xl pointer-events-none" />
+            <div className="absolute -bottom-20 -left-16 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none" />
 
-            <div className="relative z-10 flex-1 flex items-center justify-center py-4">
+            <div className="relative z-10 flex items-center gap-2.5">
+              <BrandLogo size={36} variant="glass" />
+              <span className="text-lg font-bold tracking-tight">UniMart</span>
+            </div>
+
+            <div className="relative z-10 flex-1 flex items-center justify-center py-3">
               <motion.div
-                initial={{ opacity: 0, scale: 0.8 }}
+                initial={{ opacity: 0.9, scale: 0.94 }}
                 animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.6, ease: 'easeOut' }}
-                className="w-full max-w-[420px]"
+                transition={{ duration: 0.4, ease: 'easeOut' }}
+                className="w-full max-w-[300px]"
               >
                 <img
                   src={happyStudent}
                   alt="校园快乐学生插画"
-                  className="w-full h-auto drop-shadow-2xl"
+                  className="w-full h-auto drop-shadow-xl"
                 />
               </motion.div>
             </div>
@@ -207,19 +228,19 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
             <div className="relative z-10 space-y-2">
               <motion.h2
                 key={mode}
-                initial={{ opacity: 0, y: 10 }}
+                initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4 }}
-                className="text-2xl font-bold leading-tight"
+                transition={{ duration: 0.3 }}
+                className="text-2xl font-bold leading-snug tracking-tight"
               >
-                {isForgot ? '找回密码' : isLogin ? '欢迎回来，同学！' : '加入我们'}
+                {isForgot ? '找回你的账号' : isLogin ? '欢迎回来，同学！' : '加入校园集市'}
               </motion.h2>
               <motion.p
                 key={`${mode}-desc`}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                transition={{ duration: 0.4, delay: 0.1 }}
-                className="text-blue-100 text-sm leading-relaxed"
+                transition={{ duration: 0.3, delay: 0.05 }}
+                className="text-accent-100 text-sm leading-relaxed"
               >
                 {isForgot
                   ? '当前暂不支持未登录自助重置密码。'
@@ -227,50 +248,64 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                     ? '登录你的校园账号，发现闲置好物'
                     : '一分钟完成认证，开启交易之旅'}
               </motion.p>
+              <div className="hidden md:flex flex-wrap gap-2 pt-2 text-xs text-white/90">
+                <span className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-1 rounded-full backdrop-blur-sm">
+                  <ShieldCheck size={12} /> 实名认证
+                </span>
+                <span className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-1 rounded-full backdrop-blur-sm">
+                  <MapPin size={12} /> 校内自提
+                </span>
+                <span className="inline-flex items-center gap-1 bg-white/15 px-2.5 py-1 rounded-full backdrop-blur-sm">
+                  <MessageCircle size={12} /> 即时直聊
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="md:w-1/2 p-8 md:p-12 bg-white">
+          {/* Right Form Panel */}
+          <div className="md:w-[56%] p-7 sm:p-10 md:p-12 bg-surface">
             <div className="h-full flex flex-col justify-center">
               {isForgot && (
                 <button
                   type="button"
                   onClick={() => switchMode('login')}
-                  className="flex items-center gap-1 text-slate-500 hover:text-slate-700 text-sm mb-4 transition-colors"
+                  className="inline-flex items-center gap-1.5 text-ink-secondary hover:text-ink text-xs font-medium mb-4 transition-colors w-fit"
                 >
-                  <ArrowLeft size={16} />
+                  <ArrowLeft size={15} />
                   返回登录
                 </button>
               )}
 
-              <h3 className="text-2xl font-bold text-slate-900 mb-1">
+              <h3 className="text-2xl font-bold text-ink tracking-tight mb-1">
                 {isForgot ? '重置密码' : isLogin ? '账号登录' : '创建账号'}
               </h3>
-              <p className="text-slate-500 text-sm mb-8">
+              <p className="text-ink-muted text-sm mb-7">
                 {isForgot
                   ? '请先联系管理员，或登录后在个人中心修改密码。'
                   : isLogin
-                    ? '使用学号或手机号登录'
-                    : '请填写真实信息以便通过认证'}
+                    ? '使用学号或手机号登录 UniMart'
+                    : '请填写真实校园信息以方便交易联系'}
               </p>
 
               {error && (
-                <div className="mb-4 p-3 bg-red-50 text-red-500 text-sm rounded-lg">{error}</div>
+                <div className="mb-4 px-3.5 py-2.5 bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-medium rounded-xl">
+                  {error}
+                </div>
               )}
 
               {success && (
-                <div className="mb-4 p-3 bg-green-50 text-green-600 text-sm rounded-lg">
+                <div className="mb-4 px-3.5 py-2.5 bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-medium rounded-xl">
                   {success}
                 </div>
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 {mode === 'register' && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 ml-1">姓名</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-ink-secondary ml-0.5">姓名</label>
                     <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                        <User size={18} />
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-faint">
+                        <User size={16} />
                       </div>
                       <input
                         type="text"
@@ -278,18 +313,20 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                         value={formData.name}
                         onChange={handleInputChange}
                         placeholder="请输入真实姓名"
-                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                        className="um-input pl-10 pr-4 py-2.5"
                       />
                     </div>
                   </div>
                 )}
 
                 {isLogin ? (
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 ml-1">学号 / 手机号</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-ink-secondary ml-0.5">
+                      学号 / 手机号
+                    </label>
                     <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                        <Mail size={18} />
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-faint">
+                        <Mail size={16} />
                       </div>
                       <input
                         type="text"
@@ -297,16 +334,16 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                         value={formData.studentId}
                         onChange={handleInputChange}
                         placeholder="请输入学号或手机号"
-                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                        className="um-input pl-10 pr-4 py-2.5"
                       />
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 ml-1">学号</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-ink-secondary ml-0.5">学号</label>
                     <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                        <Mail size={18} />
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-faint">
+                        <Mail size={16} />
                       </div>
                       <input
                         type="text"
@@ -314,18 +351,18 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                         value={formData.studentId}
                         onChange={handleInputChange}
                         placeholder={isForgot ? '请输入注册时的学号' : '如：2023b46037'}
-                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                        className="um-input pl-10 pr-4 py-2.5"
                       />
                     </div>
                   </div>
                 )}
 
                 {(mode === 'register' || isForgot) && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 ml-1">手机号</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-ink-secondary ml-0.5">手机号</label>
                     <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                        <Phone size={18} />
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-faint">
+                        <Phone size={16} />
                       </div>
                       <input
                         type="text"
@@ -333,18 +370,18 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                         value={formData.phone}
                         onChange={handleInputChange}
                         placeholder={isForgot ? '请输入注册时的手机号' : '用于接收通知'}
-                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                        className="um-input pl-10 pr-4 py-2.5"
                       />
                     </div>
                   </div>
                 )}
 
                 {!isForgot && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-slate-700 ml-1">密码</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-ink-secondary ml-0.5">密码</label>
                     <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                        <Lock size={18} />
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-faint">
+                        <Lock size={16} />
                       </div>
                       <input
                         type="password"
@@ -352,7 +389,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                         value={formData.password}
                         onChange={handleInputChange}
                         placeholder="请输入密码"
-                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                        className="um-input pl-10 pr-4 py-2.5"
                       />
                     </div>
                   </div>
@@ -360,11 +397,13 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
 
                 {isForgot && (
                   <>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-slate-700 ml-1">新密码</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-ink-secondary ml-0.5">
+                        新密码
+                      </label>
                       <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                          <KeyRound size={18} />
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-faint">
+                          <KeyRound size={16} />
                         </div>
                         <input
                           type="password"
@@ -372,15 +411,17 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                           value={formData.newPassword}
                           onChange={handleInputChange}
                           placeholder="请输入新密码（至少6位）"
-                          className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                          className="um-input pl-10 pr-4 py-2.5"
                         />
                       </div>
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-slate-700 ml-1">确认新密码</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-ink-secondary ml-0.5">
+                        确认新密码
+                      </label>
                       <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                          <Lock size={18} />
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-faint">
+                          <Lock size={16} />
                         </div>
                         <input
                           type="password"
@@ -388,7 +429,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                           value={formData.confirmPassword}
                           onChange={handleInputChange}
                           placeholder="请再次输入新密码"
-                          className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all outline-none text-sm"
+                          className="um-input pl-10 pr-4 py-2.5"
                         />
                       </div>
                     </div>
@@ -400,7 +441,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                     <button
                       type="button"
                       onClick={() => switchMode('forgot')}
-                      className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                      className="text-xs text-ink-secondary hover:text-accent-600 font-medium transition-colors"
                     >
                       忘记密码？
                     </button>
@@ -410,20 +451,21 @@ const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }
                 <button
                   type="submit"
                   disabled={loading || !!success}
-                  className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-lg shadow-blue-500/30 transition-all transform active:scale-95 flex items-center justify-center gap-2 mt-4 disabled:opacity-70 disabled:cursor-not-allowed"
+                  className="w-full py-3 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 mt-3 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {loading ? '处理中...' : isForgot ? '重置密码' : isLogin ? '登录' : '立即注册'}
-                  {!loading && <ArrowRight size={18} />}
+                  {!loading && <ArrowRight size={16} />}
                 </button>
               </form>
 
               {!isForgot && (
-                <div className="mt-8 text-center">
-                  <p className="text-sm text-slate-500">
+                <div className="mt-7 text-center">
+                  <p className="text-sm text-ink-muted">
                     {isLogin ? '还没有账号？' : '已有账号？'}
                     <button
+                      type="button"
                       onClick={() => switchMode(isLogin ? 'register' : 'login')}
-                      className="ml-1 text-blue-600 font-bold hover:underline focus:outline-none"
+                      className="ml-1.5 text-ink font-semibold hover:text-accent-600 underline underline-offset-4 focus:outline-none transition-colors"
                     >
                       {isLogin ? '去注册' : '去登录'}
                     </button>
