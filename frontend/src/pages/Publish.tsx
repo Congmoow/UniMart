@@ -1,11 +1,11 @@
 ﻿import { useState, useRef, useEffect, FC, ChangeEvent, FormEvent } from 'react';
 import Navbar from '../components/Navbar';
+import Footer from '../components/Footer';
 import AuthModal from '../components/AuthModal';
 import { motion } from 'framer-motion';
+import { Upload, X, MapPin, ChevronDown, RotateCcw, ArrowUpRight, ImagePlus } from 'lucide-react';
 import LazyLottie from '../components/LazyLottie';
 import paperplaneAnimation from '../assets/Paperplane.json';
-import { Upload, X, DollarSign, MapPin, ChevronDown } from 'lucide-react';
-import { FolderUpload, Clear } from '@icon-park/react';
 import { useNavigate } from 'react-router-dom';
 import { productApi, fileApi } from '../api';
 import { isAuthenticated } from '../lib/auth';
@@ -31,7 +31,11 @@ interface ImageItem {
 const Publish: FC = () => {
   const [images, setImages] = useState<ImageItem[]>([]);
   const [category, setCategory] = useState<string>('');
-  const [title, setTitle] = useState<string>('');
+  const [title, setTitle] = useState<string>(() =>
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('title') || ''
+      : '',
+  );
   const [description, setDescription] = useState<string>('');
   const [price, setPrice] = useState<string>('');
   const [originalPrice, setOriginalPrice] = useState<string>('');
@@ -206,7 +210,7 @@ const Publish: FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-white pb-20">
+    <div className="min-h-screen bg-canvas flex flex-col">
       <Navbar />
 
       <AuthModal
@@ -215,59 +219,73 @@ const Publish: FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <div className="pt-32 max-w-3xl mx-auto px-4 sm:px-6">
+      <main className="flex-1 pt-28 pb-20 max-w-3xl w-full mx-auto px-4 sm:px-6">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0.9, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white/80 backdrop-blur-xl rounded-3xl shadow-xl border border-white/50 overflow-visible relative"
+          className="mb-7 flex items-center justify-between gap-4"
         >
-          <div className="p-8 border-b border-slate-100/50 flex items-center justify-between gap-6 bg-gradient-to-r from-blue-50/50 to-transparent">
-            <div>
-              <h1 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-700 to-indigo-600">
-                发布闲置
-              </h1>
-              <p className="text-slate-500 mt-1">填写物品信息，快速回血</p>
-            </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 mb-1">
+              List an Item
+            </p>
+            <h1 className="text-3xl font-bold tracking-tight text-ink">发布闲置</h1>
+            <p className="text-sm text-ink-secondary mt-1.5">
+              清晰的照片与真实描述，能让好物更快遇到下一位主人。
+            </p>
           </div>
+          <div className="hidden sm:block w-36 h-28 shrink-0 -my-3 pointer-events-none">
+            <LazyLottie animationData={paperplaneAnimation} loop={true} className="w-full h-full" />
+          </div>
+        </motion.div>
 
-          <motion.div
-            className="hidden sm:block absolute -top-16 -right-12 z-10"
-            animate={{ y: [0, -10, 0], rotate: [0, 5, 0] }}
-            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-          >
-            <LazyLottie
-              animationData={paperplaneAnimation}
-              loop={true}
-              style={{ width: 225, height: 200 }}
-            />
-          </motion.div>
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.05 }}
+          className="bg-surface border border-line rounded-3xl shadow-card overflow-visible"
+        >
+          <form className="p-6 sm:p-8 space-y-8" onSubmit={handleSubmit}>
+            {/* 01 Images */}
+            <section className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono font-semibold text-accent-600">01</span>
+                  <h2 className="text-sm font-bold text-ink">商品图片</h2>
+                </div>
+                <span className="text-xs text-ink-muted">首张图片将作为封面主图</span>
+              </div>
 
-          <form className="p-8 space-y-8" onSubmit={handleSubmit}>
-            <div className="space-y-4">
-              <label className="block text-sm font-medium text-slate-700">商品图片</label>
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-3.5">
                 {images.map((image, index) => (
                   <div
                     key={image.id}
-                    className="relative aspect-square rounded-xl overflow-hidden group"
+                    className="relative aspect-square rounded-2xl overflow-hidden group border border-line bg-sand"
                   >
                     <img src={image.preview} alt="preview" className="w-full h-full object-cover" />
+                    {index === 0 && (
+                      <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-ink/85 text-white text-[10px] font-medium">
+                        主图
+                      </span>
+                    )}
                     {image.uploading && (
-                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center text-white text-xs">
+                      <div className="absolute inset-0 bg-ink/55 backdrop-blur-[1px] flex items-center justify-center text-white text-xs font-medium">
                         上传中...
                       </div>
                     )}
                     <button
                       type="button"
+                      aria-label="移除图片"
                       onClick={() => removeImage(index)}
-                      className="absolute top-1 right-1 p-1 bg-black/50 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                      className="absolute top-2 right-2 w-7 h-7 flex items-center justify-center bg-ink/80 hover:bg-rose-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-all"
                     >
-                      <X size={14} />
+                      <X size={13} />
                     </button>
                   </div>
                 ))}
-                <label className="aspect-square rounded-xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center gap-2 text-slate-400 cursor-pointer hover:border-blue-500 hover:text-blue-500 hover:bg-blue-50/50 transition-all bg-slate-50/50">
-                  <Upload size={24} />
+
+                <label className="aspect-square rounded-2xl border-2 border-dashed border-line hover:border-ink flex flex-col items-center justify-center gap-2 text-ink-muted hover:text-ink cursor-pointer hover:bg-canvas transition-all bg-canvas/60">
+                  {images.length === 0 ? <ImagePlus size={22} /> : <Upload size={20} />}
                   <span className="text-xs font-medium">上传图片</span>
                   <input
                     type="file"
@@ -278,184 +296,202 @@ const Publish: FC = () => {
                   />
                 </label>
               </div>
-            </div>
+            </section>
 
-            <div className="space-y-6">
+            {/* 02 Details */}
+            <section className="space-y-5 pt-6 border-t border-line">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono font-semibold text-accent-600">02</span>
+                <h2 className="text-sm font-bold text-ink">物品详情</h2>
+              </div>
+
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  标题 <span className="text-red-500">*</span>
+                <label className="block text-xs font-medium text-ink-secondary mb-1.5">
+                  标题 <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="品牌型号 + 关键特点"
+                  placeholder="品牌型号 + 关键特点（如：iPad Air 5 256G 九九新）"
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-slate-50/50 border border-slate-200 hover:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all"
+                  className="um-input px-4 py-3"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  详细描述 <span className="text-red-500">*</span>
+                <label className="block text-xs font-medium text-ink-secondary mb-1.5">
+                  详细描述 <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   rows={5}
-                  placeholder="描述一下物品的新旧程度、入手渠道、转手原因等..."
+                  placeholder="描述一下物品的新旧程度、入手渠道、配件是否齐全以及转手原因..."
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-slate-50/50 border border-slate-200 hover:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all resize-none"
+                  className="um-input px-4 py-3 resize-none"
                 />
               </div>
-            </div>
+            </section>
 
-            <div className="grid sm:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  价格 <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                    <DollarSign size={18} />
+            {/* 03 Pricing & Category */}
+            <section className="space-y-5 pt-6 border-t border-line">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono font-semibold text-accent-600">03</span>
+                <h2 className="text-sm font-bold text-ink">价格与分类</h2>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1.5">
+                    售价 <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-ink-muted font-semibold text-sm">
+                      ¥
+                    </span>
+                    <input
+                      type="number"
+                      placeholder="0.00"
+                      value={price}
+                      onChange={(event) => setPrice(event.target.value)}
+                      className="um-input pl-9 pr-4 py-3 tabular-nums"
+                    />
                   </div>
-                  <input
-                    type="number"
-                    placeholder="0.00"
-                    value={price}
-                    onChange={(event) => setPrice(event.target.value)}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50/50 border border-slate-200 hover:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all"
-                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1.5">
+                    原价（选填）
+                  </label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-ink-muted font-semibold text-sm">
+                      ¥
+                    </span>
+                    <input
+                      type="number"
+                      placeholder="0.00"
+                      value={originalPrice}
+                      onChange={(event) => setOriginalPrice(event.target.value)}
+                      className="um-input pl-9 pr-4 py-3 tabular-nums"
+                    />
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">
-                  原价（选填）
+                <label className="block text-xs font-medium text-ink-secondary mb-2.5">
+                  分类 <span className="text-rose-500">*</span>
                 </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                    <DollarSign size={18} />
-                  </div>
-                  <input
-                    type="number"
-                    placeholder="0.00"
-                    value={originalPrice}
-                    onChange={(event) => setOriginalPrice(event.target.value)}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-50/50 border border-slate-200 hover:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all"
-                  />
+                <div className="flex flex-wrap gap-2">
+                  {categoryOptions.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setCategory(item)}
+                      className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
+                        category === item
+                          ? 'bg-ink text-white shadow-sm'
+                          : 'bg-canvas text-ink-secondary border border-line hover:border-line-strong hover:text-ink'
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  ))}
                 </div>
               </div>
-            </div>
+            </section>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                分类 <span className="text-red-500">*</span>
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {categoryOptions.map((item) => (
+            {/* 04 Location */}
+            <section className="space-y-4 pt-6 border-t border-line">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-mono font-semibold text-accent-600">04</span>
+                <h2 className="text-sm font-bold text-ink">交接校区</h2>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink-secondary mb-1.5">
+                  发布地点 <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative" ref={locationDropdownRef}>
                   <button
-                    key={item}
                     type="button"
-                    onClick={() => setCategory(item)}
-                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
-                      category === item
-                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/30 ring-2 ring-blue-500/20'
-                        : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    }`}
+                    onClick={() => setLocationOpen((open) => !open)}
+                    className="w-full pl-10 pr-10 py-3 rounded-xl bg-canvas border border-line hover:border-line-strong focus:outline-none focus:bg-surface focus:border-ink transition-all text-left text-sm flex items-center"
                   >
-                    {item}
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-muted">
+                      <MapPin size={16} />
+                    </div>
+                    <span
+                      className={`flex-1 ${location ? 'text-ink font-medium' : 'text-ink-faint'}`}
+                    >
+                      {location || '选择校区/地点'}
+                    </span>
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                发布地点 <span className="text-red-500">*</span>
-              </label>
-              <div className="relative" ref={locationDropdownRef}>
-                <button
-                  type="button"
-                  onClick={() => setLocationOpen((open) => !open)}
-                  className="w-full pl-10 pr-10 py-3 rounded-xl bg-slate-50/50 border border-slate-200 hover:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all text-left flex items-center"
-                >
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                    <MapPin size={18} />
+                  <div className="pointer-events-none absolute inset-y-0 right-0 pr-3.5 flex items-center text-ink-muted">
+                    <ChevronDown
+                      size={16}
+                      className={`transition-transform ${locationOpen ? 'rotate-180' : ''}`}
+                    />
                   </div>
-                  <span className={`flex-1 ${location ? 'text-slate-900' : 'text-slate-400'}`}>
-                    {location || '选择校区/地点'}
-                  </span>
-                </button>
-                <div className="pointer-events-none absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400">
-                  <ChevronDown
-                    size={16}
-                    className={`transition-transform ${locationOpen ? 'rotate-180' : ''}`}
-                  />
+                  {locationOpen && (
+                    <div className="absolute z-20 mt-1.5 w-full bg-surface border border-line rounded-2xl shadow-popover p-1.5">
+                      {CAMPUS_OPTIONS.map((campus) => (
+                        <button
+                          type="button"
+                          key={campus}
+                          onClick={() => {
+                            setLocation(campus);
+                            setLocationOpen(false);
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 text-sm rounded-xl transition-colors ${
+                            location === campus
+                              ? 'text-accent-600 bg-accent-50 font-semibold'
+                              : 'text-ink-secondary hover:bg-canvas hover:text-ink'
+                          }`}
+                        >
+                          {campus}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                {locationOpen && (
-                  <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg py-1">
-                    {CAMPUS_OPTIONS.map((campus) => (
-                      <button
-                        type="button"
-                        key={campus}
-                        onClick={() => {
-                          setLocation(campus);
-                          setLocationOpen(false);
-                        }}
-                        className={`w-full text-left px-4 py-2.5 text-sm hover:bg-slate-50 ${location === campus ? 'text-blue-600 bg-blue-50' : 'text-slate-700'}`}
-                      >
-                        {campus}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
-            </div>
+            </section>
 
-            {error && <div className="text-red-500 text-sm">{error}</div>}
+            {error && (
+              <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-700 text-sm font-medium">
+                {error}
+              </div>
+            )}
 
-            <div className="pt-6 flex items-center gap-4">
+            <div className="pt-4 border-t border-line flex flex-col-reverse sm:flex-row items-center gap-3">
               <button
                 type="button"
                 onClick={handleClear}
-                className="group flex-1 py-4 bg-slate-100 text-slate-700 font-bold hover:bg-slate-200 rounded-xl transition-all flex items-center justify-center gap-2"
+                className="w-full sm:w-auto sm:px-7 py-3.5 bg-canvas hover:bg-sand border border-line text-ink-secondary hover:text-ink font-medium rounded-full transition-colors text-sm inline-flex items-center justify-center gap-2"
               >
-                <Clear
-                  theme="filled"
-                  size={30}
-                  fill="#000000ff"
-                  strokeLinecap="square"
-                  className="transform transition-transform duration-200 group-hover:-translate-y-0.5"
-                />
-                <span className="transform transition-transform duration-200 group-hover:-translate-y-0.5">
-                  清空填写
-                </span>
+                <RotateCcw size={15} />
+                清空填写
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="group flex-[2] py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl font-bold shadow-lg shadow-blue-500/30 transition-all transform active:scale-95 disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="w-full sm:flex-1 py-3.5 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
               >
                 {submitting ? (
                   '发布中...'
                 ) : (
                   <>
-                    <FolderUpload
-                      theme="outline"
-                      size={30}
-                      fill="#ffffff"
-                      strokeLinecap="square"
-                      className="transform transition-transform duration-200 group-hover:-translate-y-0.5"
-                    />
-                    <span className="transform transition-transform duration-200 group-hover:-translate-y-0.5">
-                      立即发布
-                    </span>
+                    <span>立即发布</span>
+                    <ArrowUpRight size={16} />
                   </>
                 )}
               </button>
             </div>
           </form>
         </motion.div>
-      </div>
+      </main>
+
+      <Footer />
     </div>
   );
 };

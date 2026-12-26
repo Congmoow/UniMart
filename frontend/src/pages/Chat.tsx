@@ -1,8 +1,14 @@
-﻿import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useCallback } from 'react';
+﻿import React, { Suspense, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import Navbar from '../components/Navbar';
 import { Link, useLocation } from 'react-router-dom';
-import { Send, Image as ImageIcon, Smile, ChevronDown, MessageCircle } from 'lucide-react';
+import {
+  Send,
+  Image as ImageIcon,
+  Smile,
+  ChevronDown,
+  MessageCircle,
+  ChevronLeft,
+} from 'lucide-react';
 import { chatApi, fileApi } from '../api';
 import { getCurrentUser } from '../lib/auth';
 import { notify } from '../lib/notify';
@@ -99,6 +105,7 @@ const Chat: React.FC = () => {
   const [emojiData, setEmojiData] = useState<unknown>(null);
   const [hasInitialScroll, setHasInitialScroll] = useState<boolean>(false);
   const [showProduct, setShowProduct] = useState<boolean>(true);
+  const [mobileShowThread, setMobileShowThread] = useState<boolean>(false);
 
   const currentUser = useMemo<CurrentUser | null>(() => {
     const authUser = getCurrentUser();
@@ -244,6 +251,7 @@ const Chat: React.FC = () => {
               const matched = list.find((session) => session.id === preferredSessionId);
               if (matched) {
                 target = matched;
+                setMobileShowThread(true);
               }
             }
             setCurrentSessionId(target.id);
@@ -291,6 +299,7 @@ const Chat: React.FC = () => {
   }, [showEmojiPicker, emojiData]);
 
   const handleSelectSession = async (session: SessionDisplay) => {
+    setMobileShowThread(true);
     if (session.id === currentSessionId) return;
     setCurrentSessionId(session.id);
     setHasInitialScroll(false);
@@ -298,7 +307,7 @@ const Chat: React.FC = () => {
   };
 
   const handleSend = async () => {
-    if (!message.trim() || !currentSessionId) return;
+    if (!message.trim() || !currentSessionId || sending) return;
     setSending(true);
     try {
       const res = await chatApi.sendMessage(currentSessionId, {
@@ -435,26 +444,34 @@ const Chat: React.FC = () => {
   };
 
   return (
-    <div className="h-screen bg-slate-50 flex flex-col overflow-hidden">
+    <div className="h-screen bg-canvas flex flex-col overflow-hidden">
       <Navbar />
 
       <div className="flex-1 pt-24 pb-6 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 overflow-hidden">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex h-full min-h-[520px]">
-          <div className="w-80 border-r border-slate-100 flex flex-col hidden md:flex">
-            <div className="p-4 border-b border-slate-100">
+        <div className="bg-surface rounded-3xl shadow-card border border-line overflow-hidden flex h-full min-h-[520px]">
+          {/* Session List Sidebar */}
+          <div
+            className={`w-full md:w-80 border-r border-line flex-col bg-surface ${
+              mobileShowThread ? 'hidden md:flex' : 'flex'
+            }`}
+          >
+            <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-canvas/50">
               <div className="flex items-center gap-2">
-                <MessageCircle size={18} className="text-blue-500" />
-                <h2 className="font-bold text-lg text-slate-900">消息</h2>
+                <MessageCircle size={17} className="text-accent-500" />
+                <h2 className="font-bold text-base text-ink">消息会话</h2>
               </div>
+              <span className="text-xs text-ink-muted tabular-nums">{sessions.length}</span>
             </div>
-            <div className="flex-1 overflow-y-auto">
+
+            <div className="flex-1 overflow-y-auto divide-y divide-line/60">
               {loadingSessions ? (
-                <div className="h-full flex items-center justify-center text-slate-400 text-sm">
+                <div className="h-full flex items-center justify-center text-ink-muted text-sm">
                   加载中...
                 </div>
               ) : sessions.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-slate-400 text-sm">
-                  暂无会话
+                <div className="h-full flex flex-col items-center justify-center text-ink-muted text-sm px-6 text-center gap-2">
+                  <MessageCircle size={24} className="text-ink-faint" />
+                  <span>暂无聊天会话</span>
                 </div>
               ) : (
                 sessions.map((session) => {
@@ -470,33 +487,36 @@ const Chat: React.FC = () => {
                     `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(seed))}`;
 
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={session.id}
                       onClick={() => void handleSelectSession(session)}
-                      className={`p-4 flex items-center gap-3 cursor-pointer transition-colors ${
-                        isActive ? 'bg-blue-50' : 'hover:bg-slate-50'
+                      className={`w-full text-left px-4 py-3.5 flex items-center gap-3 transition-colors ${
+                        isActive ? 'bg-canvas' : 'hover:bg-canvas/60'
                       }`}
                     >
-                      <div className="relative">
+                      <div className="relative shrink-0">
                         <img
                           src={avatar}
                           alt={name}
-                          className="w-12 h-12 rounded-full bg-slate-100"
+                          className={`w-11 h-11 rounded-full bg-sand object-cover border ${
+                            isActive ? 'border-accent-400' : 'border-line'
+                          }`}
                         />
                         {(session.unreadCount || 0) > 0 && (
-                          <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs flex items-center justify-center rounded-full border-2 border-white">
+                          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-accent-500 text-white text-[10px] font-semibold flex items-center justify-center rounded-full border-2 border-surface tabular-nums">
                             {session.unreadCount}
                           </span>
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex justify-between items-baseline mb-1">
-                          <h3 className="font-semibold text-slate-900 truncate">{name}</h3>
-                          <span className="text-xs text-slate-400">
+                        <div className="flex justify-between items-baseline mb-0.5 gap-2">
+                          <h3 className="font-semibold text-sm text-ink truncate">{name}</h3>
+                          <span className="text-[11px] text-ink-muted tabular-nums shrink-0">
                             {formatTime(session.lastTime || session.updatedAt)}
                           </span>
                         </div>
-                        <p className="text-sm text-slate-500 truncate">
+                        <p className="text-xs text-ink-secondary truncate">
                           {typeof session.lastMessage === 'string'
                             ? session.lastMessage
                             : session.lastMessage?.type === 'IMAGE'
@@ -504,91 +524,108 @@ const Chat: React.FC = () => {
                               : session.lastMessage?.content || '暂无聊天记录'}
                         </p>
                       </div>
-                    </div>
+                    </button>
                   );
                 })
               )}
             </div>
           </div>
 
-          <div className="flex-1 flex flex-col bg-white">
-            <div className="bg-white border-b border-slate-100">
+          {/* Active Thread */}
+          <div
+            className={`flex-1 flex-col bg-surface ${mobileShowThread ? 'flex' : 'hidden md:flex'}`}
+          >
+            {/* Thread Header */}
+            <div className="bg-surface border-b border-line">
               {activeSession ? (
                 <div className="flex flex-col">
-                  <Link
-                    to={`/user/${activeSession.partnerId}`}
-                    className="flex items-center gap-3 p-4 group"
-                  >
-                    {(() => {
-                      const headerSeed =
-                        activeSession.partnerId || activeSession.partnerName || 'user';
-                      const headerAvatar =
-                        activeSession.partnerAvatar ||
-                        `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(headerSeed))}`;
-                      return (
-                        <img
-                          src={headerAvatar}
-                          alt=""
-                          className="w-10 h-10 rounded-full bg-slate-100 group-hover:ring-2 group-hover:ring-blue-200 transition-all"
-                        />
-                      );
-                    })()}
-                    <div className="flex-1">
-                      <h3 className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                        {activeSession.partnerName || '同学'}
-                      </h3>
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`w-2 h-2 rounded-full ${
-                            socketStatus === 'connected'
-                              ? 'bg-green-500'
-                              : socketStatus === 'connecting' || socketStatus === 'reconnecting'
-                                ? 'bg-amber-400 animate-pulse'
-                                : 'bg-slate-300'
-                          }`}
-                        ></span>
-                        <span className="text-xs text-slate-500">
-                          {socketStatus === 'connected'
-                            ? '实时连接已建立'
-                            : socketStatus === 'reconnecting'
-                              ? '正在重连实时通道...'
-                              : socketStatus === 'connecting'
-                                ? '正在连接实时通道...'
-                                : '实时连接已断开'}
-                        </span>
+                  <div className="flex items-center gap-2 px-4 py-3.5">
+                    <button
+                      type="button"
+                      aria-label="返回会话列表"
+                      onClick={() => setMobileShowThread(false)}
+                      className="md:hidden w-8 h-8 flex items-center justify-center rounded-full hover:bg-sand text-ink"
+                    >
+                      <ChevronLeft size={18} />
+                    </button>
+
+                    <Link
+                      to={`/user/${activeSession.partnerId}`}
+                      className="flex items-center gap-3 group flex-1 min-w-0"
+                    >
+                      {(() => {
+                        const headerSeed =
+                          activeSession.partnerId || activeSession.partnerName || 'user';
+                        const headerAvatar =
+                          activeSession.partnerAvatar ||
+                          `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(String(headerSeed))}`;
+                        return (
+                          <img
+                            src={headerAvatar}
+                            alt=""
+                            className="w-10 h-10 rounded-full bg-sand border border-line object-cover shrink-0"
+                          />
+                        );
+                      })()}
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-sm text-ink group-hover:text-accent-600 transition-colors truncate">
+                          {activeSession.partnerName || '同学'}
+                        </h3>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              socketStatus === 'connected'
+                                ? 'bg-emerald-500'
+                                : socketStatus === 'connecting' || socketStatus === 'reconnecting'
+                                  ? 'bg-amber-400 animate-pulse'
+                                  : 'bg-slate-300'
+                            }`}
+                          />
+                          <span className="text-[11px] text-ink-muted">
+                            {socketStatus === 'connected'
+                              ? '实时连接已建立'
+                              : socketStatus === 'reconnecting'
+                                ? '正在重连实时通道...'
+                                : socketStatus === 'connecting'
+                                  ? '正在连接实时通道...'
+                                  : '实时连接已断开'}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  </Link>
+                    </Link>
+                  </div>
+
                   {activeSession.productId && (
-                    <div className="mx-4 mb-3">
-                      <div
-                        className="flex items-center justify-between text-xs text-slate-400 cursor-pointer px-1 py-1"
+                    <div className="mx-4 mb-3 bg-canvas border border-line rounded-2xl overflow-hidden">
+                      <button
+                        type="button"
+                        className="w-full flex items-center justify-between text-xs text-ink-muted px-3.5 py-2 hover:text-ink transition-colors"
                         onClick={() => setShowProduct((prev) => !prev)}
                       >
                         <span>正在沟通的商品</span>
                         <ChevronDown
-                          size={18}
-                          className={`text-slate-400 transition-transform duration-200 ${showProduct ? 'rotate-180' : ''}`}
+                          size={15}
+                          className={`transition-transform duration-200 ${showProduct ? 'rotate-180' : ''}`}
                         />
-                      </div>
+                      </button>
                       {showProduct && (
                         <Link
                           to={`/product/${activeSession.productId}`}
-                          className="flex items-center gap-4 px-2 py-3 hover:bg-slate-50 rounded-xl transition-colors mt-1"
+                          className="flex items-center gap-3.5 px-3.5 pb-3 pt-1 hover:bg-sand/50 transition-colors"
                         >
                           {activeSession.productThumbnail && (
                             <img
                               src={activeSession.productThumbnail}
                               alt={activeSession.productTitle || '商品缩略图'}
-                              className="w-20 h-20 rounded-lg object-cover bg-white flex-shrink-0 border border-slate-200"
+                              className="w-14 h-14 rounded-xl object-cover bg-surface shrink-0 border border-line"
                             />
                           )}
                           <div className="flex-1 min-w-0">
-                            <p className="text-base font-medium text-slate-900 truncate">
+                            <p className="text-sm font-semibold text-ink truncate">
                               {activeSession.productTitle || '商品详情'}
                             </p>
                             {activeSession.productPrice != null && (
-                              <p className="mt-1 text-lg font-bold text-orange-500">
+                              <p className="mt-0.5 text-sm font-bold text-accent-600 tabular-nums">
                                 ¥{activeSession.productPrice}
                               </p>
                             )}
@@ -599,85 +636,88 @@ const Chat: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="p-4 text-sm text-slate-400">请选择左侧会话开始聊天</div>
+                <div className="px-5 py-4 text-sm text-ink-muted">请选择左侧会话开始聊天</div>
               )}
             </div>
 
+            {/* Messages Thread */}
             <div
               ref={messagesContainerRef}
-              className="flex-1 min-h-[260px] overflow-y-auto p-4 space-y-4 no-scrollbar bg-neutral-50"
+              className="flex-1 min-h-[260px] overflow-y-auto p-5 space-y-4 no-scrollbar bg-canvas"
             >
               {loadingMessages ? (
-                <div className="h-full flex items-center justify-center text-slate-400 text-sm">
+                <div className="h-full flex items-center justify-center text-ink-muted text-sm">
                   加载消息中...
                 </div>
               ) : !activeSession ? (
-                <div className="h-full flex items-center justify-center text-slate-400 text-sm">
+                <div className="h-full flex items-center justify-center text-ink-muted text-sm">
                   请选择左侧会话
                 </div>
               ) : messages.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-slate-400 text-sm">
-                  暂无消息，发送第一条吧。
+                <div className="h-full flex items-center justify-center text-ink-muted text-sm">
+                  暂无消息，发一句打个招呼吧。
                 </div>
               ) : (
                 messages.map((msg, index) => {
                   const isMe = currentUser && String(msg.senderId) === String(currentUser.id);
                   const isRecalled = msg.isRecalled;
                   const showRecall = isMe && canRecall(msg);
+
                   return (
                     <React.Fragment key={msg.id}>
                       {shouldShowTimeDivider(messages, index) && (
-                        <div className="flex justify-center my-2 text-[11px] text-slate-400">
-                          <span>{formatMessageTimeLabel(msg.createdAt)}</span>
+                        <div className="flex justify-center my-2">
+                          <span className="text-[11px] text-ink-muted bg-sand/70 px-2.5 py-0.5 rounded-full tabular-nums">
+                            {formatMessageTimeLabel(msg.createdAt)}
+                          </span>
                         </div>
                       )}
 
                       {isRecalled ? (
-                        <div className="flex justify-center my-1 text-[11px] text-slate-400">
-                          <span className="px-3 py-1 rounded-full bg-slate-100/80 border border-slate-200">
+                        <div className="flex justify-center my-1 text-[11px] text-ink-muted">
+                          <span className="px-3 py-1 rounded-full bg-surface border border-line">
                             {isMe ? '你撤回了一条消息' : '对方撤回了一条消息'}
                           </span>
                         </div>
                       ) : (
                         <div
-                          className={`flex gap-2 ${isMe ? 'items-center justify-end' : 'items-end justify-start'}`}
+                          className={`flex gap-2.5 ${
+                            isMe ? 'items-end justify-end' : 'items-end justify-start'
+                          }`}
                         >
-                          <div className="max-w-[70%] flex flex-col gap-1">
-                            <div className="relative">
-                              <div
-                                className={`rounded-2xl px-4 py-3 shadow-sm ${
-                                  isMe
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-white text-slate-700 rounded-tl-none border border-slate-100'
-                                }`}
-                              >
-                                {msg.type === 'IMAGE' ? (
-                                  <img
-                                    src={msg.content}
-                                    alt="sent image"
-                                    className="rounded-lg max-w-full"
-                                    onLoad={() => scrollToBottom('auto')}
-                                  />
-                                ) : (
-                                  <p className="leading-relaxed">{msg.content}</p>
-                                )}
-                              </div>
-                              {isMe && (
-                                <span className="absolute right-[-6px] top-1/2 -translate-y-1/2 w-3 h-3 bg-blue-600 rotate-45" />
+                          <div className="max-w-[72%] flex flex-col gap-1">
+                            <div
+                              className={`rounded-2xl px-4 py-2.5 text-sm shadow-card ${
+                                isMe
+                                  ? 'bg-accent-500 text-white rounded-br-sm shadow-accent-500/20'
+                                  : 'bg-surface text-ink rounded-bl-sm border border-line'
+                              }`}
+                            >
+                              {msg.type === 'IMAGE' ? (
+                                <img
+                                  src={msg.content}
+                                  alt="sent image"
+                                  className="rounded-xl max-w-full max-h-72 object-contain"
+                                  onLoad={() => scrollToBottom('auto')}
+                                />
+                              ) : (
+                                <p className="leading-relaxed whitespace-pre-wrap break-words">
+                                  {msg.content}
+                                </p>
                               )}
                             </div>
                             {showRecall && (
                               <button
                                 type="button"
                                 onClick={() => void handleRecall(msg)}
-                                className="self-end text-[11px] text-slate-400 hover:text-red-500 transition-colors"
+                                className="self-end text-[11px] text-ink-muted hover:text-rose-600 transition-colors"
                               >
                                 撤回
                               </button>
                             )}
                           </div>
                           {isMe && myAvatarUrl && (
-                            <div className="w-10 h-10 rounded-full bg-slate-100 overflow-hidden flex-shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-sand border border-line overflow-hidden shrink-0">
                               <img
                                 src={myAvatarUrl}
                                 alt=""
@@ -694,23 +734,26 @@ const Chat: React.FC = () => {
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="px-4 py-3 bg-white border-t border-slate-100 flex flex-col gap-3">
-              <div className="flex gap-2 relative">
+            {/* Composer */}
+            <div className="px-4 py-3 bg-surface border-t border-line flex flex-col gap-2">
+              <div className="flex items-center gap-1.5 relative">
                 <button
                   type="button"
+                  aria-label="发送图片"
                   onClick={handleImageButtonClick}
                   disabled={!activeSession || sending}
-                  className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-9 h-9 flex items-center justify-center text-ink-muted hover:text-ink hover:bg-sand rounded-full transition-colors disabled:opacity-40"
                 >
-                  <ImageIcon size={20} />
+                  <ImageIcon size={18} />
                 </button>
                 <button
                   type="button"
+                  aria-label="选择表情"
                   onClick={() => setShowEmojiPicker((prev) => !prev)}
                   disabled={!activeSession}
-                  className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-9 h-9 flex items-center justify-center text-ink-muted hover:text-ink hover:bg-sand rounded-full transition-colors disabled:opacity-40"
                 >
-                  <Smile size={20} />
+                  <Smile size={18} />
                 </button>
 
                 <input
@@ -722,10 +765,10 @@ const Chat: React.FC = () => {
                 />
 
                 {showEmojiPicker && (
-                  <div className="absolute bottom-12 left-0 z-10">
+                  <div className="absolute bottom-11 left-0 z-20">
                     <Suspense
                       fallback={
-                        <div className="w-[352px] rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-lg">
+                        <div className="w-[352px] rounded-2xl border border-line bg-surface px-4 py-3 text-xs text-ink-muted shadow-popover">
                           正在加载表情面板...
                         </div>
                       }
@@ -737,7 +780,7 @@ const Chat: React.FC = () => {
                           theme="light"
                         />
                       ) : (
-                        <div className="w-[352px] rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-lg">
+                        <div className="w-[352px] rounded-2xl border border-line bg-surface px-4 py-3 text-xs text-ink-muted shadow-popover">
                           正在加载表情面板...
                         </div>
                       )}
@@ -745,25 +788,39 @@ const Chat: React.FC = () => {
                   </div>
                 )}
               </div>
-              <div className="flex items-end gap-2">
+
+              <div className="flex items-end gap-2.5">
                 <textarea
                   value={message}
                   onChange={(event) => setMessage(event.target.value)}
-                  placeholder={activeSession ? '输入消息...' : '请选择左侧会话后再发送'}
-                  rows={3}
-                  className="flex-1 bg-white border-none px-1 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0 resize-none"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault();
+                      void handleSend();
+                    }
+                  }}
+                  placeholder={
+                    activeSession
+                      ? '输入消息，按 Enter 发送（Shift+Enter 换行）...'
+                      : '请选择左侧会话后再发送'
+                  }
+                  rows={2}
+                  className="flex-1 bg-canvas border border-line rounded-2xl px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:bg-surface focus:border-ink outline-none resize-none transition-colors"
                   disabled={!activeSession}
                 />
                 <button
+                  type="button"
+                  aria-label="发送消息"
                   onClick={() => void handleSend()}
-                  className={`p-3 rounded-xl transition-all ${
+                  className={`h-11 px-4 rounded-2xl transition-all inline-flex items-center justify-center gap-1.5 text-sm font-semibold shrink-0 ${
                     message.trim() && activeSession && !sending
-                      ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/30 hover:scale-105'
-                      : 'bg-blue-600 text-white opacity-50 cursor-not-allowed'
+                      ? 'bg-accent-500 hover:bg-accent-600 text-white shadow-sm active:scale-[0.98]'
+                      : 'bg-sand text-ink-faint cursor-not-allowed'
                   }`}
                   disabled={!message.trim() || !activeSession || sending}
                 >
-                  <Send size={20} />
+                  <Send size={16} />
+                  <span className="hidden sm:inline">发送</span>
                 </button>
               </div>
             </div>

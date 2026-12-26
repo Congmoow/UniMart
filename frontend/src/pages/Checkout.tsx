@@ -17,6 +17,7 @@ import { productApi, orderApi, userApi } from '../api';
 import { getCurrentUser, isAuthenticated } from '../lib/auth';
 import { appQueryClient, queryKeys } from '../lib/queryClient';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
+import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
 import { createOrderSchema, type ProductWithDetails, type User } from '@unimart/shared';
 
 interface ProductDisplay {
@@ -89,9 +90,7 @@ const Checkout: React.FC = () => {
           const productDetail: ProductWithDetails = res.data;
           const images = productDetail.images.length
             ? productDetail.images.map((image) => image.url)
-            : [
-                'https://images.unsplash.com/photo-1545239351-1141bd82e8a6?auto=format&fit=crop&q=80&w=800',
-              ];
+            : [PRODUCT_IMAGE_FALLBACK];
           const sellerAvatar =
             getUserAvatarUrl(
               productDetail.seller,
@@ -207,11 +206,7 @@ const Checkout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/50 relative overflow-hidden font-sans">
-      <div className="fixed top-0 left-0 w-full h-[500px] bg-gradient-to-b from-blue-50 to-transparent pointer-events-none" />
-      <div className="fixed top-[-10%] right-[-5%] w-[500px] h-[500px] bg-blue-200/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="fixed bottom-[-10%] left-[-5%] w-[500px] h-[500px] bg-purple-200/20 rounded-full blur-3xl pointer-events-none" />
-
+    <div className="min-h-screen bg-canvas font-sans">
       <Navbar />
 
       <AuthModal
@@ -220,361 +215,344 @@ const Checkout: React.FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <div className="relative pt-28 pb-32 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <main className="pt-28 pb-32 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div
-          initial={{ opacity: 0, y: -20 }}
+          initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-4 mb-8"
+          className="flex items-center gap-3.5 mb-8"
         >
           <button
+            type="button"
+            aria-label="返回上一页"
             onClick={() => navigate(-1)}
-            className="p-2 hover:bg-white/80 rounded-full transition-colors text-slate-600"
+            className="w-10 h-10 flex items-center justify-center bg-surface border border-line hover:border-ink rounded-full transition-colors text-ink"
           >
-            <ArrowLeft size={24} />
+            <ArrowLeft size={18} />
           </button>
-          <h1 className="text-3xl font-bold text-slate-900 tracking-tight">确认订单</h1>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-accent-600">
+              Checkout
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">确认订单</h1>
+          </div>
         </motion.div>
 
         {loading && (
-          <div className="text-center text-slate-400 text-sm py-20">正在加载下单商品信息...</div>
+          <div className="bg-surface border border-line rounded-3xl py-20 text-center text-ink-muted text-sm">
+            正在加载下单商品信息...
+          </div>
         )}
         {pageError && !loading && (
-          <div className="text-center text-red-500 text-sm py-20">{pageError}</div>
+          <div className="bg-surface border border-line rounded-3xl py-20 text-center text-rose-600 text-sm">
+            {pageError}
+          </div>
         )}
 
         {!loading && !pageError && product && (
           <>
-            <div className="grid lg:grid-cols-3 gap-8">
-              <div className="lg:col-span-2 space-y-6">
+            <div className="grid lg:grid-cols-12 gap-7">
+              <div className="lg:col-span-7 space-y-6">
+                {/* Product Summary */}
                 <motion.div
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.1 }}
-                  className="bg-white/80 backdrop-blur-xl p-6 rounded-3xl shadow-sm border border-white/50 hover:shadow-md transition-shadow"
+                  className="bg-surface p-6 rounded-3xl shadow-card border border-line"
                 >
-                  <div className="flex items-center gap-3 mb-6">
-                    <div className="w-10 h-10 rounded-full bg-orange-50 flex items-center justify-center text-orange-600">
-                      <Store size={20} />
+                  <div className="flex items-center gap-2.5 mb-5 pb-4 border-b border-line">
+                    <div className="w-8 h-8 rounded-xl bg-accent-50 flex items-center justify-center text-accent-600">
+                      <Store size={16} />
                     </div>
-                    <h2 className="font-bold text-lg text-slate-900">商品详情</h2>
+                    <h2 className="font-bold text-base text-ink">商品详情</h2>
                   </div>
 
-                  <div className="flex gap-5 group">
-                    <div className="w-32 h-32 bg-slate-100 rounded-2xl overflow-hidden shrink-0 relative shadow-inner">
+                  <div className="flex gap-4 sm:gap-5 group">
+                    <div className="w-28 h-28 sm:w-32 sm:h-32 bg-sand rounded-2xl overflow-hidden shrink-0 border border-line">
                       <img
                         src={product.image}
                         alt={product.title}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                        onError={handleProductImageError}
+                        className="w-full h-full object-cover"
                       />
                     </div>
-                    <div className="flex-1 flex flex-col py-1">
-                      <div>
-                        <h3 className="font-bold text-xl text-slate-900 line-clamp-2 mb-2 group-hover:text-blue-600 transition-colors">
-                          {product.title}
-                        </h3>
-                        <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
-                          <img
-                            src={product.sellerAvatar}
-                            alt=""
-                            className="w-5 h-5 rounded-full bg-slate-200"
-                          />
-                          <span>卖家：{product.seller}</span>
-                        </div>
+                    <div className="flex-1 flex flex-col min-w-0 py-0.5">
+                      <h3 className="font-bold text-lg text-ink line-clamp-2 mb-2">
+                        {product.title}
+                      </h3>
+                      <div className="flex items-center gap-2 text-xs text-ink-muted mb-4">
+                        <img
+                          src={product.sellerAvatar}
+                          alt=""
+                          className="w-5 h-5 rounded-full bg-sand border border-line object-cover"
+                        />
+                        <span>卖家：{product.seller}</span>
                       </div>
-                      <div className="mt-auto flex justify-between items-end">
-                        <span className="text-2xl font-extrabold text-slate-900">
-                          <span className="text-base font-bold mr-1">¥</span>
-                          {product.price}
+                      <div className="mt-auto flex justify-between items-baseline">
+                        <span className="text-2xl font-bold text-accent-600 tabular-nums">
+                          ¥{product.price}
                         </span>
-                        <span className="px-3 py-1 bg-slate-100 rounded-lg text-xs font-medium text-slate-600">
-                          x1
+                        <span className="px-2.5 py-0.5 bg-canvas border border-line rounded-full text-xs font-medium text-ink-secondary tabular-nums">
+                          × 1
                         </span>
                       </div>
                     </div>
                   </div>
                 </motion.div>
 
+                {/* Trade Method */}
                 <motion.div
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.2 }}
-                  className="bg-white/80 backdrop-blur-xl p-6 rounded-3xl shadow-sm border border-white/50 hover:shadow-md transition-shadow"
+                  transition={{ delay: 0.06 }}
+                  className="bg-surface p-6 rounded-3xl shadow-card border border-line"
                 >
-                  <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-600">
-                        <MapPin size={20} />
+                  <div className="flex items-center justify-between mb-5 pb-4 border-b border-line">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-sand flex items-center justify-center text-ink">
+                        <MapPin size={16} />
                       </div>
-                      <h2 className="font-bold text-lg text-slate-900">交易方式</h2>
+                      <h2 className="font-bold text-base text-ink">交易方式</h2>
                     </div>
-                    <span className="px-4 py-1.5 bg-slate-900 text-white text-xs font-bold rounded-full shadow-lg shadow-slate-200">
+                    <span className="px-3 py-1 bg-ink text-white text-xs font-medium rounded-full">
                       {tradeMethod === 'delivery' ? '送货上门' : '线下自提'}
                     </span>
                   </div>
 
                   <div className="space-y-3">
-                    <motion.div
-                      whileTap={{ scale: 0.99 }}
-                      onClick={() => setTradeMethod('delivery')}
-                      className={`relative flex items-center justify-between p-5 rounded-2xl border-2 cursor-pointer transition-all duration-300 overflow-hidden ${
-                        tradeMethod === 'delivery'
-                          ? 'border-blue-600 bg-blue-50/30 shadow-sm'
-                          : 'border-slate-100 hover:border-slate-200 hover:bg-slate-50'
+                    <button
+                      type="button"
+                      onClick={() => setTradeMethod('pickup')}
+                      className={`w-full text-left flex items-center justify-between p-4 rounded-2xl border transition-all ${
+                        tradeMethod === 'pickup'
+                          ? 'border-ink bg-canvas ring-1 ring-ink'
+                          : 'border-line hover:border-line-strong bg-surface'
                       }`}
                     >
-                      {tradeMethod === 'delivery' && (
-                        <motion.div
-                          layoutId="trade-highlight"
-                          className="absolute inset-0 bg-blue-50/50 -z-10"
-                        />
-                      )}
-                      <div className="flex items-center gap-4 z-10">
-                        <div className="w-12 h-12 rounded-full bg-white shadow-sm border border-slate-100 flex items-center justify-center text-blue-600">
-                          <Truck size={24} />
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-surface border border-line flex items-center justify-center text-accent-600 shrink-0">
+                          <MapPin size={20} />
                         </div>
                         <div>
-                          <p className="font-bold text-slate-900">送货上门</p>
-                          <p className="text-sm text-slate-500">
+                          <p className="font-semibold text-sm text-ink">线下自提</p>
+                          <p className="text-xs text-ink-secondary mt-0.5">
+                            在 {product.location} 约定公共区域，当面验货交接。
+                          </p>
+                        </div>
+                      </div>
+                      <div
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                          tradeMethod === 'pickup' ? 'border-ink bg-ink' : 'border-line-strong'
+                        }`}
+                      >
+                        {tradeMethod === 'pickup' && (
+                          <div className="w-2 h-2 rounded-full bg-white" />
+                        )}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTradeMethod('delivery')}
+                      className={`w-full text-left flex items-center justify-between p-4 rounded-2xl border transition-all ${
+                        tradeMethod === 'delivery'
+                          ? 'border-ink bg-canvas ring-1 ring-ink'
+                          : 'border-line hover:border-line-strong bg-surface'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-surface border border-line flex items-center justify-center text-campus-600 shrink-0">
+                          <Truck size={20} />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-sm text-ink">送货上门</p>
+                          <p className="text-xs text-ink-secondary mt-0.5">
                             卖家在校内为你送货，当面验货后完成交易。
                           </p>
                         </div>
                       </div>
                       <div
-                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors z-10 ${
-                          tradeMethod === 'delivery'
-                            ? 'border-blue-600 bg-blue-600'
-                            : 'border-slate-300'
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                          tradeMethod === 'delivery' ? 'border-ink bg-ink' : 'border-line-strong'
                         }`}
                       >
                         {tradeMethod === 'delivery' && (
-                          <motion.div
-                            initial={{ scale: 0 }}
-                            animate={{ scale: 1 }}
-                            className="w-2.5 h-2.5 rounded-full bg-white"
-                          />
+                          <div className="w-2 h-2 rounded-full bg-white" />
                         )}
                       </div>
-                    </motion.div>
-
-                    <motion.div
-                      whileTap={{ scale: 0.99 }}
-                      onClick={() => setTradeMethod('pickup')}
-                      className={`relative flex items-center justify-between p-5 rounded-2xl border-2 cursor-pointer transition-all duration-300 overflow-hidden ${
-                        tradeMethod === 'pickup'
-                          ? 'border-blue-600 bg-blue-50/30 shadow-sm'
-                          : 'border-slate-100 hover:border-slate-200 hover:bg-slate-50'
-                      }`}
-                    >
-                      {tradeMethod === 'pickup' && (
-                        <motion.div
-                          layoutId="trade-highlight"
-                          className="absolute inset-0 bg-blue-50/50 -z-10"
-                        />
-                      )}
-                      <div className="flex items-center gap-4 z-10">
-                        <div className="w-12 h-12 rounded-full bg-white shadow-sm border border-slate-100 flex items-center justify-center text-green-600">
-                          <MapPin size={24} />
-                        </div>
-                        <div>
-                          <p className="font-bold text-slate-900">线下自提</p>
-                          <p className="text-sm text-slate-500">
-                            在 {product.location} 约定地点，当面完成交易。
-                          </p>
-                        </div>
-                      </div>
-                      <div
-                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors z-10 ${
-                          tradeMethod === 'pickup'
-                            ? 'border-blue-600 bg-blue-600'
-                            : 'border-slate-300'
-                        }`}
-                      >
-                        {tradeMethod === 'pickup' && (
-                          <motion.div
-                            initial={{ scale: 0 }}
-                            animate={{ scale: 1 }}
-                            className="w-2.5 h-2.5 rounded-full bg-white"
-                          />
-                        )}
-                      </div>
-                    </motion.div>
+                    </button>
                   </div>
                 </motion.div>
 
+                {/* Payment Method */}
                 <motion.div
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 }}
-                  className="bg-white/80 backdrop-blur-xl p-6 rounded-3xl shadow-sm border border-white/50 hover:shadow-md transition-shadow"
+                  transition={{ delay: 0.12 }}
+                  className="bg-surface p-6 rounded-3xl shadow-card border border-line"
                 >
-                  <div className="flex items-center gap-3 mb-6">
-                    <div className="w-10 h-10 rounded-full bg-purple-50 flex items-center justify-center text-purple-600">
-                      <CreditCard size={20} />
+                  <div className="flex items-center gap-2.5 mb-5 pb-4 border-b border-line">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
+                      <CreditCard size={16} />
                     </div>
-                    <h2 className="font-bold text-lg text-slate-900">支付方式</h2>
+                    <h2 className="font-bold text-base text-ink">支付方式</h2>
                   </div>
 
                   <div className="space-y-3">
-                    <motion.div
-                      whileTap={{ scale: 0.99 }}
+                    <button
+                      type="button"
                       onClick={() => setPaymentMethod('offline')}
-                      className={`relative flex items-center justify-between p-5 rounded-2xl border-2 cursor-pointer transition-all duration-300 overflow-hidden ${
+                      className={`w-full text-left flex items-center justify-between p-4 rounded-2xl border transition-all ${
                         paymentMethod === 'offline'
-                          ? 'border-blue-600 bg-blue-50/30 shadow-sm'
-                          : 'border-slate-100 hover:border-slate-200 hover:bg-slate-50'
+                          ? 'border-ink bg-canvas ring-1 ring-ink'
+                          : 'border-line hover:border-line-strong bg-surface'
                       }`}
                     >
-                      {paymentMethod === 'offline' && (
-                        <motion.div
-                          layoutId="payment-highlight"
-                          className="absolute inset-0 bg-blue-50/50 -z-10"
-                        />
-                      )}
-
-                      <div className="flex items-center gap-4 z-10">
-                        <div className="w-12 h-12 rounded-full bg-white shadow-sm border border-slate-100 flex items-center justify-center text-green-500">
-                          <ShieldCheck size={24} />
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                          <ShieldCheck size={20} />
                         </div>
                         <div>
-                          <p className="font-bold text-slate-900">线下支付</p>
-                          <p className="text-sm text-slate-500">
+                          <p className="font-semibold text-sm text-ink">线下当面支付</p>
+                          <p className="text-xs text-ink-secondary mt-0.5">
                             当面验货确认无误后，扫码转账给卖家。
                           </p>
                         </div>
                       </div>
-
                       <div
-                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors z-10 ${
-                          paymentMethod === 'offline'
-                            ? 'border-blue-600 bg-blue-600'
-                            : 'border-slate-300'
+                        className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                          paymentMethod === 'offline' ? 'border-ink bg-ink' : 'border-line-strong'
                         }`}
                       >
                         {paymentMethod === 'offline' && (
-                          <motion.div
-                            initial={{ scale: 0 }}
-                            animate={{ scale: 1 }}
-                            className="w-2.5 h-2.5 rounded-full bg-white"
-                          />
+                          <div className="w-2 h-2 rounded-full bg-white" />
                         )}
                       </div>
-                    </motion.div>
+                    </button>
 
-                    <div className="opacity-50 grayscale pointer-events-none p-5 rounded-2xl border border-slate-100 flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
-                        <CreditCard size={24} />
+                    <div className="opacity-50 pointer-events-none p-4 rounded-2xl border border-line bg-canvas/50 flex items-center gap-3.5">
+                      <div className="w-11 h-11 rounded-xl bg-sand text-ink-muted flex items-center justify-center shrink-0">
+                        <CreditCard size={20} />
                       </div>
                       <div>
-                        <p className="font-bold text-slate-900">在线支付</p>
-                        <p className="text-sm text-slate-500">暂未开放，敬请期待。</p>
+                        <p className="font-semibold text-sm text-ink">在线支付</p>
+                        <p className="text-xs text-ink-muted mt-0.5">暂未开放，敬请期待。</p>
                       </div>
                     </div>
                   </div>
                 </motion.div>
               </div>
 
-              <div className="lg:col-span-1">
-                <div className="sticky top-28 space-y-6">
+              {/* Right Sticky Summary */}
+              <div className="lg:col-span-5">
+                <div className="sticky top-28 space-y-5">
                   <motion.div
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.4 }}
-                    className="bg-orange-50/80 backdrop-blur-sm p-5 rounded-2xl border border-orange-100 text-orange-800"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.14 }}
+                    className="bg-amber-50/90 p-5 rounded-2xl border border-amber-200/80 text-amber-900"
                   >
                     <div className="flex gap-3">
-                      <AlertCircle size={20} className="shrink-0 text-orange-600 mt-0.5" />
-                      <p className="text-sm leading-relaxed font-medium">
-                        <span className="block font-bold text-orange-900 mb-1">安全交易提示</span>
-                        为了保障你的资金安全，请务必在{' '}
-                        <span className="underline decoration-orange-300 underline-offset-2">
-                          当面验货确认商品无误后
-                        </span>{' '}
-                        再进行支付。切勿在未见面的情况下提前转账。
-                      </p>
+                      <AlertCircle size={18} className="shrink-0 text-amber-600 mt-0.5" />
+                      <div className="text-xs leading-relaxed">
+                        <p className="font-bold text-amber-950 mb-1">安全交易提示</p>
+                        <p>
+                          为了保障资金安全，请务必在
+                          <span className="font-semibold underline decoration-amber-400 underline-offset-2 mx-0.5">
+                            当面验货确认商品无误后
+                          </span>
+                          再付款，切勿提前私下转账。
+                        </p>
+                      </div>
                     </div>
                   </motion.div>
 
                   <motion.div
-                    initial={{ opacity: 0, x: 20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.5 }}
-                    className="bg-white p-6 rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.18 }}
+                    className="bg-surface p-6 sm:p-7 rounded-3xl shadow-card border border-line"
                   >
-                    <h3 className="font-bold text-slate-900 mb-6">订单概览</h3>
+                    <h3 className="font-bold text-base text-ink mb-5 pb-4 border-b border-line">
+                      订单概览
+                    </h3>
 
-                    <div className="space-y-4 mb-8">
-                      <div className="flex justify-between text-slate-600">
+                    <div className="space-y-3.5 mb-7 text-sm">
+                      <div className="flex justify-between text-ink-secondary">
                         <span>商品金额</span>
-                        <span className="font-medium text-slate-900">¥{product.price}</span>
+                        <span className="font-semibold text-ink tabular-nums">
+                          ¥{product.price}
+                        </span>
                       </div>
-                      <div className="flex justify-between text-slate-600">
+                      <div className="flex justify-between text-ink-secondary">
                         <span>交易方式</span>
-                        <span className="font-medium text-slate-900">
+                        <span className="font-medium text-ink">
                           {tradeMethod === 'delivery' ? '送货上门' : '线下自提'}
                         </span>
                       </div>
-                      <div className="flex justify-between text-slate-600">
+                      <div className="flex justify-between text-ink-secondary">
                         <span>收货人</span>
-                        <span className="font-medium text-slate-900">
+                        <span className="font-medium text-ink">
                           {buyerContact?.name || '待补充'}
                         </span>
                       </div>
-                      <div className="flex justify-between text-slate-600">
+                      <div className="flex justify-between text-ink-secondary">
                         <span>联系电话</span>
-                        <span className="font-medium text-slate-900">
+                        <span className="font-medium text-ink tabular-nums">
                           {buyerContact?.phone || '待补充'}
                         </span>
                       </div>
-                      <div className="h-px bg-slate-100 my-2" />
+                      <div className="h-px bg-line my-3" />
                       <div className="flex justify-between items-baseline">
-                        <span className="font-bold text-slate-900">实付金额</span>
-                        <span className="text-3xl font-extrabold text-blue-600">
-                          <span className="text-lg mr-1">¥</span>
-                          {product.price}
+                        <span className="font-bold text-ink">实付金额</span>
+                        <span className="text-3xl font-bold text-accent-600 tabular-nums">
+                          ¥{product.price}
                         </span>
                       </div>
                     </div>
 
-                    {submitError && <p className="mb-4 text-sm text-red-500">{submitError}</p>}
+                    {submitError && (
+                      <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-medium">
+                        {submitError}
+                      </div>
+                    )}
 
                     <button
-                      onClick={handleCheckout}
+                      type="button"
+                      onClick={() => void handleCheckout()}
                       disabled={isSubmitting}
-                      className="w-full py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-xl font-bold shadow-lg shadow-blue-500/30 transition-all transform active:scale-[0.98] flex items-center justify-center gap-2 group relative overflow-hidden"
+                      className="w-full py-3.5 bg-accent-500 hover:bg-accent-600 disabled:opacity-60 text-white rounded-full text-sm font-semibold shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2"
                     >
-                      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-[100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
-
                       {isSubmitting ? (
                         <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                       ) : (
                         <>
                           <span>提交订单</span>
-                          <ChevronRight
-                            size={18}
-                            className="group-hover:translate-x-1 transition-transform"
-                          />
+                          <ChevronRight size={17} />
                         </>
                       )}
                     </button>
 
-                    <p className="text-xs text-center text-slate-400 mt-4">
-                      点击即表示同意《校园集市交易规则》。
+                    <p className="text-[11px] text-center text-ink-muted mt-4">
+                      提交订单即表示同意《UniMart 校园交易公约》
                     </p>
                   </motion.div>
                 </div>
               </div>
             </div>
 
-            <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-100 p-4 pb-safe lg:hidden z-40">
-              <div className="flex items-center justify-between gap-4">
+            {/* Mobile Sticky Checkout Bar */}
+            <div className="fixed bottom-0 left-0 right-0 bg-surface/95 backdrop-blur-md border-t border-line p-4 lg:hidden z-40">
+              <div className="flex items-center justify-between gap-4 max-w-xl mx-auto">
                 <div className="flex flex-col">
-                  <span className="text-xs text-slate-500">实付款</span>
-                  <span className="text-2xl font-bold text-blue-600">¥{product.price}</span>
+                  <span className="text-[11px] text-ink-muted">实付款</span>
+                  <span className="text-2xl font-bold text-accent-600 tabular-nums">
+                    ¥{product.price}
+                  </span>
                 </div>
                 <button
-                  onClick={handleCheckout}
+                  type="button"
+                  onClick={() => void handleCheckout()}
                   disabled={isSubmitting}
-                  className="flex-1 py-3 bg-blue-600 text-white rounded-full font-bold shadow-lg shadow-blue-500/30 active:scale-95 transition-transform"
+                  className="flex-1 py-3 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold active:scale-[0.98] transition-all"
                 >
                   {isSubmitting ? '提交中...' : '提交订单'}
                 </button>
@@ -582,7 +560,7 @@ const Checkout: React.FC = () => {
             </div>
           </>
         )}
-      </div>
+      </main>
     </div>
   );
 };
