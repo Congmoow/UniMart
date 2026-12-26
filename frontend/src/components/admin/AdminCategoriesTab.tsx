@@ -1,15 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { MoreVertical } from 'lucide-react';
-import { motion } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus, Tag } from 'lucide-react';
 import type { AdminCategoryListItem } from '@unimart/shared';
 import { adminApi } from '../../api';
-import {
-  CATEGORY_ICONS,
-  ConfirmDialog,
-  getErrorMessage,
-  ModalShell,
-  type AdminToast,
-} from './shared';
+import { ConfirmDialog, getErrorMessage, ModalShell, type AdminToast } from './shared';
 
 export const AdminCategoriesTab: React.FC<{ toast: AdminToast }> = ({ toast }) => {
   const [categories, setCategories] = useState<AdminCategoryListItem[]>([]);
@@ -35,6 +28,11 @@ export const AdminCategoriesTab: React.FC<{ toast: AdminToast }> = ({ toast }) =
   useEffect(() => {
     void loadCategories();
   }, [loadCategories]);
+
+  const maxProductCount = useMemo(
+    () => Math.max(1, ...categories.map((c) => c.productCount)),
+    [categories],
+  );
 
   const addCategory = async () => {
     const trimmedName = newCategoryName.trim();
@@ -77,78 +75,113 @@ export const AdminCategoriesTab: React.FC<{ toast: AdminToast }> = ({ toast }) =
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-slate-500">加载中...</div>
+      <div className="bg-white border border-slate-200/90 rounded-xl p-10 text-center text-sm text-slate-400">
+        正在加载分类数据...
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-slate-900">分类管理</h2>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors font-medium"
-        >
-          + 添加分类
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {categories.map((category) => (
-          <motion.div
-            key={category.id}
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm hover:shadow-md transition-shadow"
+    <div className="space-y-4">
+      <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-sm font-semibold text-slate-900">分类列表</h2>
+            <span className="text-xs text-slate-400 tabular-nums">共 {categories.length} 个</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-medium transition-colors"
           >
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div className="text-4xl">{CATEGORY_ICONS[category.name] ?? '📦'}</div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">{category.name}</h3>
-                  <p className="text-sm text-slate-500">{category.productCount} 件商品</p>
-                </div>
-              </div>
-              <button type="button" className="p-2 hover:bg-slate-100 rounded-lg transition-colors">
-                <MoreVertical size={18} className="text-slate-400" />
-              </button>
-            </div>
-            <button
-              onClick={() => setShowDeleteConfirm(category.id)}
-              className="w-full px-4 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-colors text-sm font-medium"
-            >
-              删除
-            </button>
-          </motion.div>
-        ))}
+            <Plus size={14} />
+            添加分类
+          </button>
+        </div>
+
+        {categories.length === 0 ? (
+          <div className="text-center py-14 text-slate-400 text-sm">暂无分类数据</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-xs font-medium text-slate-500">
+                  <th className="px-5 py-3 w-20">ID</th>
+                  <th className="px-5 py-3">分类名称</th>
+                  <th className="px-5 py-3">在售/历史商品占比</th>
+                  <th className="px-5 py-3 w-28 text-right">商品数</th>
+                  <th className="px-5 py-3 w-28 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-[13px]">
+                {categories.map((category) => {
+                  const barWidth = Math.round((category.productCount / maxProductCount) * 100);
+                  return (
+                    <tr key={category.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-5 py-3 font-mono text-xs text-slate-400 tabular-nums">
+                        #{category.id}
+                      </td>
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-2">
+                          <Tag size={14} className="text-slate-400 shrink-0" />
+                          <span className="font-medium text-slate-900">{category.name}</span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3">
+                        <div className="w-full max-w-[220px] h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-accent-500 rounded-full"
+                            style={{ width: `${barWidth}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="px-5 py-3 text-right font-medium text-slate-700 tabular-nums">
+                        {category.productCount} 件
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setShowDeleteConfirm(category.id)}
+                          className="px-2.5 py-1 rounded-md text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
+                        >
+                          删除
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {showAddModal && (
         <ModalShell onClose={() => setShowAddModal(false)}>
-          <h3 className="text-xl font-bold text-slate-900 mb-4">添加新分类</h3>
+          <h3 className="text-base font-semibold text-slate-900 mb-4">添加新分类</h3>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">分类名称</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1.5">分类名称</label>
               <input
                 type="text"
                 value={newCategoryName}
                 onChange={(event) => setNewCategoryName(event.target.value)}
                 placeholder="例如：数码产品"
-                className="w-full px-4 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="w-full h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/15"
               />
             </div>
-            <div className="flex gap-3 pt-2">
+            <div className="flex justify-end gap-2.5 pt-2">
               <button
+                type="button"
                 onClick={() => setShowAddModal(false)}
-                className="flex-1 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors font-medium"
+                className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-sm transition-colors font-medium"
               >
                 取消
               </button>
               <button
+                type="button"
                 onClick={() => void addCategory()}
-                className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-colors font-medium"
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-sm transition-colors font-medium"
               >
                 添加
               </button>
@@ -159,7 +192,7 @@ export const AdminCategoriesTab: React.FC<{ toast: AdminToast }> = ({ toast }) =
 
       {showDeleteConfirm !== null && (
         <ConfirmDialog
-          title="确认删除"
+          title="确认删除分类"
           description="确定要删除这个分类吗？该操作无法撤销。"
           confirmText="删除"
           confirmTone="danger"

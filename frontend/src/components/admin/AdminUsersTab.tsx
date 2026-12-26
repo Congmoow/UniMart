@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Ban, CheckCircle } from 'lucide-react';
 import type { AdminUserListItem } from '@unimart/shared';
 import { adminApi } from '../../api';
 import { formatDate, getErrorMessage, PaginationControls, type AdminToast } from './shared';
@@ -59,73 +58,94 @@ export const AdminUsersTab: React.FC<{ searchKeyword: string; toast: AdminToast 
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-slate-500">加载中...</div>
+      <div className="bg-white border border-slate-200/90 rounded-xl p-10 text-center text-sm text-slate-400">
+        正在加载用户数据...
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-slate-900">用户管理</h2>
-        <span className="text-sm text-slate-500">共 {total} 位用户</span>
-      </div>
+    <div className="space-y-4">
+      <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">用户列表</h2>
+          <span className="text-xs text-slate-500 tabular-nums">共 {total} 位用户</span>
+        </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         {users.length === 0 ? (
-          <div className="text-center py-12 text-slate-400">暂无用户数据</div>
+          <div className="text-center py-14 text-slate-400 text-sm">暂无用户数据</div>
         ) : (
-          <table className="w-full">
-            <thead className="bg-slate-50 border-b border-slate-100">
-              <tr>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  用户 ID
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">学号</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">手机号</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">角色</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">状态</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  注册时间
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">操作</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((user) => (
-                <tr key={user.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-6 py-4 text-sm text-slate-900">#{user.id}</td>
-                  <td className="px-6 py-4 text-sm text-slate-900 font-medium">{user.studentId}</td>
-                  <td className="px-6 py-4 text-sm text-slate-600">{user.phone ?? '未填写'}</td>
-                  <td className="px-6 py-4 text-sm text-slate-600">{user.role}</td>
-                  <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex px-3 py-1 rounded-full text-xs font-medium ${
-                        user.enabled ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
-                      }`}
-                    >
-                      {user.enabled ? '正常' : '已禁用'}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-500">{formatDate(user.createdAt)}</td>
-                  <td className="px-6 py-4">
-                    <button
-                      onClick={() => void toggleUserStatus(user.id)}
-                      className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
-                        user.enabled
-                          ? 'bg-red-50 hover:bg-red-100 text-red-600'
-                          : 'bg-green-50 hover:bg-green-100 text-green-600'
-                      }`}
-                    >
-                      {user.enabled ? <Ban size={16} /> : <CheckCircle size={16} />}
-                      {user.enabled ? '禁用' : '启用'}
-                    </button>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-xs font-medium text-slate-500">
+                  <th className="px-5 py-3">ID</th>
+                  <th className="px-5 py-3">学号</th>
+                  <th className="px-5 py-3">手机号</th>
+                  <th className="px-5 py-3">角色</th>
+                  <th className="px-5 py-3">状态</th>
+                  <th className="px-5 py-3">注册时间</th>
+                  <th className="px-5 py-3 text-right">操作</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-[13px]">
+                {users.map((user) => (
+                  <tr key={user.id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="px-5 py-3 font-mono text-xs text-slate-400 tabular-nums">
+                      #{user.id}
+                    </td>
+                    <td className="px-5 py-3 font-mono font-medium text-slate-900">
+                      {user.studentId}
+                    </td>
+                    <td className="px-5 py-3 text-slate-600 tabular-nums">
+                      {user.phone ?? <span className="text-slate-300">—</span>}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span
+                        className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium ${
+                          user.role === 'ADMIN'
+                            ? 'bg-accent-50 text-accent-700'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {user.role}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                          user.enabled ? 'text-emerald-700' : 'text-rose-600'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            user.enabled ? 'bg-emerald-500' : 'bg-rose-500'
+                          }`}
+                        />
+                        {user.enabled ? '正常' : '已禁用'}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3 text-slate-500 tabular-nums">
+                      {formatDate(user.createdAt)}
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => void toggleUserStatus(user.id)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                          user.enabled
+                            ? 'text-rose-600 hover:bg-rose-50'
+                            : 'text-emerald-700 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {user.enabled ? '禁用' : '启用'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

@@ -5,8 +5,8 @@ import {
   formatCurrency,
   formatDateTime,
   getErrorMessage,
-  getOrderStatusColor,
   getOrderStatusLabel,
+  getOrderStatusTone,
   PaginationControls,
   type AdminToast,
 } from './shared';
@@ -47,69 +47,73 @@ export const AdminOrdersTab: React.FC<{ searchKeyword: string; toast: AdminToast
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-slate-500">加载中...</div>
+      <div className="bg-white border border-slate-200/90 rounded-xl p-10 text-center text-sm text-slate-400">
+        正在加载订单数据...
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-slate-900">订单管理</h2>
-        <span className="text-sm text-slate-500">共 {total} 笔订单</span>
-      </div>
+    <div className="space-y-4">
+      <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">订单列表</h2>
+          <span className="text-xs text-slate-500 tabular-nums">共 {total} 笔订单</span>
+        </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         {orders.length === 0 ? (
-          <div className="text-center py-12 text-slate-400">暂无订单数据</div>
+          <div className="text-center py-14 text-slate-400 text-sm">暂无订单数据</div>
         ) : (
-          <table className="w-full">
-            <thead className="bg-slate-50 border-b border-slate-100">
-              <tr>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  订单编号
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  买家 ID
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  卖家 ID
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  商品 ID
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">金额</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">状态</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  创建时间
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {orders.map((order) => (
-                <tr key={order.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-6 py-4 text-sm text-slate-900 font-mono">{order.orderNo}</td>
-                  <td className="px-6 py-4 text-sm text-slate-900">#{order.buyerId}</td>
-                  <td className="px-6 py-4 text-sm text-slate-900">#{order.sellerId}</td>
-                  <td className="px-6 py-4 text-sm text-slate-600">#{order.productId}</td>
-                  <td className="px-6 py-4 text-sm text-slate-900 font-semibold">
-                    {formatCurrency(order.priceSnapshot)}
-                  </td>
-                  <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex px-3 py-1 rounded-full text-xs font-medium ${getOrderStatusColor(order.status)}`}
-                    >
-                      {getOrderStatusLabel(order.status)}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-500">
-                    {formatDateTime(order.createdAt)}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-xs font-medium text-slate-500">
+                  <th className="px-5 py-3">订单编号</th>
+                  <th className="px-5 py-3">买家</th>
+                  <th className="px-5 py-3">卖家</th>
+                  <th className="px-5 py-3">商品</th>
+                  <th className="px-5 py-3">金额</th>
+                  <th className="px-5 py-3">状态</th>
+                  <th className="px-5 py-3">创建时间</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-[13px]">
+                {orders.map((order) => {
+                  const tone = getOrderStatusTone(order.status);
+                  return (
+                    <tr key={order.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-5 py-3 font-mono text-xs font-medium text-slate-900">
+                        {order.orderNo}
+                      </td>
+                      <td className="px-5 py-3 font-mono text-xs text-slate-600 tabular-nums">
+                        #{order.buyerId}
+                      </td>
+                      <td className="px-5 py-3 font-mono text-xs text-slate-600 tabular-nums">
+                        #{order.sellerId}
+                      </td>
+                      <td className="px-5 py-3 font-mono text-xs text-slate-500 tabular-nums">
+                        #{order.productId}
+                      </td>
+                      <td className="px-5 py-3 font-semibold text-slate-900 tabular-nums">
+                        {formatCurrency(order.priceSnapshot)}
+                      </td>
+                      <td className="px-5 py-3">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.text}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${tone.dot}`} />
+                          {getOrderStatusLabel(order.status)}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-slate-500 tabular-nums">
+                        {formatDateTime(order.createdAt)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

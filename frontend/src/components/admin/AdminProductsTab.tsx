@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
 import type { AdminProductListItem } from '@unimart/shared';
 import { adminApi } from '../../api';
 import {
@@ -7,8 +6,8 @@ import {
   formatCurrency,
   formatDate,
   getErrorMessage,
-  getProductStatusColor,
   getProductStatusLabel,
+  getProductStatusTone,
   PaginationControls,
   type AdminToast,
 } from './shared';
@@ -66,78 +65,81 @@ export const AdminProductsTab: React.FC<{ searchKeyword: string; toast: AdminToa
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-slate-500">加载中...</div>
+      <div className="bg-white border border-slate-200/90 rounded-xl p-10 text-center text-sm text-slate-400">
+        正在加载商品数据...
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-slate-900">商品管理</h2>
-        <span className="text-sm text-slate-500">共 {total} 件商品</span>
-      </div>
+    <div className="space-y-4">
+      <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">商品列表</h2>
+          <span className="text-xs text-slate-500 tabular-nums">共 {total} 件商品</span>
+        </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         {products.length === 0 ? (
-          <div className="text-center py-12 text-slate-400">暂无商品数据</div>
+          <div className="text-center py-14 text-slate-400 text-sm">暂无商品数据</div>
         ) : (
-          <table className="w-full">
-            <thead className="bg-slate-50 border-b border-slate-100">
-              <tr>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  商品 ID
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  商品名称
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  卖家 ID
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">价格</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">状态</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">浏览量</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">
-                  发布时间
-                </th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-slate-900">操作</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {products.map((product) => (
-                <tr key={product.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-6 py-4 text-sm text-slate-900">#{product.id}</td>
-                  <td className="px-6 py-4 text-sm text-slate-900 font-medium max-w-xs truncate">
-                    {product.title}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-600">#{product.sellerId}</td>
-                  <td className="px-6 py-4 text-sm text-slate-900 font-semibold">
-                    {formatCurrency(product.price)}
-                  </td>
-                  <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex px-3 py-1 rounded-full text-xs font-medium ${getProductStatusColor(product.status)}`}
-                    >
-                      {getProductStatusLabel(product.status)}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-slate-500">{product.viewCount}</td>
-                  <td className="px-6 py-4 text-sm text-slate-500">
-                    {formatDate(product.createdAt)}
-                  </td>
-                  <td className="px-6 py-4">
-                    <button
-                      onClick={() => setShowDeleteConfirm(product.id)}
-                      className="p-2 hover:bg-red-50 rounded-lg transition-colors"
-                    >
-                      <Trash2 size={16} className="text-red-600" />
-                    </button>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-xs font-medium text-slate-500">
+                  <th className="px-5 py-3">ID</th>
+                  <th className="px-5 py-3">商品名称</th>
+                  <th className="px-5 py-3">卖家</th>
+                  <th className="px-5 py-3">价格</th>
+                  <th className="px-5 py-3">状态</th>
+                  <th className="px-5 py-3">浏览</th>
+                  <th className="px-5 py-3">发布时间</th>
+                  <th className="px-5 py-3 text-right">操作</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-[13px]">
+                {products.map((product) => {
+                  const tone = getProductStatusTone(product.status);
+                  return (
+                    <tr key={product.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="px-5 py-3 font-mono text-xs text-slate-400 tabular-nums">
+                        #{product.id}
+                      </td>
+                      <td className="px-5 py-3 font-medium text-slate-900 max-w-xs truncate">
+                        {product.title}
+                      </td>
+                      <td className="px-5 py-3 font-mono text-xs text-slate-500 tabular-nums">
+                        #{product.sellerId}
+                      </td>
+                      <td className="px-5 py-3 font-semibold text-slate-900 tabular-nums">
+                        {formatCurrency(product.price)}
+                      </td>
+                      <td className="px-5 py-3">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.text}`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${tone.dot}`} />
+                          {getProductStatusLabel(product.status)}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-slate-500 tabular-nums">{product.viewCount}</td>
+                      <td className="px-5 py-3 text-slate-500 tabular-nums">
+                        {formatDate(product.createdAt)}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setShowDeleteConfirm(product.id)}
+                          className="px-2.5 py-1 rounded-md text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
+                        >
+                          删除
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -145,7 +147,7 @@ export const AdminProductsTab: React.FC<{ searchKeyword: string; toast: AdminToa
 
       {showDeleteConfirm !== null && (
         <ConfirmDialog
-          title="确认删除"
+          title="确认删除商品"
           description="确定要删除这件商品吗？该操作无法撤销。"
           confirmText="删除"
           confirmTone="danger"

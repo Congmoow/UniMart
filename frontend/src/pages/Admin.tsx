@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   BarChart3,
-  Filter,
   Grid3x3,
   Receipt,
   Search,
   ShoppingCart,
   UsersRound,
+  X,
 } from 'lucide-react';
 import { isAdmin } from '../lib/auth';
 import { useToast } from '../hooks/useToast';
 import ToastContainer from '../components/ToastContainer';
+import BrandLogo from '../components/BrandLogo';
 import { AdminDashboardTab } from '../components/admin/AdminDashboardTab';
 import { AdminUsersTab } from '../components/admin/AdminUsersTab';
 import { AdminProductsTab } from '../components/admin/AdminProductsTab';
@@ -68,76 +70,125 @@ const Admin: React.FC = () => {
   }
 
   const searchable = activeTab === 'users' || activeTab === 'products' || activeTab === 'orders';
+  const activeTabLabel = ADMIN_TABS.find((t) => t.key === activeTab)?.label ?? '数据概览';
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#F8F9FB] text-slate-900 flex flex-col lg:flex-row">
       <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
 
-      <aside className="fixed left-0 top-0 h-screen w-64 bg-white border-r border-slate-200 p-6">
-        <div className="flex items-center gap-3 mb-8">
-          <div className="bg-blue-600 text-white p-2 rounded-xl">
-            <BarChart3 size={24} />
+      {/* Clean Light Workspace Sidebar */}
+      <aside className="lg:fixed lg:inset-y-0 lg:left-0 w-full lg:w-60 bg-white border-b lg:border-b-0 lg:border-r border-slate-200/90 flex flex-col z-20">
+        <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200/80">
+          <div className="flex items-center gap-2.5">
+            <BrandLogo size={28} className="shrink-0" />
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-sm font-bold tracking-tight text-slate-900">UniMart</span>
+              <span className="text-slate-300">/</span>
+              <h1 className="text-xs font-medium text-slate-500">管理后台</h1>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">管理后台</h1>
-            <p className="text-xs text-slate-500">UniMart</p>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+          >
+            <ArrowLeft size={13} />
+            前台
+          </button>
         </div>
 
-        <nav className="space-y-2">
-          {ADMIN_TABS.map(({ key, label, icon: Icon }) => (
-            <button
-              key={key}
-              onClick={() => setActiveTab(key)}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${
-                activeTab === key ? 'bg-blue-50 text-blue-600' : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <Icon size={20} />
-              <span className="font-medium">{label}</span>
-            </button>
-          ))}
+        <nav className="flex lg:flex-col gap-1 p-3 overflow-x-auto no-scrollbar flex-1">
+          {ADMIN_TABS.map(({ key, label, icon: Icon }) => {
+            const active = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setActiveTab(key);
+                  setSearchKeyword('');
+                }}
+                className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] whitespace-nowrap transition-colors ${
+                  active
+                    ? 'bg-slate-100 text-slate-900 font-semibold'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
+                }`}
+              >
+                {active && (
+                  <span className="hidden lg:block absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent-600" />
+                )}
+                <Icon
+                  size={16}
+                  className={active ? 'text-accent-600' : 'text-slate-400'}
+                  strokeWidth={active ? 2.1 : 1.8}
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </nav>
 
-        <button
-          onClick={() => navigate('/')}
-          className="absolute bottom-6 left-6 right-6 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50 rounded-xl transition-colors"
-        >
-          返回前台
-        </button>
+        <div className="hidden lg:block p-3 border-t border-slate-200/80">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="w-full flex items-center gap-2 px-3 py-2 text-[13px] font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-lg transition-colors"
+          >
+            <ArrowLeft size={15} />
+            返回前台
+          </button>
+        </div>
       </aside>
 
-      <main className="ml-64 p-8">
-        {searchable && (
-          <div className="mb-6 flex items-center gap-4">
-            <div className="relative flex-1">
+      {/* Right Workspace Area */}
+      <div className="flex-1 lg:pl-60 flex flex-col min-w-0">
+        {/* Crisp Sticky Top Bar */}
+        <header className="sticky top-0 z-10 h-14 bg-white/90 backdrop-blur-sm border-b border-slate-200/80 px-5 sm:px-8 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-sm min-w-0">
+            <span className="text-slate-400 hidden sm:inline">控制台</span>
+            <span className="text-slate-300 hidden sm:inline">/</span>
+            <span className="font-semibold text-slate-900 truncate">{activeTabLabel}</span>
+          </div>
+
+          {searchable && (
+            <div className="relative w-full max-w-xs">
               <Search
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                size={20}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                size={14}
               />
               <input
                 type="text"
                 placeholder={getSearchPlaceholder(activeTab)}
                 value={searchKeyword}
                 onChange={(event) => setSearchKeyword(event.target.value)}
-                className="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="w-full h-9 pl-8 pr-8 bg-slate-50 border border-slate-200 rounded-lg text-[13px] text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/15 transition-all"
               />
+              {searchKeyword && (
+                <button
+                  type="button"
+                  aria-label="清空搜索"
+                  onClick={() => setSearchKeyword('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
-            <div className="hidden md:flex items-center gap-2 px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm text-slate-500">
-              <Filter size={18} />
-              按关键词筛选
-            </div>
-          </div>
-        )}
+          )}
+        </header>
 
-        {activeTab === 'dashboard' && <AdminDashboardTab toast={toast} />}
-        {activeTab === 'users' && <AdminUsersTab searchKeyword={searchKeyword} toast={toast} />}
-        {activeTab === 'products' && (
-          <AdminProductsTab searchKeyword={searchKeyword} toast={toast} />
-        )}
-        {activeTab === 'orders' && <AdminOrdersTab searchKeyword={searchKeyword} toast={toast} />}
-        {activeTab === 'categories' && <AdminCategoriesTab toast={toast} />}
-      </main>
+        {/* Main Content */}
+        <main className="flex-1 p-5 sm:p-7 max-w-[1320px] w-full">
+          {activeTab === 'dashboard' && <AdminDashboardTab toast={toast} />}
+          {activeTab === 'users' && <AdminUsersTab searchKeyword={searchKeyword} toast={toast} />}
+          {activeTab === 'products' && (
+            <AdminProductsTab searchKeyword={searchKeyword} toast={toast} />
+          )}
+          {activeTab === 'orders' && <AdminOrdersTab searchKeyword={searchKeyword} toast={toast} />}
+          {activeTab === 'categories' && <AdminCategoriesTab toast={toast} />}
+        </main>
+      </div>
     </div>
   );
 };
