@@ -131,12 +131,28 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 					byID[product.ID] = product
 				}
 				ordered := make([]store.Product, 0, len(result.IDs))
+				staleHit := false
 				for _, id := range result.IDs {
 					if product, ok := byID[id]; ok {
+						if product.Status != "ON_SALE" {
+							staleHit = true
+							continue
+						}
 						ordered = append(ordered, product)
+					} else {
+						staleHit = true
 					}
 				}
-				products = ordered
+				if !staleHit {
+					products = ordered
+				} else {
+					// Meilisearch 可能仍持有删除或预订前的旧文档。回到
+					// PostgreSQL 重新计算内容、总数和分页，避免把旧结果暴露给用户。
+					usedSearch = false
+					facets = nil
+				}
+			} else {
+				usedSearch = false
 			}
 		}
 	}
@@ -201,17 +217,36 @@ func (h *ProductHandler) Suggestions(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.search != nil {
 		if hits, err := h.search.Suggest(r.Context(), query, limit); err == nil {
-			out := make([]contract.SearchSuggestion, 0, len(hits))
+			ids := make([]int64, 0, len(hits))
 			for _, hit := range hits {
-				out = append(out, contract.SearchSuggestion{
-					Id:       hit.ID,
-					Title:    hit.Title,
-					Location: strPtrIfNonEmpty(hit.Location),
-					Price:    float32Ptr(hit.Price),
-				})
+				ids = append(ids, hit.ID)
 			}
-			writeJSON(w, http.StatusOK, "", out)
-			return
+			products, productsErr := h.store.ListProductsByIDs(r.Context(), ids)
+			if productsErr == nil {
+				byID := make(map[int64]store.Product, len(products))
+				for _, product := range products {
+					byID[product.ID] = product
+				}
+				out := make([]contract.SearchSuggestion, 0, len(hits))
+				staleHit := false
+				for _, hit := range hits {
+					product, ok := byID[hit.ID]
+					if !ok || product.Status != "ON_SALE" {
+						staleHit = true
+						continue
+					}
+					out = append(out, contract.SearchSuggestion{
+						Id:       product.ID,
+						Title:    product.Title,
+						Location: strPtrIfNonEmpty(product.Location),
+						Price:    float32Ptr(product.Price),
+					})
+				}
+				if !staleHit {
+					writeJSON(w, http.StatusOK, "", out)
+					return
+				}
+			}
 		}
 	}
 	products, _, err := h.store.ListProducts(r.Context(), store.ProductFilter{

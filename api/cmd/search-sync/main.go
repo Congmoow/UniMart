@@ -43,6 +43,7 @@ type syncState struct {
 	watermark     time.Time
 	lastReconcile time.Time
 	metrics       *syncMetrics
+	processed     map[int64]time.Time
 }
 
 func env(key, fallback string) string {
@@ -118,10 +119,26 @@ func fetchAllActiveProducts(ctx context.Context, pool *pgxpool.Pool) ([]productS
 }
 
 func applyIncrementalRows(ctx context.Context, client productSearchIndexer, rows []productSyncRow, prevWatermark time.Time) (int, int, time.Time, error) {
+	upserted, deleted, nextWatermark, err := applyIncrementalRowsWithState(ctx, client, rows, prevWatermark, nil)
+	return upserted, deleted, nextWatermark, err
+}
+
+func applyIncrementalRowsWithState(ctx context.Context, client productSearchIndexer, rows []productSyncRow, prevWatermark time.Time, processed map[int64]time.Time) (int, int, time.Time, error) {
+	if processed == nil {
+		processed = make(map[int64]time.Time)
+	}
+	nextProcessed := make(map[int64]time.Time, len(processed)+len(rows))
+	for id, updatedAt := range processed {
+		nextProcessed[id] = updatedAt
+	}
 	upserts := make([]search.ProductDocument, 0, len(rows))
 	deletes := make([]int64, 0)
 	nextWatermark := prevWatermark
 	for _, row := range rows {
+		if seenAt, ok := nextProcessed[row.Doc.ID]; ok && seenAt.Equal(row.UpdatedAt) {
+			continue
+		}
+		nextProcessed[row.Doc.ID] = row.UpdatedAt
 		if row.UpdatedAt.After(nextWatermark) {
 			nextWatermark = row.UpdatedAt
 		}
@@ -141,6 +158,9 @@ func applyIncrementalRows(ctx context.Context, client productSearchIndexer, rows
 			return len(upserts), 0, prevWatermark, err
 		}
 	}
+	for id, updatedAt := range nextProcessed {
+		processed[id] = updatedAt
+	}
 	return len(upserts), len(deletes), nextWatermark, nil
 }
 
@@ -152,6 +172,11 @@ func reconcileFull(ctx context.Context, pool *pgxpool.Pool, client productSearch
 	if err != nil {
 		return err
 	}
+	return reconcileDocuments(ctx, client, state, rows)
+}
+
+// reconcileDocuments 在所有索引写入完成后才推进水位和成功状态。
+func reconcileDocuments(ctx context.Context, client productSearchIndexer, state *syncState, rows []productSyncRow) error {
 	documents := make([]search.ProductDocument, 0, len(rows))
 	activeIDs := make(map[int64]struct{}, len(rows))
 	maxUpdatedAt := state.watermark
@@ -162,24 +187,21 @@ func reconcileFull(ctx context.Context, pool *pgxpool.Pool, client productSearch
 			maxUpdatedAt = row.UpdatedAt
 		}
 	}
-	if err = client.UpsertProducts(ctx, documents); err != nil {
+	if err := client.UpsertProducts(ctx, documents); err != nil {
 		return err
 	}
-	pruned := 0
-	if indexedIDs, listErr := client.ListDocumentIDs(ctx); listErr == nil {
-		stale := make([]int64, 0)
-		for _, id := range indexedIDs {
-			if _, ok := activeIDs[id]; !ok {
-				stale = append(stale, id)
-			}
+	indexedIDs, err := client.ListDocumentIDs(ctx)
+	if err != nil {
+		return fmt.Errorf("list indexed document IDs: %w", err)
+	}
+	stale := make([]int64, 0)
+	for _, id := range indexedIDs {
+		if _, ok := activeIDs[id]; !ok {
+			stale = append(stale, id)
 		}
-		if len(stale) > 0 {
-			if delErr := client.DeleteProducts(ctx, stale); delErr != nil {
-				slog.WarnContext(ctx, "search_sync_prune_failed", "count", len(stale), "error", delErr)
-			} else {
-				pruned = len(stale)
-			}
-		}
+	}
+	if err := client.DeleteProducts(ctx, stale); err != nil {
+		return fmt.Errorf("prune stale documents: %w", err)
 	}
 	now := time.Now().UTC()
 	if maxUpdatedAt.IsZero() {
@@ -188,12 +210,16 @@ func reconcileFull(ctx context.Context, pool *pgxpool.Pool, client productSearch
 	state.initialized = true
 	state.watermark = maxUpdatedAt
 	state.lastReconcile = now
+	state.processed = make(map[int64]time.Time, len(rows))
+	for _, row := range rows {
+		state.processed[row.Doc.ID] = row.UpdatedAt
+	}
 	if state.metrics != nil {
 		atomic.AddInt64(&state.metrics.reconcileRuns, 1)
 		atomic.AddInt64(&state.metrics.docsUpserted, int64(len(documents)))
-		atomic.AddInt64(&state.metrics.docsDeleted, int64(pruned))
+		atomic.AddInt64(&state.metrics.docsDeleted, int64(len(stale)))
 	}
-	slog.InfoContext(ctx, "search_sync_reconciled", "count", len(documents), "pruned", pruned)
+	slog.InfoContext(ctx, "search_sync_reconciled", "count", len(documents), "pruned", len(stale))
 	return nil
 }
 
@@ -206,16 +232,18 @@ func syncCycle(ctx context.Context, pool *pgxpool.Pool, client productSearchInde
 		return err
 	}
 
-	// Small 2-second overlap guards against concurrent transaction commit clock skew.
-	since := state.watermark.Add(-2 * time.Second)
-	rows, err := fetchChangedProducts(ctx, pool, since)
+	// 保留很小的回看窗口，覆盖事务提交时钟落后于上次水位的记录。
+	if state.processed == nil {
+		state.processed = make(map[int64]time.Time)
+	}
+	rows, err := fetchChangedProducts(ctx, pool, state.watermark.Add(-2*time.Second))
 	if err != nil {
 		if state.metrics != nil {
 			atomic.AddInt64(&state.metrics.failedRuns, 1)
 		}
 		return err
 	}
-	upserted, deleted, nextWatermark, err := applyIncrementalRows(ctx, client, rows, state.watermark)
+	upserted, deleted, nextWatermark, err := applyIncrementalRowsWithState(ctx, client, rows, state.watermark, state.processed)
 	if err != nil {
 		if state.metrics != nil {
 			atomic.AddInt64(&state.metrics.failedRuns, 1)
@@ -223,6 +251,12 @@ func syncCycle(ctx context.Context, pool *pgxpool.Pool, client productSearchInde
 		return err
 	}
 	state.watermark = nextWatermark
+	cutoff := state.watermark.Add(-2 * time.Second)
+	for id, updatedAt := range state.processed {
+		if updatedAt.Before(cutoff) {
+			delete(state.processed, id)
+		}
+	}
 	if state.metrics != nil {
 		atomic.AddInt64(&state.metrics.incrementalRuns, 1)
 		atomic.AddInt64(&state.metrics.docsUpserted, int64(upserted))
