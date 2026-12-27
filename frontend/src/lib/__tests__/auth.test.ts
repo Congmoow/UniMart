@@ -186,4 +186,42 @@ describe('auth helpers', () => {
     });
     expect(post.mock.calls[0][2]?.skipAuthToken).toBeUndefined();
   });
+
+  it('does not let an older restore failure clear a session created by a later login', async () => {
+    let releaseRefresh!: (value: unknown) => void;
+    const post = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          releaseRefresh = resolve;
+        }),
+    );
+    const get = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        id: 9,
+        studentId: '20240009',
+        role: 'USER',
+        createdAt: '2026-04-02T00:00:00.000Z',
+        updatedAt: '2026-04-02T00:00:00.000Z',
+      },
+    });
+    vi.doMock('../http', () => ({
+      configureHttpClientAuth: vi.fn(),
+      default: { post, get },
+    }));
+
+    const { getAuthSessionState, restoreAuthSession, setAuthSession } = await import('../auth');
+    const restore = restoreAuthSession();
+    setAuthSession('new-user-token', {
+      id: 9,
+      studentId: '20240009',
+      role: 'USER',
+      createdAt: '2026-04-02T00:00:00.000Z',
+      updatedAt: '2026-04-02T00:00:00.000Z',
+    });
+    releaseRefresh({ success: false, message: 'expired' });
+
+    await expect(restore).resolves.toMatchObject({ id: 9 });
+    expect(getAuthSessionState()).toMatchObject({ status: 'authenticated', user: { id: 9 } });
+  });
 });

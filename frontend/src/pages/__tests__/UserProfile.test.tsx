@@ -51,7 +51,17 @@ const apiMocks = vi.hoisted(() => ({
   },
 }));
 
+const notifyMocks = vi.hoisted(() => ({
+  notify: {
+    warning: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    info: vi.fn(),
+  },
+}));
+
 vi.mock('../../api', () => apiMocks);
+vi.mock('../../lib/notify', () => notifyMocks);
 
 const flushAsync = () => new Promise((resolve) => setTimeout(resolve, 0));
 const originalConsoleError = console.error;
@@ -132,9 +142,34 @@ describe('UserProfile', () => {
     await user.click(contactButton);
 
     await waitFor(() => {
+      expect(apiMocks.userApi.getUserProducts).toHaveBeenCalledWith(2, 'ON_SALE', {
+        limit: 1,
+        offset: 0,
+      });
       expect(apiMocks.chatApi.startChat).toHaveBeenCalledWith(101);
       expect(mockNavigate).toHaveBeenCalledWith('/chat?sessionId=999');
     });
+  });
+
+  it('does not contact a seller through a sold product when the current tab is sold', async () => {
+    const user = userEvent.setup();
+    apiMocks.userApi.getUserProducts.mockImplementation((_userId: number, status: string) =>
+      Promise.resolve({
+        success: true,
+        data: status === 'SOLD' ? [{ id: 202, title: 'Sold Product' }] : [],
+      }),
+    );
+
+    render(<UserProfile />);
+    const soldTab = screen.getByText(/已卖出/).closest('div') as HTMLDivElement;
+    await user.click(soldTab);
+    await screen.findByText('Sold Product');
+    await user.click((await screen.findByText('联系 Ta')).closest('button') as HTMLButtonElement);
+
+    await waitFor(() => {
+      expect(notifyMocks.notify.warning).toHaveBeenCalledWith('该用户当前没有可联系的在售商品。');
+    });
+    expect(apiMocks.chatApi.startChat).not.toHaveBeenCalled();
   });
 
   it('displays nested profile fields after reload', async () => {

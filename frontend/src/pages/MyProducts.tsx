@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState, FC } from 'react';
+import { useRef } from 'react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -48,10 +49,15 @@ const MyProducts: FC = () => {
   const [confirmLoading, setConfirmLoading] = useState<boolean>(false);
   const [confirmError, setConfirmError] = useState<string>('');
   const [toast, setToast] = useState<Toast | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const pageSize = 100;
+  const productsRequestVersion = useRef(0);
 
   useEffect(() => {
-    void loadProducts();
+    void loadProducts(0, false, 'ALL');
     void loadCategories();
+    // 页面首次进入只加载一次，筛选切换会在按钮处理器中重置分页。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const loadCategories = async () => {
@@ -70,17 +76,27 @@ const MyProducts: FC = () => {
     window.setTimeout(() => setToast(null), 3000);
   };
 
-  const loadProducts = async () => {
+  const loadProducts = async (
+    offset = 0,
+    append = false,
+    statusFilter: 'ALL' | 'ON_SALE' | 'SOLD' = filter,
+  ) => {
+    const requestVersion = ++productsRequestVersion.current;
     setLoading(true);
     try {
-      const res = await userApi.getMyProducts();
+      const status = statusFilter === 'ALL' ? undefined : statusFilter;
+      const res = await userApi.getMyProducts(status, { limit: pageSize, offset });
+      if (requestVersion !== productsRequestVersion.current) return;
       if (res.success) {
-        setProducts(res.data || []);
+        const nextProducts = res.data || [];
+        setProducts((previous) => (append ? [...previous, ...nextProducts] : nextProducts));
+        setHasMore(nextProducts.length === pageSize);
       }
     } catch (caughtError) {
+      if (requestVersion !== productsRequestVersion.current) return;
       console.error('加载商品失败', caughtError);
     } finally {
-      setLoading(false);
+      if (requestVersion === productsRequestVersion.current) setLoading(false);
     }
   };
 
@@ -92,6 +108,10 @@ const MyProducts: FC = () => {
   });
 
   const handleToggleStatus = (product: ProductListItem) => {
+    if (product.status === 'RESERVED') {
+      notify.info('该商品已有进行中的订单，暂不能修改状态');
+      return;
+    }
     const newStatus: ProductStatus = product.status === 'ON_SALE' ? 'SOLD' : 'ON_SALE';
     setShowActionMenu(null);
     setConfirmError('');
@@ -135,6 +155,10 @@ const MyProducts: FC = () => {
   };
 
   const handleDelete = async (product: ProductListItem) => {
+    if (product.status === 'RESERVED') {
+      notify.info('该商品已有进行中的订单，暂不能删除');
+      return;
+    }
     const confirmed = await confirmAction({
       title: '确认删除商品',
       description: '确认删除该商品？删除后将不再显示在列表中。',
@@ -169,12 +193,12 @@ const MyProducts: FC = () => {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
           <div className="flex items-center gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 mb-1">
-                Seller Studio
+              <p className="text-xs font-semibold tracking-[0.16em] text-accent-600 mb-1.5">
+                商品管理
               </p>
               <h1 className="text-3xl font-bold tracking-tight text-ink">我的发布</h1>
               <p className="text-sm text-ink-secondary mt-1">
-                管理你发布的全部闲置商品、状态切换与浏览数据。
+                管理已发布的闲置商品、状态和浏览数据。
               </p>
             </div>
             <div className="hidden md:block w-24 h-24 shrink-0 pointer-events-none">
@@ -198,7 +222,10 @@ const MyProducts: FC = () => {
               <button
                 key={status}
                 type="button"
-                onClick={() => setFilter(status)}
+                onClick={() => {
+                  setFilter(status);
+                  void loadProducts(0, false, status);
+                }}
                 className={`px-5 py-1.5 rounded-full text-sm font-medium transition-all ${
                   filter === status
                     ? 'bg-ink text-white shadow-sm'
@@ -241,125 +268,147 @@ const MyProducts: FC = () => {
             ))}
           </div>
         ) : filteredProducts.length > 0 ? (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
-          >
-            {filteredProducts.map((product, index) => (
-              <motion.div
-                key={product.id}
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.04 }}
-                className="group bg-surface rounded-2xl overflow-visible border border-line shadow-card hover:shadow-card-hover hover:border-line-strong transition-all duration-300 cursor-pointer flex flex-col"
-                onClick={() => navigate(`/product/${product.id}`)}
-              >
-                <div className="relative aspect-[4/3] overflow-hidden bg-sand rounded-t-2xl">
-                  <img
-                    src={product.images?.[0]?.url || PRODUCT_IMAGE_FALLBACK}
-                    alt={product.title}
-                    onError={handleProductImageError}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"
+            >
+              {filteredProducts.map((product, index) => (
+                <motion.div
+                  key={product.id}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.04 }}
+                  className="group bg-surface rounded-2xl overflow-visible border border-line shadow-card hover:shadow-card-hover hover:border-line-strong transition-all duration-300 cursor-pointer flex flex-col"
+                  onClick={() => navigate(`/product/${product.id}`)}
+                >
+                  <div className="relative aspect-[4/3] overflow-hidden bg-sand rounded-t-2xl">
+                    <img
+                      src={product.images?.[0]?.url || PRODUCT_IMAGE_FALLBACK}
+                      alt={product.title}
+                      onError={handleProductImageError}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
 
-                  <span
-                    className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-xs font-medium border backdrop-blur-md ${
-                      product.status === 'ON_SALE'
-                        ? 'bg-emerald-50/90 text-emerald-700 border-emerald-200'
-                        : 'bg-surface/90 text-ink-secondary border-line'
-                    }`}
-                  >
-                    {product.status === 'ON_SALE' ? '在售中' : '已售出'}
-                  </span>
-
-                  {product.status === 'SOLD' && (
-                    <div className="absolute inset-0 pointer-events-none bg-ink/30">
-                      <img
-                        src="/images/sold-out.jpg"
-                        alt="已售出"
-                        className="w-full h-full object-cover opacity-80 mix-blend-luminosity"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-4 flex flex-col flex-1">
-                  <h3 className="font-semibold text-ink line-clamp-1 text-[15px] group-hover:text-accent-600 transition-colors mb-1.5">
-                    {product.title}
-                  </h3>
-
-                  <p className="text-ink-secondary text-xs mb-4 line-clamp-2 flex-1 leading-relaxed">
-                    {product.description || '暂无描述'}
-                  </p>
-
-                  <div className="flex items-center justify-between pt-3 border-t border-line/80">
-                    <span className="text-lg font-bold text-accent-600 tabular-nums">
-                      ¥{product.price}
+                    <span
+                      className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-xs font-medium border backdrop-blur-md ${
+                        product.status === 'ON_SALE'
+                          ? 'bg-emerald-50/90 text-emerald-700 border-emerald-200'
+                          : 'bg-surface/90 text-ink-secondary border-line'
+                      }`}
+                    >
+                      {product.status === 'ON_SALE'
+                        ? '在售中'
+                        : product.status === 'RESERVED'
+                          ? '已预订'
+                          : '已售出'}
                     </span>
 
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center text-ink-muted text-xs gap-2.5 tabular-nums">
-                        <span className="flex items-center gap-1" title="发布时间">
-                          <Clock size={11} />
-                          {formatTime(product.createdAt).split(' ')[0]}
-                        </span>
-                        <span className="flex items-center gap-1" title="浏览量">
-                          <Eye size={11} />
-                          {product.viewCount || 0}
-                        </span>
+                    {product.status === 'SOLD' && (
+                      <div className="absolute inset-0 pointer-events-none bg-ink/30">
+                        <img
+                          src="/images/sold-out.jpg"
+                          alt="已售出"
+                          className="w-full h-full object-cover opacity-80 mix-blend-luminosity"
+                        />
                       </div>
+                    )}
+                  </div>
 
-                      <div className="relative">
-                        <button
-                          type="button"
-                          aria-label="更多操作"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setShowActionMenu(showActionMenu === product.id ? null : product.id);
-                          }}
-                          className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-sand text-ink-muted hover:text-ink transition-colors"
-                        >
-                          <MoreVertical size={15} />
-                        </button>
-                        {showActionMenu === product.id && (
-                          <div
-                            className="absolute bottom-full right-0 mb-2 w-40 bg-surface rounded-2xl shadow-popover border border-line p-1.5 z-50"
-                            onClick={(event) => event.stopPropagation()}
+                  <div className="p-4 flex flex-col flex-1">
+                    <h3 className="font-semibold text-ink line-clamp-2 text-[15px] leading-snug group-hover:text-accent-600 transition-colors mb-1.5">
+                      {product.title}
+                    </h3>
+
+                    <p className="text-ink-secondary text-xs mb-4 line-clamp-2 flex-1 leading-relaxed">
+                      {product.description || '暂无描述'}
+                    </p>
+
+                    <div className="flex items-center justify-between pt-3 border-t border-line/80">
+                      <span className="text-lg font-bold text-accent-600 tabular-nums">
+                        ¥{product.price}
+                      </span>
+
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center text-ink-muted text-xs gap-2.5 tabular-nums">
+                          <span className="flex items-center gap-1" title="发布时间">
+                            <Clock size={11} />
+                            {formatTime(product.createdAt).split(' ')[0]}
+                          </span>
+                          <span className="flex items-center gap-1" title="浏览量">
+                            <Eye size={11} />
+                            {product.viewCount || 0}
+                          </span>
+                        </div>
+
+                        <div className="relative">
+                          <button
+                            type="button"
+                            aria-label="更多操作"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setShowActionMenu(showActionMenu === product.id ? null : product.id);
+                            }}
+                            className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-sand text-ink-muted hover:text-ink transition-colors"
                           >
-                            <button
-                              type="button"
-                              onClick={() => void handleEdit(product)}
-                              className="w-full px-3 py-2 text-left text-xs font-medium hover:bg-canvas text-ink rounded-xl flex items-center gap-2 transition-colors"
+                            <MoreVertical size={15} />
+                          </button>
+                          {showActionMenu === product.id && (
+                            <div
+                              className="absolute bottom-full right-0 mb-2 w-40 bg-surface rounded-2xl shadow-popover border border-line p-1.5 z-50"
+                              onClick={(event) => event.stopPropagation()}
                             >
-                              <Edit size={13} /> 编辑信息
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleStatus(product)}
-                              className="w-full px-3 py-2 text-left text-xs font-medium hover:bg-canvas text-ink rounded-xl flex items-center gap-2 transition-colors"
-                            >
-                              <Package size={13} />
-                              {product.status === 'ON_SALE' ? '标记已售' : '重新上架'}
-                            </button>
-                            <div className="h-px bg-line my-1" />
-                            <button
-                              type="button"
-                              onClick={() => void handleDelete(product)}
-                              disabled={deletingId === product.id}
-                              className="w-full px-3 py-2 text-left text-xs font-medium hover:bg-rose-50 text-rose-600 rounded-xl flex items-center gap-2 transition-colors disabled:opacity-60"
-                            >
-                              <Trash2 size={13} /> 删除商品
-                            </button>
-                          </div>
-                        )}
+                              <button
+                                type="button"
+                                onClick={() => void handleEdit(product)}
+                                className="w-full px-3 py-2 text-left text-xs font-medium hover:bg-canvas text-ink rounded-xl flex items-center gap-2 transition-colors"
+                              >
+                                <Edit size={13} /> 编辑信息
+                              </button>
+                              {product.status !== 'RESERVED' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleStatus(product)}
+                                  className="w-full px-3 py-2 text-left text-xs font-medium hover:bg-canvas text-ink rounded-xl flex items-center gap-2 transition-colors"
+                                >
+                                  <Package size={13} />
+                                  {product.status === 'ON_SALE' ? '标记已售' : '重新上架'}
+                                </button>
+                              )}
+                              <div className="h-px bg-line my-1" />
+                              <button
+                                type="button"
+                                onClick={() => void handleDelete(product)}
+                                disabled={
+                                  deletingId === product.id || product.status === 'RESERVED'
+                                }
+                                className="w-full px-3 py-2 text-left text-xs font-medium hover:bg-rose-50 text-rose-600 rounded-xl flex items-center gap-2 transition-colors disabled:opacity-60"
+                              >
+                                <Trash2 size={13} /> 删除商品
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              </motion.div>
-            ))}
-          </motion.div>
+                </motion.div>
+              ))}
+            </motion.div>
+            {hasMore && (
+              <div className="mt-8 text-center">
+                <button
+                  type="button"
+                  onClick={() => void loadProducts(products.length, true, filter)}
+                  disabled={loading}
+                  className="px-5 py-2.5 rounded-full border border-line-strong text-sm font-medium text-ink-secondary hover:text-ink hover:bg-sand transition-colors disabled:opacity-60"
+                >
+                  {loading ? '加载中...' : '加载更多商品'}
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <div className="text-center py-24 px-6 bg-surface rounded-3xl border border-line">
             <div className="w-16 h-16 bg-sand rounded-2xl flex items-center justify-center mx-auto mb-5 text-ink-muted">
@@ -378,6 +427,16 @@ const MyProducts: FC = () => {
               >
                 发布闲置
               </Link>
+            )}
+            {hasMore && (
+              <button
+                type="button"
+                onClick={() => void loadProducts(products.length, true, filter)}
+                disabled={loading}
+                className="mt-4 px-5 py-2.5 rounded-full border border-line-strong text-sm font-medium text-ink-secondary hover:text-ink hover:bg-sand transition-colors disabled:opacity-60"
+              >
+                {loading ? '加载中...' : '继续加载商品'}
+              </button>
             )}
           </div>
         )}

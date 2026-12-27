@@ -14,6 +14,7 @@ import {
   useAuthSession,
 } from '../lib/auth';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
+import { handleAvatarError } from '../lib/image-fallback';
 import { notify } from '../lib/notify';
 import type { ProfileContainer } from '../lib/profile-update';
 import type { ProductListItem, User, UserProfile as UserProfileType } from '@unimart/shared';
@@ -166,6 +167,10 @@ const UserProfile: React.FC = () => {
   const [products, setProducts] = useState<MappedProduct[]>([]);
   const [profileLoading, setProfileLoading] = useState(true);
   const [productsLoading, setProductsLoading] = useState(true);
+  const [hasMoreProducts, setHasMoreProducts] = useState(false);
+  const profileProductPageSize = 100;
+  const productsRequestVersion = useRef(0);
+  const profileRequestVersion = useRef(0);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [activeProductTab, setActiveProductTab] = useState<ProductTab>(() =>
@@ -187,13 +192,16 @@ const UserProfile: React.FC = () => {
       return;
     }
 
-    const targetProduct = products[0];
-    if (!targetProduct) {
-      notify.warning('该用户当前没有可联系的商品。');
-      return;
-    }
-
     try {
+      const productsRes = await userApi.getUserProducts(Number(id), 'ON_SALE', {
+        limit: 1,
+        offset: 0,
+      });
+      const targetProduct = productsRes.success ? productsRes.data?.[0] : undefined;
+      if (!targetProduct) {
+        notify.warning('该用户当前没有可联系的在售商品。');
+        return;
+      }
       const response = await chatApi.startChat(targetProduct.id);
       if (response.success && response.data?.id) {
         navigate(`/chat?sessionId=${response.data.id}`);
@@ -207,17 +215,26 @@ const UserProfile: React.FC = () => {
   };
 
   const loadProductsByStatus = useCallback(
-    async (status: ProductTab, activeProfile?: ProfileData | null) => {
+    async (status: ProductTab, activeProfile?: ProfileData | null, offset = 0, append = false) => {
       if (!id) return;
+      const requestVersion = ++productsRequestVersion.current;
 
       try {
         setProductsLoading(true);
 
-        const productsRes = await userApi.getUserProducts(Number(id), status);
+        const productsRes =
+          offset === 0
+            ? await userApi.getUserProducts(Number(id), status)
+            : await userApi.getUserProducts(Number(id), status, {
+                limit: profileProductPageSize,
+                offset,
+              });
         if (!productsRes.success) {
+          if (requestVersion !== productsRequestVersion.current) return;
           console.error(productsRes.message || '加载商品列表失败');
           return;
         }
+        if (requestVersion !== productsRequestVersion.current) return;
 
         const sourceProfile = activeProfile;
         const list = productsRes.data || [];
@@ -243,11 +260,13 @@ const UserProfile: React.FC = () => {
           },
         }));
 
-        setProducts(mapped);
+        setProducts((previous) => (append ? [...previous, ...mapped] : mapped));
+        setHasMoreProducts(mapped.length === profileProductPageSize);
       } catch (caughtError) {
+        if (requestVersion !== productsRequestVersion.current) return;
         console.error('加载商品列表失败', caughtError);
       } finally {
-        setProductsLoading(false);
+        if (requestVersion === productsRequestVersion.current) setProductsLoading(false);
       }
     },
     [id],
@@ -255,6 +274,10 @@ const UserProfile: React.FC = () => {
 
   const loadData = useCallback(async () => {
     if (!id) return;
+    const requestVersion = ++profileRequestVersion.current;
+    productsRequestVersion.current += 1;
+    setProducts([]);
+    setHasMoreProducts(false);
 
     const initialTab = getProductTabFromSearch(
       typeof window === 'undefined' ? '' : window.location.search,
@@ -267,6 +290,7 @@ const UserProfile: React.FC = () => {
       setActiveProductTab(initialTab);
 
       const profileRes = await userApi.getProfile(Number(id));
+      if (requestVersion !== profileRequestVersion.current) return;
       let nextProfile = initialProfile;
       if (profileRes.success && profileRes.data) {
         nextProfile = profileRes.data as ProfileData;
@@ -276,11 +300,15 @@ const UserProfile: React.FC = () => {
         console.error(profileRes.message || '加载用户信息失败');
       }
 
-      await loadProductsByStatus(initialTab, nextProfile);
+      const currentTab = getProductTabFromSearch(
+        typeof window === 'undefined' ? '' : window.location.search,
+      );
+      await loadProductsByStatus(currentTab, nextProfile);
     } catch (caughtError) {
+      if (requestVersion !== profileRequestVersion.current) return;
       console.error('加载用户主页失败，请稍后重试', caughtError);
     } finally {
-      setProfileLoading(false);
+      if (requestVersion === profileRequestVersion.current) setProfileLoading(false);
     }
   }, [id, loadProductsByStatus]);
 
@@ -294,7 +322,8 @@ const UserProfile: React.FC = () => {
 
     setActiveProductTab(tab);
     syncProductTabToUrl(tab);
-    void loadProductsByStatus(tab, profile);
+    setHasMoreProducts(false);
+    void loadProductsByStatus(tab, profile, 0, false);
   };
 
   useEffect(() => {
@@ -381,12 +410,14 @@ const UserProfile: React.FC = () => {
                   <img
                     src={avatarUrl}
                     alt={displayName || '用户头像'}
+                    onError={handleAvatarError}
                     className="w-full h-full object-cover"
                   />
                 ) : (
                   <img
                     src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${profile?.id || id || profile?.studentId || 'user'}`}
                     alt={displayName || '用户头像'}
+                    onError={handleAvatarError}
                     className="w-full h-full object-cover"
                   />
                 )}
@@ -416,9 +447,11 @@ const UserProfile: React.FC = () => {
                   </h1>
                   <p className="text-sm text-ink-secondary mt-1.5">
                     {displayStudentId && (
-                      <span className="font-mono text-xs text-ink-muted">{displayStudentId}</span>
+                      <span className="font-mono text-xs text-ink-muted">
+                        {displayStudentId}
+                        <span className="mx-1.5 text-ink-faint">·</span>
+                      </span>
                     )}
-                    {displayStudentId && (displayMajor || displayGrade) && ' · '}
                     {displayMajor || displayGrade ? (
                       <>
                         {displayMajor || '专业未设置'} · {displayGrade || '年级未设置'}
@@ -549,6 +582,19 @@ const UserProfile: React.FC = () => {
                     ))
                   )}
                 </div>
+                {hasMoreProducts && !productsLoading && (
+                  <div className="mt-7 text-center">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void loadProductsByStatus(activeProductTab, profile, products.length, true)
+                      }
+                      className="px-5 py-2.5 rounded-full border border-line-strong text-sm font-medium text-ink-secondary hover:text-ink hover:bg-sand transition-colors"
+                    >
+                      加载更多商品
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

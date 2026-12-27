@@ -107,11 +107,18 @@ export const productApi = {
 export const userApi = {
   getProfile: (id: number): Promise<ApiResponse<User>> => request.get(`/users/${id}`),
 
-  getMyProducts: (status?: string): Promise<ApiResponse<ProductListItem[]>> =>
-    request.get('/users/me/products', { params: { status } }),
+  getMyProducts: (
+    status?: string,
+    pagination: { limit?: number; offset?: number } = {},
+  ): Promise<ApiResponse<ProductListItem[]>> =>
+    request.get('/users/me/products', { params: { status, ...pagination } }),
 
-  getUserProducts: (id: number, status?: string): Promise<ApiResponse<ProductListItem[]>> =>
-    request.get(`/users/${id}/products`, { params: { status } }),
+  getUserProducts: (
+    id: number,
+    status?: string,
+    pagination: { limit?: number; offset?: number } = {},
+  ): Promise<ApiResponse<ProductListItem[]>> =>
+    request.get(`/users/${id}/products`, { params: { status, ...pagination } }),
 
   updateProfile: (data: UpdateProfileRequest): Promise<ApiResponse<User>> =>
     request.put('/users/me', data),
@@ -123,8 +130,12 @@ export const orderApi = {
 
   getDetail: (id: number): Promise<ApiResponse<OrderWithDetails>> => request.get(`/orders/${id}`),
 
-  getMyOrders: (role?: string, status?: string): Promise<ApiResponse<OrderWithDetails[]>> =>
-    request.get('/orders/me', { params: { role, status } }),
+  getMyOrders: (
+    role?: string,
+    status?: string,
+    pagination: { limit?: number; offset?: number } = {},
+  ): Promise<ApiResponse<OrderWithDetails[]>> =>
+    request.get('/orders/me', { params: { role, status, ...pagination } }),
 
   ship: (id: number): Promise<ApiResponse<Order>> => request.post(`/orders/${id}/ship`),
 
@@ -134,10 +145,20 @@ export const orderApi = {
 };
 
 export const chatApi = {
-  getList: (): Promise<ApiResponse<ChatSessionWithDetails[]>> => request.get('/chat/sessions'),
+  getList: (
+    pagination: { limit?: number; offset?: number } = {},
+  ): Promise<ApiResponse<ChatSessionWithDetails[]>> =>
+    Object.keys(pagination).length > 0
+      ? request.get('/chat/sessions', { params: pagination })
+      : request.get('/chat/sessions'),
 
-  getMessages: (sessionId: number): Promise<ApiResponse<ChatMessageWithSender[]>> =>
-    request.get(`/chat/sessions/${sessionId}/messages`),
+  getMessages: (
+    sessionId: number,
+    pagination: { limit?: number; beforeId?: number } = {},
+  ): Promise<ApiResponse<ChatMessageWithSender[]>> =>
+    Object.keys(pagination).length > 0
+      ? request.get(`/chat/sessions/${sessionId}/messages`, { params: pagination })
+      : request.get(`/chat/sessions/${sessionId}/messages`),
 
   sendMessage: (
     sessionId: number,
@@ -203,7 +224,12 @@ export const fileApi = {
 };
 
 export const favoriteApi = {
-  listMy: (): Promise<ApiResponse<FavoriteWithProduct[]>> => request.get('/favorites'),
+  listMy: (
+    pagination: { limit?: number; offset?: number } = {},
+  ): Promise<ApiResponse<FavoriteWithProduct[]>> =>
+    Object.keys(pagination).length > 0
+      ? request.get('/favorites', { params: pagination })
+      : request.get('/favorites'),
 
   add: (productId: number): Promise<ApiResponse<FavoriteWithProduct>> =>
     request.post(`/favorites/${productId}`),

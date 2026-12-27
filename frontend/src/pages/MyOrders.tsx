@@ -1,5 +1,5 @@
 ﻿import { useState, FC } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,11 +17,16 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { OrderStatus, OrderWithDetails } from '@unimart/shared';
-import { orderApi, chatApi } from '../api';
+import { orderApi } from '../api';
 import { notify } from '../lib/notify';
 import { queryKeys } from '../lib/queryClient';
+import { useAuthSession } from '../lib/auth';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
-import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
+import {
+  handleAvatarError,
+  handleProductImageError,
+  PRODUCT_IMAGE_FALLBACK,
+} from '../lib/image-fallback';
 
 interface StatusConfig {
   label: string;
@@ -100,23 +105,38 @@ const MyOrders: FC = () => {
   const [cancelTarget, setCancelTarget] = useState<OrderWithDetails | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuthSession();
+  const userId = user?.id ?? 0;
+  const pageSize = 50;
 
-  const ordersQueryKey = queryKeys.orders.mine(activeTab, selectedStatus);
+  const ordersQueryKey = queryKeys.orders.mine(userId, activeTab, selectedStatus);
   const {
-    data: orders = [],
+    data: orderPages,
     isLoading: loading,
     error: queryError,
-  } = useQuery<OrderWithDetails[]>({
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery<OrderWithDetails[]>({
     queryKey: ordersQueryKey,
-    queryFn: async () => {
+    enabled: userId > 0,
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
       const status = selectedStatus === 'ALL' ? undefined : selectedStatus;
-      const res = await orderApi.getMyOrders(activeTab, status);
+      const res = await orderApi.getMyOrders(activeTab, status, {
+        limit: pageSize,
+        offset: Number(pageParam),
+      });
       if (!res.success) {
         throw new Error(res.message || '加载订单失败');
       }
       return res.data || [];
     },
+    getNextPageParam: (lastPage, _pages, lastPageParam) =>
+      lastPage.length === pageSize ? Number(lastPageParam) + pageSize : undefined,
   });
+
+  const orders = orderPages?.pages.flat() ?? [];
 
   const error = queryError instanceof Error ? queryError.message : '';
 
@@ -125,12 +145,10 @@ const MyOrders: FC = () => {
       <Navbar />
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-28 pb-20">
-        <div className="mb-8">
-          <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 mb-1">
-            Order History
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight text-ink">我的订单</h1>
-          <p className="text-sm text-ink-secondary mt-1">查看你买到的和卖出的全部校园交易进度。</p>
+        <div className="mb-7">
+          <p className="text-xs font-semibold tracking-[0.16em] text-accent-600 mb-1.5">交易记录</p>
+          <h1 className="text-3xl sm:text-[2.15rem] font-bold tracking-tight text-ink">我的订单</h1>
+          <p className="text-sm text-ink-secondary mt-1.5">查看买到和卖出的校园交易进度。</p>
         </div>
 
         {/* Buy / Sell Tabs */}
@@ -155,8 +173,8 @@ const MyOrders: FC = () => {
           ))}
         </div>
 
-        <div className="bg-surface rounded-3xl shadow-card border border-line overflow-hidden min-h-[520px]">
-          <div className="px-6 py-4 border-b border-line bg-canvas/50 flex gap-2 overflow-x-auto no-scrollbar">
+        <div className="bg-surface rounded-[1.75rem] shadow-card border border-line overflow-hidden min-h-[520px]">
+          <div className="px-4 sm:px-6 py-3.5 border-b border-line bg-canvas/60 flex gap-2 overflow-x-auto no-scrollbar">
             {['ALL', 'PENDING', 'COMPLETED'].map((status) => (
               <button
                 key={status}
@@ -193,10 +211,10 @@ const MyOrders: FC = () => {
                     key={order.id}
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.05 }}
-                    className="bg-canvas/50 hover:bg-surface rounded-2xl border border-line hover:border-line-strong p-5 transition-all duration-200 group"
+                    transition={{ delay: Math.min(index, 8) * 0.03 }}
+                    className="bg-canvas/40 hover:bg-surface rounded-2xl border border-line hover:border-accent-200 p-3.5 sm:p-4 transition-all duration-200 group"
                   >
-                    <div className="flex flex-wrap justify-between items-center gap-2 mb-4 pb-3.5 border-b border-line">
+                    <div className="flex flex-wrap justify-between items-center gap-2 mb-3 pb-3 border-b border-line">
                       <div className="flex items-center gap-2.5 text-xs text-ink-muted">
                         <span className="font-mono font-medium text-ink">#{order.id}</span>
                         <span>·</span>
@@ -212,8 +230,8 @@ const MyOrders: FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row gap-4 sm:gap-5">
-                      <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-sand shrink-0 overflow-hidden border border-line">
+                    <div className="grid grid-cols-[76px_minmax(0,1fr)] sm:grid-cols-[96px_minmax(0,1fr)] gap-x-3 sm:gap-x-4 gap-y-3 items-start">
+                      <div className="w-[76px] h-[76px] sm:w-24 sm:h-24 rounded-xl bg-sand shrink-0 overflow-hidden border border-line">
                         <img
                           src={productImage}
                           alt={productTitle}
@@ -222,69 +240,74 @@ const MyOrders: FC = () => {
                         />
                       </div>
 
-                      <div className="flex-1 flex flex-col justify-between min-w-0">
+                      <div className="min-w-0 min-h-[76px]">
                         <div>
                           <div className="flex justify-between items-start gap-3 mb-2">
-                            <h3 className="text-base font-bold text-ink line-clamp-1">
+                            <h3 className="text-sm sm:text-base font-bold text-ink line-clamp-2 leading-snug">
                               {productTitle}
                             </h3>
-                            <span className="text-lg font-bold text-accent-600 tabular-nums shrink-0">
+                            <span className="text-base sm:text-lg font-bold text-accent-600 tabular-nums shrink-0">
                               ¥{orderAmount}
                             </span>
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <div className="w-5 h-5 rounded-full bg-sand border border-line overflow-hidden">
-                              <img src={avatar} alt="" className="w-full h-full object-cover" />
+                            <div className="w-4 h-4 rounded-full bg-sand border border-line overflow-hidden">
+                              <img
+                                src={avatar}
+                                alt=""
+                                onError={handleAvatarError}
+                                className="w-full h-full object-cover"
+                              />
                             </div>
                             <span className="text-xs text-ink-secondary">
                               {isBuy ? `卖家：${otherName}` : `买家：${otherName}`}
                             </span>
                           </div>
                         </div>
+                      </div>
 
-                        <div className="flex flex-wrap justify-end gap-2.5 mt-4">
-                          {(order.status === 'PENDING' || order.status === 'SHIPPED') && (
-                            <button
-                              type="button"
-                              className="px-4 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200/70 text-xs font-semibold hover:bg-rose-100 transition-colors inline-flex items-center gap-1.5 disabled:opacity-60"
-                              disabled={cancelLoading === order.id}
-                              onClick={() => {
-                                setCancelTarget(order);
-                                setShowCancelModal(true);
-                              }}
-                            >
-                              {cancelLoading === order.id ? (
-                                <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                              ) : (
-                                <XCircle size={14} />
-                              )}
-                              取消订单
-                            </button>
-                          )}
-
-                          {isBuy && order.status === 'SHIPPED' && (
-                            <button
-                              type="button"
-                              className="px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5"
-                              onClick={() => {
-                                setConfirmError('');
-                                setConfirmingOrder(order);
-                              }}
-                            >
-                              <CheckCircle size={14} />
-                              确认收货
-                            </button>
-                          )}
-
+                      <div className="col-span-2 flex flex-wrap justify-end gap-2 pt-1 border-t border-line/70">
+                        {(order.status === 'PENDING' || order.status === 'SHIPPED') && (
                           <button
                             type="button"
-                            className="px-4 py-2 rounded-full bg-ink text-white text-xs font-semibold hover:bg-slate-800 transition-colors inline-flex items-center gap-1"
-                            onClick={() => navigate(`/order/${order.id}`)}
+                            className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200/70 text-[11px] font-semibold hover:bg-rose-100 transition-colors inline-flex items-center gap-1.5 disabled:opacity-60"
+                            disabled={cancelLoading === order.id}
+                            onClick={() => {
+                              setCancelTarget(order);
+                              setShowCancelModal(true);
+                            }}
                           >
-                            查看详情 <ChevronRight size={14} />
+                            {cancelLoading === order.id ? (
+                              <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                            ) : (
+                              <XCircle size={14} />
+                            )}
+                            取消订单
                           </button>
-                        </div>
+                        )}
+
+                        {isBuy && order.status === 'SHIPPED' && (
+                          <button
+                            type="button"
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 transition-colors inline-flex items-center gap-1.5"
+                            onClick={() => {
+                              setConfirmError('');
+                              setConfirmingOrder(order);
+                            }}
+                          >
+                            <CheckCircle size={14} />
+                            确认收货
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          className="px-3 py-1.5 rounded-xl bg-ink text-white text-[11px] font-semibold hover:bg-slate-800 transition-colors inline-flex items-center gap-1"
+                          onClick={() => navigate(`/order/${order.id}`)}
+                        >
+                          查看详情 <ChevronRight size={14} />
+                        </button>
                       </div>
                     </div>
                   </motion.div>
@@ -299,6 +322,18 @@ const MyOrders: FC = () => {
               </div>
             )}
           </div>
+          {hasNextPage && (
+            <div className="border-t border-line px-5 py-4 text-center">
+              <button
+                type="button"
+                disabled={isFetchingNextPage}
+                onClick={() => void fetchNextPage()}
+                className="px-5 py-2 rounded-full border border-line-strong text-sm font-medium text-ink-secondary hover:text-ink hover:bg-sand transition-colors disabled:opacity-60"
+              >
+                {isFetchingNextPage ? '加载中...' : '加载更多订单'}
+              </button>
+            </div>
+          )}
         </div>
       </main>
 
@@ -378,14 +413,9 @@ const MyOrders: FC = () => {
                       setConfirmError('');
                       const res = await orderApi.complete(confirmingOrder.id);
                       if (res.success && res.data) {
-                        queryClient.setQueryData<OrderWithDetails[]>(ordersQueryKey, (prev = []) =>
-                          prev.map((currentOrder) =>
-                            currentOrder.id === confirmingOrder.id
-                              ? { ...currentOrder, status: res.data.status }
-                              : currentOrder,
-                          ),
-                        );
                         void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.favorites.all });
                         setConfirmingOrder(null);
                       } else {
                         setConfirmError(res.message || '确认收货失败，请稍后重试');
@@ -447,27 +477,9 @@ const MyOrders: FC = () => {
                       setCancelLoading(cancelTarget.id);
                       const res = await orderApi.cancel(cancelTarget.id);
                       if (res.success && res.data) {
-                        queryClient.setQueryData<OrderWithDetails[]>(ordersQueryKey, (prev = []) =>
-                          prev.map((currentOrder) =>
-                            currentOrder.id === cancelTarget.id
-                              ? { ...currentOrder, status: res.data.status }
-                              : currentOrder,
-                          ),
-                        );
                         void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
-                        if (cancelTarget.productId) {
-                          try {
-                            const chatRes = await chatApi.startChat(cancelTarget.productId);
-                            if (chatRes.success && chatRes.data?.id) {
-                              await chatApi.sendMessage(chatRes.data.id, {
-                                content: '我已取消订单',
-                                type: 'TEXT',
-                              });
-                            }
-                          } catch {
-                            // Ignore chat notification failures.
-                          }
-                        }
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.favorites.all });
                         setShowCancelModal(false);
                         setCancelTarget(null);
                       } else {

@@ -17,12 +17,16 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { productApi, chatApi, favoriteApi } from '../api';
-import { invalidateFavoriteIdsCache } from '../components/ProductCard';
+import { invalidateFavoriteIdsCache, loadFavoriteIds } from '../components/ProductCard';
 import { isAuthenticated } from '../lib/auth';
 import { notify } from '../lib/notify';
 import { queryKeys } from '../lib/queryClient';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
-import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
+import {
+  handleAvatarError,
+  handleProductImageError,
+  PRODUCT_IMAGE_FALLBACK,
+} from '../lib/image-fallback';
 import type { ProductWithDetails } from '@unimart/shared';
 
 const formatTimeFromString = (timeStr: Date | string | undefined): string => {
@@ -150,9 +154,8 @@ const ProductDetail: React.FC = () => {
       }
 
       try {
-        const res = await favoriteApi.listMy();
-        if (!res.success || cancelled) return;
-        const favoriteIds = new Set((res.data || []).map((favorite) => favorite.product.id));
+        const favoriteIds = await loadFavoriteIds();
+        if (cancelled) return;
         setIsFavorite(favoriteIds.has(Number(id)));
       } catch {
         // Ignore favorite preload failures.
@@ -258,9 +261,9 @@ const ProductDetail: React.FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <main className="flex-1 pt-28 pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
+      <main className="flex-1 pt-24 pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-1.5 text-xs text-ink-muted mb-7">
+        <nav className="flex items-center gap-1.5 text-xs text-ink-muted mb-5 sm:mb-7">
           <Link to="/" className="hover:text-ink transition-colors">
             首页
           </Link>
@@ -306,10 +309,10 @@ const ProductDetail: React.FC = () => {
         )}
 
         {!loading && !error && product && (
-          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          <div className="grid lg:grid-cols-12 gap-7 lg:gap-10 items-start">
             {/* Left Image Gallery */}
             <div className="lg:col-span-7 space-y-4">
-              <div className="relative aspect-[4/3] rounded-3xl overflow-hidden bg-sand border border-line shadow-card group">
+              <div className="relative aspect-[4/3] rounded-[26px] overflow-hidden bg-sand border border-line/80 shadow-card group">
                 <img
                   src={currentImage}
                   alt={product.title}
@@ -345,7 +348,7 @@ const ProductDetail: React.FC = () => {
 
             {/* Right Product Info & Sticky Action */}
             <div className="lg:col-span-5 space-y-6">
-              <div className="bg-surface border border-line rounded-3xl p-6 sm:p-7 shadow-card space-y-6">
+              <div className="bg-surface border border-line/80 rounded-[26px] p-5 sm:p-6 shadow-card space-y-5">
                 <div className="flex items-start justify-between gap-3">
                   <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink leading-snug">
                     {product.title}
@@ -461,6 +464,7 @@ const ProductDetail: React.FC = () => {
                   <img
                     src={product.seller.avatar}
                     alt={product.seller.name}
+                    onError={handleAvatarError}
                     className="w-12 h-12 rounded-full bg-sand border border-line object-cover shrink-0"
                   />
                   <div className="min-w-0">
