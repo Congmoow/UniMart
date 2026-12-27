@@ -6,19 +6,23 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Congmoow/UniMart/api/internal/contract"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const orderColumns = `id, order_no, product_id, buyer_id, seller_id, price_snapshot::float8,
-	status, COALESCE(meet_location, ''), meet_time, created_at, updated_at`
+	status, COALESCE(meet_location, ''), meet_time, COALESCE(contact_name, ''),
+	COALESCE(contact_phone, ''), COALESCE(remark, ''), created_at, updated_at`
 
 func scanOrder(row pgx.Row) (Order, error) {
 	var order Order
 	err := row.Scan(
 		&order.ID, &order.OrderNo, &order.ProductID, &order.BuyerID, &order.SellerID,
 		&order.PriceSnapshot, &order.Status, &order.MeetLocation, &order.MeetTime,
+		&order.ContactName, &order.ContactPhone, &order.Remark,
 		&order.CreatedAt, &order.UpdatedAt,
 	)
 	return order, err
@@ -96,7 +100,34 @@ func normalizePage(page PageOptions, defaultLimit, maxLimit int) (int, int) {
 	return limit, offset
 }
 
+func validateCreateOrderRequest(req contract.CreateOrderRequest) error {
+	if req.ProductId <= 0 || utf8.RuneCountInString(strings.TrimSpace(req.MeetLocation)) == 0 || utf8.RuneCountInString(req.MeetLocation) > 100 {
+		return &DomainError{Status: 400, Message: "交易地点长度必须为 1 到 100 个字符"}
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(req.ContactName)) == 0 || utf8.RuneCountInString(req.ContactName) > 50 {
+		return &DomainError{Status: 400, Message: "联系人长度必须为 1 到 50 个字符"}
+	}
+	if utf8.RuneCountInString(strings.TrimSpace(req.ContactPhone)) == 0 || utf8.RuneCountInString(req.ContactPhone) > 30 {
+		return &DomainError{Status: 400, Message: "联系电话长度无效"}
+	}
+	if req.Remark != nil && utf8.RuneCountInString(*req.Remark) > 500 {
+		return &DomainError{Status: 400, Message: "订单备注不能超过 500 个字符"}
+	}
+	return nil
+}
+
+func FormatOrderCreatedMessage(orderNo string, req contract.CreateOrderRequest) string {
+	note := fmt.Sprintf("已下单（订单号 %s），联系人：%s（%s），交易地点：%s", orderNo, req.ContactName, req.ContactPhone, req.MeetLocation)
+	if req.Remark != nil && strings.TrimSpace(*req.Remark) != "" {
+		note += "，备注：" + strings.TrimSpace(*req.Remark)
+	}
+	return note
+}
+
 func (s *PgxStore) CreateOrder(ctx context.Context, buyerID int64, req contract.CreateOrderRequest) (Order, error) {
+	if err := validateCreateOrderRequest(req); err != nil {
+		return Order{}, err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Order{}, err
@@ -120,6 +151,13 @@ func (s *PgxStore) CreateOrder(ctx context.Context, buyerID int64, req contract.
 	if sellerID == buyerID {
 		return Order{}, &DomainError{Status: 400, Message: "不能购买自己的商品"}
 	}
+	activeOrder, err := hasActiveOrder(ctx, tx, int64(req.ProductId))
+	if err != nil {
+		return Order{}, err
+	}
+	if activeOrder {
+		return Order{}, &DomainError{Status: 409, Message: "商品已有进行中的订单"}
+	}
 	result, err := tx.Exec(ctx, `UPDATE product SET status = 'RESERVED', updated_at = $1 WHERE id = $2 AND status = 'ON_SALE'`, time.Now(), req.ProductId)
 	if err != nil {
 		return Order{}, err
@@ -132,18 +170,45 @@ func (s *PgxStore) CreateOrder(ctx context.Context, buyerID int64, req contract.
 	orderNo := fmt.Sprintf("ORD%d%04d", now.UnixMilli(), now.Nanosecond()%10000)
 	var order Order
 	err = tx.QueryRow(ctx, `
-		INSERT INTO orders (order_no, product_id, buyer_id, seller_id, price_snapshot, status, meet_location, meet_time, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, 'PENDING', $6, $7, $7, $7)
+		INSERT INTO orders (order_no, product_id, buyer_id, seller_id, price_snapshot, status, meet_location, meet_time, contact_name, contact_phone, remark, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, 'PENDING', $6, $7, $8, $9, $10, $7, $7)
 		RETURNING `+orderColumns,
 		orderNo, req.ProductId, buyerID, sellerID, price, req.MeetLocation, now,
+		req.ContactName, req.ContactPhone, req.Remark,
 	).Scan(
 		&order.ID, &order.OrderNo, &order.ProductID, &order.BuyerID, &order.SellerID,
 		&order.PriceSnapshot, &order.Status, &order.MeetLocation, &order.MeetTime,
+		&order.ContactName, &order.ContactPhone, &order.Remark,
 		&order.CreatedAt, &order.UpdatedAt,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "uk_orders_one_active_product" {
+			return Order{}, &DomainError{Status: 409, Message: "商品已有进行中的订单"}
+		}
 		return Order{}, err
 	}
+	content := FormatOrderCreatedMessage(order.OrderNo, req)
+	var sessionID int64
+	if err = tx.QueryRow(ctx, `
+		INSERT INTO chat_session (product_id, buyer_id, seller_id, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $4)
+		ON CONFLICT (product_id, buyer_id, seller_id) DO UPDATE SET updated_at = EXCLUDED.updated_at
+		RETURNING id`, req.ProductId, buyerID, sellerID, now).Scan(&sessionID); err != nil {
+		return Order{}, err
+	}
+	var message ChatMessage
+	if err = tx.QueryRow(ctx, `
+		INSERT INTO chat_message (session_id, sender_id, content, type, created_at)
+		VALUES ($1, $2, $3, 'SYSTEM', $4)
+		RETURNING id, session_id, sender_id, content, type, is_recalled, is_read, created_at`,
+		sessionID, buyerID, content, now).Scan(
+		&message.ID, &message.SessionID, &message.SenderID, &message.Content, &message.Type,
+		&message.IsRecalled, &message.IsRead, &message.CreatedAt,
+	); err != nil {
+		return Order{}, err
+	}
+	order.SystemMessage = &message
 	if err = tx.Commit(ctx); err != nil {
 		return Order{}, err
 	}
@@ -223,6 +288,7 @@ func (s *PgxStore) transitionOrder(ctx context.Context, userID, orderID int64, a
 	err = tx.QueryRow(ctx, `SELECT `+orderColumns+` FROM orders WHERE id = $1 FOR UPDATE`, orderID).Scan(
 		&order.ID, &order.OrderNo, &order.ProductID, &order.BuyerID, &order.SellerID,
 		&order.PriceSnapshot, &order.Status, &order.MeetLocation, &order.MeetTime,
+		&order.ContactName, &order.ContactPhone, &order.Remark,
 		&order.CreatedAt, &order.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -248,14 +314,21 @@ func (s *PgxStore) transitionOrder(ctx context.Context, userID, orderID int64, a
 	err = tx.QueryRow(ctx, `UPDATE orders SET status = $1, updated_at = $2 WHERE id = $3 RETURNING `+orderColumns, nextStatus, now, orderID).Scan(
 		&order.ID, &order.OrderNo, &order.ProductID, &order.BuyerID, &order.SellerID,
 		&order.PriceSnapshot, &order.Status, &order.MeetLocation, &order.MeetTime,
+		&order.ContactName, &order.ContactPhone, &order.Remark,
 		&order.CreatedAt, &order.UpdatedAt,
 	)
 	if err != nil {
 		return Order{}, err
 	}
 	if updateProduct {
-		if _, err = tx.Exec(ctx, `UPDATE product SET status = $1, updated_at = $2 WHERE id = $3`, productStatus, now, order.ProductID); err != nil {
+		var currentProductStatus string
+		if err = tx.QueryRow(ctx, `SELECT status FROM product WHERE id = $1 FOR UPDATE`, order.ProductID).Scan(&currentProductStatus); err != nil {
 			return Order{}, err
+		}
+		if currentProductStatus != "DELETED" {
+			if _, err = tx.Exec(ctx, `UPDATE product SET status = $1, updated_at = $2 WHERE id = $3`, productStatus, now, order.ProductID); err != nil {
+				return Order{}, err
+			}
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {

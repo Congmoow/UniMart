@@ -39,24 +39,31 @@ func (s *stubOrderStore) SendChatMessage(_ context.Context, actorID, _ int64, co
 	return store.ChatMessage{ID: 1, SessionID: 88, SenderID: actorID, Content: content, Type: msgType}, nil
 }
 
-func TestOrderServiceNotifiesChatUsingBuyerSessionOrientation(t *testing.T) {
+func TestOrderServiceUsesStoredSystemMessageWithoutCreatingDuplicate(t *testing.T) {
 	st := &stubOrderStore{
-		createdOrder: store.Order{ID: 5, OrderNo: "ORD-5", ProductID: 12, BuyerID: 100, SellerID: 200, Status: "PENDING"},
-		shippedOrder: store.Order{ID: 5, OrderNo: "ORD-5", ProductID: 12, BuyerID: 100, SellerID: 200, Status: "SHIPPED"},
+		createdOrder: store.Order{
+			ID: 5, OrderNo: "ORD-5", ProductID: 12, BuyerID: 100, SellerID: 200, Status: "PENDING",
+			SystemMessage: &store.ChatMessage{
+				ID: 99, SessionID: 88, SenderID: 100, Content: "已下单（订单号 ORD-5）", Type: "SYSTEM",
+			},
+		},
 	}
 	svc := NewOrderService(st, nil, nil)
-
-	remark := "放门卫"
 	if _, err := svc.Create(context.Background(), 100, contract.CreateOrderRequest{
-		ProductId: 12, MeetLocation: "北门", ContactName: "张三", ContactPhone: "13900000000", Remark: &remark,
+		ProductId: 12, MeetLocation: "北门", ContactName: "张三", ContactPhone: "13900000000",
 	}); err != nil {
 		t.Fatalf("create order: %v", err)
 	}
-	if st.startedBuyer != 100 || st.notifiedUser != 100 || !strings.Contains(st.notifiedText, "SYSTEM:已下单") || !strings.Contains(st.notifiedText, "放门卫") {
-		t.Fatalf("unexpected create notification: buyer=%d actor=%d text=%q", st.startedBuyer, st.notifiedUser, st.notifiedText)
+	if st.startedBuyer != 0 || st.notifiedUser != 0 {
+		t.Fatalf("stored system message should not create a duplicate: buyer=%d actor=%d", st.startedBuyer, st.notifiedUser)
 	}
+}
 
-	// Seller ships order: StartChatSession must still receive buyerID (100), not sellerID (200).
+func TestOrderServiceNotifiesChatUsingBuyerSessionOrientation(t *testing.T) {
+	st := &stubOrderStore{
+		shippedOrder: store.Order{ID: 5, OrderNo: "ORD-5", ProductID: 12, BuyerID: 100, SellerID: 200, Status: "SHIPPED"},
+	}
+	svc := NewOrderService(st, nil, nil)
 	if _, err := svc.Ship(context.Background(), 200, 5); err != nil {
 		t.Fatalf("ship order: %v", err)
 	}

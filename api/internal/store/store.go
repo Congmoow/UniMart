@@ -244,6 +244,10 @@ type Order struct {
 	Status        string
 	MeetLocation  string
 	MeetTime      *time.Time
+	ContactName   string
+	ContactPhone  string
+	Remark        string
+	SystemMessage *ChatMessage
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	Product       *Product

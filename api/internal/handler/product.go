@@ -357,7 +357,7 @@ func (h *ProductHandler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	status := string(req.Status)
 	switch status {
-	case "ON_SALE", "RESERVED", "SOLD", "DELETED":
+	case "ON_SALE", "SOLD":
 	default:
 		writeError(w, http.StatusBadRequest, "无效的商品状态")
 		return

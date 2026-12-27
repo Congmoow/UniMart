@@ -650,6 +650,8 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: "ALL" | "ON_SALE" | "SOLD";
+                    limit?: number;
+                    offset?: number;
                 };
                 header?: never;
                 path?: never;
@@ -815,6 +817,8 @@ export interface paths {
                 query?: {
                     role?: "BUY" | "SELL";
                     status?: "ALL" | "PENDING" | "SHIPPED" | "COMPLETED" | "CANCELLED";
+                    limit?: number;
+                    offset?: number;
                 };
                 header?: never;
                 path?: never;
@@ -854,6 +858,8 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: "ALL" | "PENDING" | "SHIPPED" | "COMPLETED" | "CANCELLED";
+                    limit?: number;
+                    offset?: number;
                 };
                 header?: never;
                 path?: never;
@@ -893,6 +899,8 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: "ALL" | "PENDING" | "SHIPPED" | "COMPLETED" | "CANCELLED";
+                    limit?: number;
+                    offset?: number;
                 };
                 header?: never;
                 path?: never;
@@ -956,6 +964,97 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{id}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["NumericId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start or reuse the chat session belonging to an order */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["NumericId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Order chat session */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatSessionEnvelope"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/orders/{id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["NumericId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit an order report */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["NumericId"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created order report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderReportEnvelope"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1140,7 +1239,10 @@ export interface paths {
         /** List current user chat sessions */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1166,6 +1268,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: components["parameters"]["SessionIdParam"];
+            };
+            cookie?: never;
+        };
+        /** Get one chat session for the current user */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    sessionId: components["parameters"]["SessionIdParam"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chat session */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatSessionEnvelope"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/sessions/{sessionId}/messages": {
         parameters: {
             query?: never;
@@ -1178,7 +1322,10 @@ export interface paths {
         /** List messages in a chat session */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    beforeId?: number;
+                    limit?: number;
+                };
                 header?: never;
                 path: {
                     sessionId: components["parameters"]["SessionIdParam"];
@@ -1377,7 +1524,10 @@ export interface paths {
         /** List current user favorites */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    limit?: number;
+                    offset?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1971,6 +2121,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/order-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List order reports */
+        get: {
+            parameters: {
+                query?: {
+                    page?: components["parameters"]["AdminPageQuery"];
+                    pageSize?: components["parameters"]["AdminPageSizeQuery"];
+                    keyword?: components["parameters"]["KeywordQuery"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated order report list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderReportListEnvelope"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/categories": {
         parameters: {
             query?: never;
@@ -2119,7 +2310,7 @@ export interface components {
         };
         UpdateProductStatusRequest: {
             /** @enum {string} */
-            status: "ON_SALE" | "RESERVED" | "SOLD" | "DELETED";
+            status: "ON_SALE" | "SOLD";
         };
         CreateOrderRequest: {
             productId: number;
@@ -2323,6 +2514,8 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "SHIPPED" | "COMPLETED" | "CANCELLED";
             meetLocation?: string | null;
+            contactName?: string | null;
+            contactPhone?: string | null;
             /** Format: date-time */
             meetTime?: string | null;
             remark?: string;
@@ -2618,6 +2811,36 @@ export interface components {
             success: boolean;
             message?: string;
             data: components["schemas"]["FavoriteCheckData"];
+        };
+        OrderReport: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            orderId: number;
+            orderNo: string;
+            /** Format: int64 */
+            reporterId: number;
+            reason: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        OrderReportList: {
+            reports: components["schemas"]["OrderReport"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            pageSize: number;
+            totalPages: number;
+        };
+        OrderReportEnvelope: {
+            success: boolean;
+            message?: string;
+            data: components["schemas"]["OrderReport"];
+        };
+        OrderReportListEnvelope: {
+            success: boolean;
+            message?: string;
+            data: components["schemas"]["OrderReportList"];
         };
         UploadEnvelope: {
             success: boolean;

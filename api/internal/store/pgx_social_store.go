@@ -154,7 +154,7 @@ func (s *PgxStore) ListChatSessions(ctx context.Context, userID int64, page Page
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+chatSessionColumns+` FROM chat_session
 		WHERE buyer_id = $1 OR seller_id = $1
-		ORDER BY updated_at DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
+		ORDER BY updated_at DESC, id DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -474,6 +474,13 @@ func (s *PgxStore) AdminDeleteProduct(ctx context.Context, productID int64) erro
 	if err != nil {
 		return err
 	}
+	activeOrder, err := hasActiveOrder(ctx, tx, productID)
+	if err != nil {
+		return err
+	}
+	if activeOrder {
+		return &DomainError{Status: 400, Message: "交易中的商品不能删除"}
+	}
 	if _, err = tx.Exec(ctx, `UPDATE product SET status = 'DELETED', updated_at = $1 WHERE id = $2`, time.Now(), productID); err != nil {
 		return err
 	}
@@ -493,7 +500,7 @@ func (s *PgxStore) AdminListOrders(ctx context.Context, keyword string, page, si
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+orderColumns+` FROM orders
 		WHERE $1 = '' OR order_no ILIKE $2
-		ORDER BY created_at DESC LIMIT $3 OFFSET $4`, keyword, pattern, size, (page-1)*size)
+		ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4`, keyword, pattern, size, (page-1)*size)
 	if err != nil {
 		return nil, 0, err
 	}

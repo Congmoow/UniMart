@@ -66,6 +66,8 @@ test('OpenAPI spec exposes the full REST contract surface and response schemas',
     '/orders/{id}/ship',
     '/orders/{id}/complete',
     '/orders/{id}/cancel',
+    '/orders/{id}/chat',
+    '/orders/{id}/reports',
     '/categories',
     '/users/me',
     '/users/me/products',
@@ -74,6 +76,7 @@ test('OpenAPI spec exposes the full REST contract surface and response schemas',
     '/chat/start',
     '/chat/sessions',
     '/chat/sessions/{sessionId}/messages',
+    '/chat/sessions/{sessionId}',
     '/chat/sessions/{sessionId}/read',
     '/chat/messages',
     '/chat/messages/{messageId}/recall',
@@ -93,6 +96,7 @@ test('OpenAPI spec exposes the full REST contract surface and response schemas',
     '/admin/products',
     '/admin/products/{productId}',
     '/admin/orders',
+    '/admin/order-reports',
     '/admin/categories',
     '/admin/categories/{categoryId}',
   ]) {
@@ -133,6 +137,10 @@ test('OpenAPI spec exposes the full REST contract surface and response schemas',
     'AdminUserList',
     'AdminProductList',
     'AdminOrderList',
+    'OrderReport',
+    'OrderReportList',
+    'OrderReportEnvelope',
+    'OrderReportListEnvelope',
     'AdminCategoryItem',
   ]) {
     assert.ok(spec.components.schemas[schemaName], `missing schema ${schemaName}`);
@@ -170,6 +178,11 @@ const payloadExamples = [
     schema: 'UpdateProductStatusRequest',
     zod: 'updateProductStatusSchema',
     value: { status: 'SOLD' },
+  },
+  {
+    schema: 'UpdateProductStatusRequest',
+    zod: 'updateProductStatusSchema',
+    value: { status: 'ON_SALE' },
   },
   {
     schema: 'CreateOrderRequest',
@@ -216,6 +229,17 @@ for (const example of payloadExamples) {
     assert.equal(validate(example.value), true, ajvOpenApi.errorsText(validate.errors));
   });
 }
+
+test('product status contract rejects manual reserved and deleted transitions', () => {
+  assert.equal(shared.updateProductStatusSchema.safeParse({ status: 'RESERVED' }).success, false);
+  assert.equal(shared.updateProductStatusSchema.safeParse({ status: 'DELETED' }).success, false);
+
+  const validate = ajvOpenApi.compile(spec.components.schemas.UpdateProductStatusRequest);
+  assert.equal(validate({ status: 'RESERVED' }), false);
+  assert.equal(validate({ status: 'DELETED' }), false);
+  assert.equal(validate({ status: 'ON_SALE' }), true);
+  assert.equal(validate({ status: 'SOLD' }), true);
+});
 
 const responseExamples = [
   {
@@ -382,6 +406,61 @@ const responseExamples = [
           updatedAt: '2026-12-21T10:00:00Z',
         },
       ],
+    },
+  },
+  {
+    schema: 'OrderDetailEnvelope',
+    value: {
+      success: true,
+      data: {
+        id: 11,
+        orderNo: 'ORD-20261221-001',
+        productId: 1,
+        buyerId: 2,
+        sellerId: 3,
+        priceSnapshot: 35,
+        status: 'PENDING',
+        meetLocation: 'Library entrance',
+        contactName: 'Buyer B',
+        contactPhone: '13900000000',
+        remark: 'Please call before arrival',
+        createdAt: '2026-12-21T10:00:00Z',
+        updatedAt: '2026-12-21T10:00:00Z',
+        buyer: {
+          id: 2,
+          studentId: '20240002',
+          createdAt: '2026-12-21T09:00:00Z',
+          updatedAt: '2026-12-21T09:00:00Z',
+        },
+        seller: {
+          id: 3,
+          studentId: '20240003',
+          createdAt: '2026-12-21T09:00:00Z',
+          updatedAt: '2026-12-21T09:00:00Z',
+        },
+      },
+    },
+  },
+  {
+    schema: 'OrderReportListEnvelope',
+    value: {
+      success: true,
+      data: {
+        reports: [
+          {
+            id: 3,
+            orderId: 11,
+            orderNo: 'ORD-20261221-001',
+            reporterId: 2,
+            reason: '商品与描述不符',
+            createdAt: '2026-12-21T10:10:00Z',
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+      },
     },
   },
 ];

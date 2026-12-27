@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -206,12 +207,12 @@ func TestPgxStoreEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("send image message: %+v err=%v", imgMsg, err)
 	}
 	sellerSessions, err := s.ListChatSessions(ctx, seller.ID, PageOptions{Limit: 20})
-	if err != nil || len(sellerSessions) != 1 || sellerSessions[0].UnreadCount != 2 || sellerSessions[0].Product == nil || sellerSessions[0].Buyer == nil || sellerSessions[0].LastMessage == nil {
-		t.Fatalf("expected hydrated chat session with unread=2, got %+v err=%v", sellerSessions, err)
+	if err != nil || len(sellerSessions) != 1 || sellerSessions[0].UnreadCount != 3 || sellerSessions[0].Product == nil || sellerSessions[0].Buyer == nil || sellerSessions[0].LastMessage == nil {
+		t.Fatalf("expected hydrated chat session with unread=3, got %+v err=%v", sellerSessions, err)
 	}
 	earlierMessages, err := s.ListChatMessages(ctx, buyer.ID, session.ID, MessageQueryOptions{BeforeID: imgMsg.ID, Limit: 10})
-	if err != nil || len(earlierMessages) != 1 || earlierMessages[0].ID != msg.ID {
-		t.Fatalf("expected beforeId cursor pagination to return first message, got %+v err=%v", earlierMessages, err)
+	if err != nil || len(earlierMessages) != 2 || earlierMessages[0].Type != "SYSTEM" || earlierMessages[1].ID != msg.ID {
+		t.Fatalf("expected beforeId cursor pagination to return system message and first text, got %+v err=%v", earlierMessages, err)
 	}
 	buyerOrders, err := s.ListOrdersByBuyer(ctx, buyer.ID, "COMPLETED", PageOptions{Limit: 10})
 	if err != nil || len(buyerOrders) != 1 || buyerOrders[0].Product == nil || buyerOrders[0].Buyer == nil || buyerOrders[0].Seller == nil {
@@ -333,5 +334,203 @@ func TestPgxStorePreventsConcurrentOversell(t *testing.T) {
 	}
 	if successes != 1 {
 		t.Fatalf("expected exactly 1 order to succeed, got %d", successes)
+	}
+}
+
+func TestPgxStoreProtectsActiveOrderAndPersistsContactSnapshot(t *testing.T) {
+	s, pool := openIntegrationStore(t)
+	ctx := context.Background()
+
+	seller, err := s.CreateUser(ctx, "20262001", "13822220001", "hash-seller", "Seller")
+	if err != nil {
+		t.Fatalf("create seller: %v", err)
+	}
+	buyer, err := s.CreateUser(ctx, "20262002", "13822220002", "hash-buyer", "Buyer")
+	if err != nil {
+		t.Fatalf("create buyer: %v", err)
+	}
+	secondBuyer, err := s.CreateUser(ctx, "20262003", "13822220003", "hash-second", "Second Buyer")
+	if err != nil {
+		t.Fatalf("create second buyer: %v", err)
+	}
+	productID, err := s.CreateProduct(ctx, seller.ID, contract.CreateProductRequest{
+		Title:       "Protected active order item",
+		Description: "Cannot be relisted while trading",
+		Price:       88,
+		Location:    "东门",
+	})
+	if err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	tooLongRemark := strings.Repeat("x", 501)
+	if _, err = s.CreateOrder(ctx, buyer.ID, contract.CreateOrderRequest{
+		ProductId:    int(productID),
+		MeetLocation: "东门",
+		ContactName:  "Buyer Contact",
+		ContactPhone: "13922220002",
+		Remark:       &tooLongRemark,
+	}); err == nil {
+		t.Fatal("expected overlong remark to be rejected before transaction")
+	}
+
+	remark := "放在门卫室"
+	order, err := s.CreateOrder(ctx, buyer.ID, contract.CreateOrderRequest{
+		ProductId:    int(productID),
+		MeetLocation: "东门",
+		ContactName:  "Buyer Contact",
+		ContactPhone: "13922220002",
+		Remark:       &remark,
+	})
+	if err != nil {
+		t.Fatalf("create order: %v", err)
+	}
+	if order.ContactName != "Buyer Contact" || order.ContactPhone != "13922220002" || order.Remark != remark {
+		t.Fatalf("expected contact snapshot in created order, got %+v", order)
+	}
+	loaded, err := s.GetOrder(ctx, order.ID)
+	if err != nil || loaded.ContactName != "Buyer Contact" || loaded.ContactPhone != "13922220002" || loaded.Remark != remark {
+		t.Fatalf("expected contact snapshot after reload, got %+v err=%v", loaded, err)
+	}
+
+	if err = s.UpdateProductStatus(ctx, productID, seller.ID, "ON_SALE"); err == nil {
+		t.Fatal("expected relisting an active order to be rejected")
+	}
+	if err = s.DeleteProduct(ctx, productID, seller.ID); err == nil {
+		t.Fatal("expected seller deletion of an active order to be rejected")
+	}
+	if err = s.AdminDeleteProduct(ctx, productID); err == nil {
+		t.Fatal("expected admin deletion of an active order to be rejected")
+	}
+	if _, err = s.CreateOrder(ctx, secondBuyer.ID, contract.CreateOrderRequest{
+		ProductId:    int(productID),
+		MeetLocation: "东门",
+		ContactName:  "Second Buyer",
+		ContactPhone: "13922220003",
+	}); err == nil {
+		t.Fatal("expected second order to be rejected while the first is active")
+	}
+
+	if _, err = pool.Exec(ctx, `UPDATE product SET status = 'DELETED' WHERE id = $1`, productID); err != nil {
+		t.Fatalf("mark product deleted for transition regression: %v", err)
+	}
+	if _, err = s.CancelOrder(ctx, buyer.ID, order.ID); err != nil {
+		t.Fatalf("cancel order after administrative deletion: %v", err)
+	}
+	deleted, err := s.GetProduct(ctx, productID)
+	if err != nil || deleted.Status != "DELETED" {
+		t.Fatalf("expected cancellation to preserve DELETED product, got %+v err=%v", deleted, err)
+	}
+
+	messageProductID, err := s.CreateProduct(ctx, seller.ID, contract.CreateProductRequest{
+		Title:       "Transactional system message item",
+		Description: "Order and system message share a transaction",
+		Price:       66,
+		Location:    "西门",
+	})
+	if err != nil {
+		t.Fatalf("create message product: %v", err)
+	}
+	transactionalOrder, err := s.CreateOrder(ctx, buyer.ID, contract.CreateOrderRequest{
+		ProductId:    int(messageProductID),
+		MeetLocation: "西门",
+		ContactName:  "Transactional Contact",
+		ContactPhone: "13922220004",
+	})
+	if err != nil {
+		t.Fatalf("create order with system message: %v", err)
+	}
+	var messageContent string
+	if transactionalOrder.SystemMessage == nil {
+		t.Fatal("expected transactional order to return the persisted system message")
+	}
+	if err = pool.QueryRow(ctx, `SELECT content FROM chat_message WHERE id = $1`, transactionalOrder.SystemMessage.ID).Scan(&messageContent); err != nil {
+		t.Fatalf("load transactional system message: %v", err)
+	}
+	if strings.Contains(messageContent, "订单号待生成") || !strings.Contains(messageContent, transactionalOrder.OrderNo) {
+		t.Fatalf("expected system message to contain real order number, got %q", messageContent)
+	}
+}
+
+func TestPgxStoreCreateOrderRollsBackWhenSystemMessageFails(t *testing.T) {
+	s, pool := openIntegrationStore(t)
+	ctx := context.Background()
+	seller, err := s.CreateUser(ctx, "20263001", "13833330001", "hash-seller", "Seller")
+	if err != nil {
+		t.Fatalf("create seller: %v", err)
+	}
+	buyer, err := s.CreateUser(ctx, "20263002", "13833330002", "hash-buyer", "Buyer")
+	if err != nil {
+		t.Fatalf("create buyer: %v", err)
+	}
+	productID, err := s.CreateProduct(ctx, seller.ID, contract.CreateProductRequest{
+		Title:       "Rollback system message item",
+		Description: "The order must roll back with the message",
+		Price:       77,
+		Location:    "北门",
+	})
+	if err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	_, err = pool.Exec(ctx, `
+		CREATE OR REPLACE FUNCTION unimart_test_reject_system_message()
+		RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.type = 'SYSTEM' THEN
+				RAISE EXCEPTION 'test system message failure';
+			END IF;
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER unimart_test_reject_system_message
+		BEFORE INSERT ON chat_message
+		FOR EACH ROW EXECUTE FUNCTION unimart_test_reject_system_message()`)
+	if err != nil {
+		t.Fatalf("install rollback trigger: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DROP TRIGGER IF EXISTS unimart_test_reject_system_message ON chat_message`)
+		_, _ = pool.Exec(ctx, `DROP FUNCTION IF EXISTS unimart_test_reject_system_message()`)
+	})
+
+	_, err = s.CreateOrder(ctx, buyer.ID, contract.CreateOrderRequest{
+		ProductId:    int(productID),
+		MeetLocation: "北门",
+		ContactName:  "Rollback Contact",
+		ContactPhone: "13933330002",
+	})
+	if err == nil {
+		t.Fatal("expected system message failure to abort order creation")
+	}
+	var orderCount int
+	if err = pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE product_id = $1`, productID).Scan(&orderCount); err != nil {
+		t.Fatalf("count rolled back orders: %v", err)
+	}
+	var productStatus string
+	if err = pool.QueryRow(ctx, `SELECT status FROM product WHERE id = $1`, productID).Scan(&productStatus); err != nil {
+		t.Fatalf("read rolled back product: %v", err)
+	}
+	if orderCount != 0 || productStatus != "ON_SALE" {
+		t.Fatalf("expected complete transaction rollback, orders=%d status=%s", orderCount, productStatus)
+	}
+
+	if _, err = pool.Exec(ctx, `DROP TRIGGER unimart_test_reject_system_message ON chat_message`); err != nil {
+		t.Fatalf("remove rollback trigger: %v", err)
+	}
+	order, err := s.CreateOrder(ctx, buyer.ID, contract.CreateOrderRequest{
+		ProductId:    int(productID),
+		MeetLocation: "北门",
+		ContactName:  "Rollback Contact",
+		ContactPhone: "13933330002",
+	})
+	if err != nil {
+		t.Fatalf("retry order: %v", err)
+	}
+	if order.SystemMessage == nil || order.SystemMessage.Content == "" || !strings.Contains(order.SystemMessage.Content, order.OrderNo) {
+		t.Fatalf("expected one persisted system message with real order number, got %+v", order.SystemMessage)
+	}
+	if err = pool.QueryRow(ctx, `SELECT COUNT(*) FROM orders WHERE product_id = $1`, productID).Scan(&orderCount); err != nil {
+		t.Fatalf("count retried orders: %v", err)
+	}
+	if orderCount != 1 {
+		t.Fatalf("expected one order after retry, got %d", orderCount)
 	}
 }
