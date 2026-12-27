@@ -2,11 +2,92 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/redis/go-redis/v9"
 )
+
+type deadLetterFailureHook struct{}
+
+func (deadLetterFailureHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (deadLetterFailureHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+func (deadLetterFailureHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if cmd.Name() == "xpending" {
+			cmd.(*redis.XPendingExtCmd).SetVal([]redis.XPendingExt{{ID: "1-0", RetryCount: 1}})
+			return nil
+		}
+		if cmd.Name() == "eval" {
+			return errors.New("simulated dead-letter failure")
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func TestHandleFailureDoesNotCountFailedDeadLetter(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:0"})
+	defer client.Close()
+	client.AddHook(deadLetterFailureHook{})
+	metrics := &workerMetrics{}
+	handleFailure(context.Background(), client, config{Stream: "images", Group: "workers", MaxRetries: 1}, metrics, redis.XMessage{
+		ID:     "1-0",
+		Values: map[string]interface{}{"path": "products/a.jpg"},
+	}, errors.New("permanent failure"), true)
+	if got := atomic.LoadInt64(&metrics.dlqTotal); got != 0 {
+		t.Fatalf("failed dead-letter must not increment success metric, got %d", got)
+	}
+	if got := atomic.LoadInt64(&metrics.dlqFailedTotal); got != 1 {
+		t.Fatalf("failed dead-letter must increment failure metric once, got %d", got)
+	}
+}
+
+type noPendingHook struct{}
+
+func (noPendingHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (noPendingHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+func (noPendingHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if cmd.Name() == "xpending" {
+			cmd.(*redis.XPendingExtCmd).SetVal(nil)
+			return nil
+		}
+		return errors.New("unexpected command after empty PEL: " + cmd.Name())
+	}
+}
+
+func TestHandleFailureSkipsMessagesMissingFromPEL(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:0"})
+	defer client.Close()
+	client.AddHook(noPendingHook{})
+	metrics := &workerMetrics{}
+	handleFailure(context.Background(), client, config{Stream: "images", Group: "workers", MaxRetries: 1}, metrics, redis.XMessage{ID: "gone-0"}, errors.New("permanent failure"), true)
+	if got := atomic.LoadInt64(&metrics.dlqTotal); got != 0 {
+		t.Fatalf("non-pending message must not increment dead-letter metric, got %d", got)
+	}
+}
+
+func TestDeadLetterReturnsFailureWithoutAcknowledging(t *testing.T) {
+	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:0"})
+	defer client.Close()
+	client.AddHook(deadLetterFailureHook{})
+
+	err := deadLetter(context.Background(), client, config{Stream: "images", Group: "workers"}, redis.XMessage{
+		ID:     "1-0",
+		Values: map[string]interface{}{"path": "products/a.jpg"},
+	}, errors.New("permanent failure"))
+	if err == nil {
+		t.Fatal("expected dead-letter failure to be returned")
+	}
+}
 
 func TestParseImageEventAcceptsOptionalTraceparent(t *testing.T) {
 	event, err := parseImageEvent(map[string]interface{}{

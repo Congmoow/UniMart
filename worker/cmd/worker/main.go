@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -67,6 +68,7 @@ type workerMetrics struct {
 	skippedTotal    int64
 	retriedTotal    int64
 	dlqTotal        int64
+	dlqFailedTotal  int64
 	claimedTotal    int64
 	bytesSavedTotal int64
 	inFlight        int64
@@ -189,9 +191,9 @@ func ackMessage(ctx context.Context, client *redis.Client, cfg config, id string
 	}
 }
 
-func deliveryCountForMessage(ctx context.Context, client *redis.Client, cfg config, id string) int64 {
+func deliveryCountForMessage(ctx context.Context, client *redis.Client, cfg config, id string) (int64, bool, error) {
 	if client == nil {
-		return 1
+		return 0, false, errors.New("redis client is nil")
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -202,13 +204,42 @@ func deliveryCountForMessage(ctx context.Context, client *redis.Client, cfg conf
 		End:    id,
 		Count:  1,
 	}).Result()
-	if err != nil || len(pending) == 0 || pending[0].RetryCount <= 0 {
-		return 1
+	if err != nil {
+		return 0, false, err
 	}
-	return pending[0].RetryCount
+	if len(pending) == 0 {
+		return 0, false, nil
+	}
+	deliveries := pending[0].RetryCount
+	if deliveries <= 0 {
+		deliveries = 1
+	}
+	return deliveries, true, nil
 }
 
-func deadLetter(ctx context.Context, client *redis.Client, cfg config, message redis.XMessage, jobErr error) {
+const deadLetterAndAckScript = `
+local pending = redis.call('XPENDING', KEYS[1], ARGV[2], ARGV[1], ARGV[1], 1)
+if #pending == 0 then
+  return -1
+end
+local marker = redis.call('GET', KEYS[3])
+if marker then
+  return redis.call('XACK', KEYS[1], ARGV[2], ARGV[1])
+end
+local fields = {}
+for index = 3, #ARGV do
+  fields[index - 2] = ARGV[index]
+end
+local deadID = redis.call('XADD', KEYS[2], 'MAXLEN', '~', '1000', '*', unpack(fields))
+redis.call('SET', KEYS[3], deadID, 'EX', '86400')
+return redis.call('XACK', KEYS[1], ARGV[2], ARGV[1])
+`
+
+var errMessageNotPending = errors.New("image job is no longer pending")
+
+// deadLetter 先可靠写入死信，再确认源消息，避免故障时丢失 PEL 消息。
+// 去重标记覆盖 XACK 失败后的重试，防止同一源消息产生重复死信。
+func deadLetter(ctx context.Context, client *redis.Client, cfg config, message redis.XMessage, jobErr error) error {
 	values := make(map[string]interface{}, len(message.Values)+3)
 	for key, value := range message.Values {
 		values[key] = value
@@ -217,25 +248,49 @@ func deadLetter(ctx context.Context, client *redis.Client, cfg config, message r
 	values["original_id"] = message.ID
 	values["failed_at"] = time.Now().UTC().Format(time.RFC3339)
 
+	args := []interface{}{message.ID, cfg.Group}
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		args = append(args, key, fmt.Sprint(values[key]))
+	}
+	markerKey := cfg.Stream + ":dead:done:" + cfg.Group + ":" + message.ID
 	dlqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	err := client.XAdd(dlqCtx, &redis.XAddArgs{
-		Stream: cfg.Stream + ":dead",
-		MaxLen: 1000,
-		Approx: true,
-		Values: values,
-	}).Err()
+	result, err := client.Eval(dlqCtx, deadLetterAndAckScript,
+		[]string{cfg.Stream, cfg.Stream + ":dead", markerKey}, args...).Result()
 	if err != nil {
 		slog.WarnContext(ctx, "dead_letter_failed", "job_id", message.ID, "error", err)
 	}
+	if err == nil {
+		if value, ok := result.(int64); ok && value == -1 {
+			return errMessageNotPending
+		}
+	}
+	return err
 }
 
 func handleFailure(ctx context.Context, client *redis.Client, cfg config, m *workerMetrics, message redis.XMessage, jobErr error, permanent bool) {
-	deliveries := deliveryCountForMessage(ctx, client, cfg, message.ID)
+	deliveries, pending, err := deliveryCountForMessage(ctx, client, cfg, message.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "image_job_pending_lookup_failed", "job_id", message.ID, "error", err)
+		return
+	}
+	if !pending {
+		slog.WarnContext(ctx, "image_job_not_pending", "job_id", message.ID)
+		return
+	}
 	if shouldDeadLetter(permanent, deliveries, cfg.MaxRetries) {
+		if err := deadLetter(ctx, client, cfg, message, jobErr); err != nil {
+			if !errors.Is(err, errMessageNotPending) && m != nil {
+				atomic.AddInt64(&m.dlqFailedTotal, 1)
+			}
+			return
+		}
 		slog.ErrorContext(ctx, "image_job_dead_lettered", "job_id", message.ID, "deliveries", deliveries, "permanent", permanent, "error", jobErr)
-		deadLetter(ctx, client, cfg, message, jobErr)
-		ackMessage(ctx, client, cfg, message.ID)
 		if m != nil {
 			atomic.AddInt64(&m.dlqTotal, 1)
 		}
@@ -392,6 +447,8 @@ func handleMessage(ctx context.Context, client *redis.Client, objects *objectsto
 				key := strings.TrimSuffix(event.Path, ext) + filepath.Ext(derivative.path)
 				if err = objects.Upload(jobCtx, key, derivative.path, derivative.contentType); err != nil {
 					slog.WarnContext(jobCtx, "image_derivative_upload_failed", "job_id", message.ID, "key", key, "error", err)
+					handleFailure(jobCtx, client, cfg, m, message, err, false)
+					return
 				}
 			}
 		}
@@ -458,6 +515,9 @@ func metricsHandler(m *workerMetrics) http.Handler {
 				"unimart_worker_jobs_total{status=\"skipped\"} %d\n"+
 				"unimart_worker_jobs_total{status=\"retried\"} %d\n"+
 				"unimart_worker_jobs_total{status=\"dead_letter\"} %d\n"+
+				"# HELP unimart_worker_dead_letter_failures_total Dead-letter writes that failed and were left pending.\n"+
+				"# TYPE unimart_worker_dead_letter_failures_total counter\n"+
+				"unimart_worker_dead_letter_failures_total %d\n"+
 				"# HELP unimart_worker_claimed_pending_total Pending jobs reclaimed via XAUTOCLAIM.\n"+
 				"# TYPE unimart_worker_claimed_pending_total counter\n"+
 				"unimart_worker_claimed_pending_total %d\n"+
@@ -476,6 +536,7 @@ func metricsHandler(m *workerMetrics) http.Handler {
 			atomic.LoadInt64(&m.skippedTotal),
 			atomic.LoadInt64(&m.retriedTotal),
 			atomic.LoadInt64(&m.dlqTotal),
+			atomic.LoadInt64(&m.dlqFailedTotal),
 			atomic.LoadInt64(&m.claimedTotal),
 			atomic.LoadInt64(&m.bytesSavedTotal),
 			atomic.LoadInt64(&m.durationMsTotal),
