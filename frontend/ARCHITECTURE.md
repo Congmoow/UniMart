@@ -236,24 +236,24 @@ uploadProductImage(file); // POST /upload/product
 
 Each file in `src/pages/` maps 1-to-1 with a route. Core server-state pages (`Home`, `ProductDetail`, `MyFavorites`, `MyOrders`) use **TanStack Query** (`useQuery` / `useMutation` + shared `queryKeys`) for caching, deduplication, and cache invalidation; `Admin` is split into modular tab components under `src/components/admin/`. Form flows (`Publish`, `Checkout`, `EditProductModal`, `EditProfileModal`) validate payloads with runtime Zod schemas from `@unimart/shared`.
 
-| Page            | Responsibility                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `Home`          | Campus Blue Hero with Lottie animations, clickable category tiles, latest items & Quick-Sell |
-| `Marketplace`   | Full product listing with flush-illustrated filter card, category & price-range controls     |
-| `SearchResults` | Meilisearch query results with category/campus facets                                        |
-| `ProductDetail` | Multi-image thumbnail gallery, share link, favorites, seller card, and checkout / chat CTA   |
-| `Publish`       | Create new product listing with optional Quick-Sell title prefill and direct image upload    |
-| `MyProducts`    | Seller's own listings with inline edit/delete and status toggles                             |
-| `MyOrders`      | Buyer/seller order history and status filtering                                              |
-| `MyFavorites`   | Favorited products grid with optimistic removal                                              |
-| `Checkout`      | Order confirmation, pickup/delivery selector, and Zod contact validation                     |
-| `OrderSuccess`  | Post-purchase confirmation screen with direct jump to chat or order detail                   |
-| `OrderDetail`   | Single order detail, visual status stepper, and status Lottie animations                     |
-| `UserProfile`   | Public/own user profile with on-sale & sold tabs and inline profile editing                  |
-| `Chat`          | Responsive in-app realtime messaging between buyer and seller                                |
-| `Login`         | Standalone split-screen login / register page wired to `authApi` and shared Zod schemas      |
-| `Admin`         | Light-workspace admin console — analytics dashboard and user/product/order/category tabs     |
-| `NotFound`      | 404 fallback                                                                                 |
+| Page            | Responsibility                                                                                  |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| `Home`          | Illustrated campus banner, compact category shortcuts, latest listings and Quick-Sell           |
+| `Marketplace`   | Full product listing with flush-illustrated filter card, category & price-range controls        |
+| `SearchResults` | Meilisearch query results with category/campus facets                                           |
+| `ProductDetail` | Multi-image thumbnail gallery, share link, favorites, seller card, and checkout / chat CTA      |
+| `Publish`       | Create new product listing with optional Quick-Sell title prefill and direct image upload       |
+| `MyProducts`    | Seller's own listings with bounded pagination, inline edit/delete, and protected status toggles |
+| `MyOrders`      | Buyer/seller order history with bounded pagination, status filtering, and cache refresh         |
+| `MyFavorites`   | Account-scoped favorites with pagination and a list refresh after a successful removal          |
+| `Checkout`      | Order confirmation, pickup/delivery selector, and Zod contact validation                        |
+| `OrderSuccess`  | Post-purchase confirmation screen with order-scoped chat and order tracking                     |
+| `OrderDetail`   | Single order detail, contact/remark snapshots, status Lottie animations, and persisted reports  |
+| `UserProfile`   | Public/own user profile with on-sale & sold tabs and inline profile editing                     |
+| `Chat`          | Responsive in-app realtime messaging with exact session loading and cursor history pagination   |
+| `Login`         | Login and registration with a compact mobile header, `authApi` and shared Zod schemas           |
+| `Admin`         | Light-workspace admin console — analytics dashboard and user/product/order/category tabs        |
+| `NotFound`      | 404 fallback                                                                                    |
 
 ---
 
@@ -261,21 +261,21 @@ Each file in `src/pages/` maps 1-to-1 with a route. Core server-state pages (`Ho
 
 Shared UI components in `src/components/`:
 
-| Component                  | Purpose                                                                                       |
-| -------------------------- | --------------------------------------------------------------------------------------------- |
-| `BrandLogo`                | Custom geometric `U + spark` SVG brand emblem shared across Navbar, Footer, Auth, Admin       |
-| `Navbar`                   | Top navigation bar — brand emblem, search, auth state, user menu                              |
-| `Footer`                   | Shared 4-column campus footer with router-safe links (`useInRouterContext`)                   |
-| `ProductCard`              | Reusable product tile with campus pill, favorite toggle, and inline image fallback            |
-| `AuthModal`                | Split-screen login / register modal form with Storyset illustration & Zod validation          |
-| `EditProductModal`         | Modal form to edit an existing product                                                        |
-| `EditProfileModal`         | Modal form to update user profile                                                             |
-| `Hero`                     | Landing page Campus Blue hero section with responsive left/right Lottie animations            |
-| `LazyLottie`               | Lazy-loaded Lottie wrapper with above-the-fold playback and IntersectionObserver sync         |
-| `Toast` / `ToastContainer` | Ephemeral notification messages                                                               |
-| `GlobalNotifyHost`         | App-level Toast & Confirm modal host (`lib/notify`)                                           |
-| `ErrorBoundary`            | Top-level render crash fallback with retry                                                    |
-| `admin/*`                  | Light-workspace modular admin tabs (`Dashboard`, `Users`, `Products`, `Orders`, `Categories`) |
+| Component                  | Purpose                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `BrandLogo`                | Custom geometric `U + spark` SVG brand emblem shared across Navbar, Footer, Auth, Admin                |
+| `Navbar`                   | Active route, desktop and mobile search, notifications, account menu and publishing                    |
+| `Footer`                   | Shared 4-column campus footer with router-safe links (`useInRouterContext`)                            |
+| `ProductCard`              | Responsive listing with account-scoped favorites and local product and avatar fallbacks                |
+| `AuthModal`                | Split-screen login / register modal form with Storyset illustration & Zod validation                   |
+| `EditProductModal`         | Modal form to edit an existing product                                                                 |
+| `EditProfileModal`         | Modal form to update user profile                                                                      |
+| `Hero`                     | Responsive campus illustration (`src/assets/campus-exchange.webp`) and direct market and publish links |
+| `LazyLottie`               | Lazy-loaded Lottie wrapper with above-the-fold playback and IntersectionObserver sync                  |
+| `Toast` / `ToastContainer` | Ephemeral notification messages                                                                        |
+| `GlobalNotifyHost`         | App-level Toast & Confirm modal host (`lib/notify`)                                                    |
+| `ErrorBoundary`            | Top-level render crash fallback with retry                                                             |
+| `admin/*`                  | Light-workspace modular admin tabs (`Dashboard`, `Users`, `Products`, `Orders`, `Categories`)          |
 
 ---
 
@@ -320,14 +320,16 @@ Global base styles and `rc-slider` theme overrides live in `src/index.css`.
 
 ## Key Design Decisions
 
-| Decision                                | Rationale                                                                                                                           |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| In-memory access token                  | Prevents XSS token theft; refresh token stays in `httpOnly` cookie                                                                  |
-| `useSyncExternalStore` for auth         | No Context provider needed; avoids unnecessary re-renders from context propagation                                                  |
-| Module-level auth singleton             | Simple, predictable, zero dependency on React render cycle for token management                                                     |
-| Single Axios instance with interceptors | Centralizes auth attachment and retry logic; all API modules share one configuration                                                |
-| `React.lazy()` for all pages            | Keeps initial bundle small; each route chunk loads on demand                                                                        |
-| No global state library                 | Auth state uses `useSyncExternalStore`; server cache uses TanStack Query (`@tanstack/react-query`) without Redux/Zustand overhead   |
-| Single-use WebSocket tickets            | `useChatSocket` exchanges JWT for a 30 s Redis ticket (`POST /api/chat/ws-ticket`) so bearer tokens never appear in WS URLs or logs |
-| Global Toast & Confirm bus              | `lib/notify.ts` + `GlobalNotifyHost` eliminate blocking `window.alert()` / `window.confirm()` calls without Context boilerplate     |
-| Zod schemas from `@unimart/shared`      | Enforces identical data shapes at compile time and validates user forms at runtime before hitting the API                           |
+| Decision                                | Rationale                                                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| In-memory access token                  | Prevents XSS token theft; refresh token stays in `httpOnly` cookie                                                                         |
+| `useSyncExternalStore` for auth         | No Context provider needed; avoids unnecessary re-renders from context propagation                                                         |
+| Module-level auth singleton             | Simple, predictable, zero dependency on React render cycle for token management                                                            |
+| Single Axios instance with interceptors | Centralizes auth attachment and retry logic; all API modules share one configuration                                                       |
+| `React.lazy()` for all pages            | Keeps initial bundle small; each route chunk loads on demand                                                                               |
+| No global state library                 | Auth state uses `useSyncExternalStore`; server cache uses TanStack Query (`@tanstack/react-query`) without Redux/Zustand overhead          |
+| Single-use WebSocket tickets            | `useChatSocket` exchanges JWT for a 30 s Redis ticket (`POST /api/chat/ws-ticket`) so bearer tokens never appear in WS URLs or logs        |
+| Account-scoped private cache            | Private query keys include the authenticated user ID and are cleared on logout, 401, or account change to avoid cross-account data display |
+| Exact order conversations               | Order detail uses the order-scoped chat endpoint. A missing or unauthorized session leaves the conversation unselected.                    |
+| Global Toast & Confirm bus              | `lib/notify.ts` + `GlobalNotifyHost` eliminate blocking `window.alert()` / `window.confirm()` calls without Context boilerplate            |
+| Zod schemas from `@unimart/shared`      | Enforces identical data shapes at compile time and validates user forms at runtime before hitting the API                                  |

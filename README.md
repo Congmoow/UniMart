@@ -33,7 +33,8 @@
 
 <br />
 
-<img src="docs/images/HomePage.png" alt="UniMart Home Page" width="100%" />
+<img src="docs/images/HomePage.webp" alt="UniMart Home Page" width="100%" />
+<p>The Home, Marketplace, and Product Detail previews show demo listings with generated images. Live listings use photos uploaded by sellers.</p>
 
 </div>
 
@@ -63,7 +64,7 @@
       <p align="center"><strong>Login &amp; Register</strong> — Split-screen campus auth with runtime Zod validation, Storyset illustration, and dual-token refresh (in-memory JWT + <code>httpOnly</code> cookie)</p>
     </td>
     <td width="50%">
-      <img src="docs/images/ProductList.png" alt="UniMart Marketplace" />
+      <img src="docs/images/ProductList.webp" alt="UniMart Marketplace" />
       <p align="center"><strong>Faceted Marketplace</strong> — Flush-illustrated filter bar, category &amp; price-range controls, pagination, and AVIF/WebP image content negotiation</p>
     </td>
   </tr>
@@ -73,7 +74,7 @@
       <p align="center"><strong>Meilisearch Results &amp; Facets</strong> — Typo-tolerant search, instant suggestions, and dynamic category/campus facet counts</p>
     </td>
     <td width="50%">
-      <img src="docs/images/ProductDetailPage.png" alt="UniMart Product Detail" />
+      <img src="docs/images/ProductDetailPage.webp" alt="UniMart Product Detail" />
       <p align="center"><strong>Product Detail</strong> — Interactive thumbnail gallery &amp; link sharing, TanStack Query detail cache, view tracking, favorites, seller card, and direct checkout / chat</p>
     </td>
   </tr>
@@ -331,7 +332,7 @@ sequenceDiagram
       Worker->>MinIO: Upload optimized + .avif + .webp
       Worker->>Redis: XACK
     else Exceeds max retries (3)
-      Worker->>Redis: XADD dead-letter stream + XACK
+      Worker->>Redis: Write dead-letter record, then XACK
     end
   end
 ```
@@ -346,7 +347,7 @@ sequenceDiagram
 | **Domain Store & Service Split**     | 48-method `store.Store` God interface and cross-domain logic in HTTP handlers                                             | Split `store.Store` into 7 focused domain interfaces (`AuthStore`, `ProductStore`, `OrderStore`, etc.), extracted `service.OrderService`, and replaced all 58 hand-built `map[string]interface{}` responses with generated `contract.*` structs                                                                                                                          |
 | **Query & Sync Optimization**        | Order list N+1 queries, unbounded list endpoints, full-table search scans                                                 | Batch pre-hydration (`hydrateOrders`) + SQL status filter & bounded pagination (`limit`/`offset`/`beforeId`); `search-sync` upgraded to `updated_at` watermark incremental sync + periodic full reconcile                                                                                                                                                                |
 | **Upload & Auth Hardening**          | Disguised uploads, spoofed proxy IPs, WS token leakage, banned user sessions                                              | Magic-byte sniffing & object purge on failure, 1 MB JSON body guard, trusted-proxy rate limiting, immediate Redis user-ban revocation, single-use 30 s WS tickets with exponential backoff reconnect                                                                                                                                                                     |
-| **Resilient Stream Worker**          | Crashed workers leaving orphaned PEL jobs and unbounded goroutines                                                        | Bounded concurrency pool (`IMAGE_WORKER_CONCURRENCY=4`), periodic `XAUTOCLAIM` recovery, `XPendingExt` retry tracking (`MAX_RETRIES=3`) to DLQ, graceful channel drain, `/health` & `/metrics`                                                                                                                                                                           |
+| **Resilient Stream Worker**          | Crashed workers leaving orphaned PEL jobs and unbounded goroutines                                                        | Bounded concurrency pool (`IMAGE_WORKER_CONCURRENCY=4`), periodic `XAUTOCLAIM` recovery, pending-aware atomic dead-letter write plus `XACK`, retry tracking (`MAX_RETRIES=3`), derivative upload retries, graceful channel drain, `/health` & `/metrics`                                                                                                                 |
 | **Modern React SPA & Design System** | Raw `useEffect` fetch boilerplate, 39 blocking `alert`/`confirm` calls, inconsistent page styling, 1,172-line `Admin.tsx` | Unified **Campus Blue** token system (`BrandLogo`, shared `Footer`, Storyset/Lottie visual cues, inline SVG image fallbacks, interactive Home Quick-Sell), **TanStack Query v5** (`queryKeys` + cache invalidation), global `ErrorBoundary` + `notify`/`confirmAction` bus (`0` native alerts), light-workspace 5-tab `Admin`, and `@unimart/shared` runtime Zod schemas |
 
 ---
@@ -367,14 +368,14 @@ Executed against the live Docker Compose stack through nginx (`BASE_URL=http://f
 
 ### Multi-Layer Automated Quality Gate
 
-| Layer                     | Tooling                                             | Verified Scope                                                                                                                                                |
-| ------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Go Modules (×4)**       | `gofmt` + `go vet` + `go test -race`                | `pkg`, `api` (with live PostgreSQL 16 `pgx` & migration integration tests), `realtime`, `worker`                                                              |
-| **Rust Codec Sidecar**    | `cargo test --locked`                               | AVIF (`ravif`) & WebP (`webp`) encoding pipeline and malformed-input handling                                                                                 |
-| **Frontend SPA**          | ESLint + `tsc` + Vitest + Testing Library           | **18 test files / 85 passing tests** (auth, HTTP refresh, `useChatSocket`, `ErrorBoundary`, `GlobalNotifyHost`, `UserProfile`, `Marketplace`, `Admin`, forms) |
-| **API & Event Contracts** | `openapi-typescript` + `node --test` + Ajv          | **21 / 21 contract tests** enforcing zero drift between OpenAPI, JSON Schema, generated Go/TS types, and Zod                                                  |
-| **Full-Stack Regression** | Docker Compose + Acceptance + Playwright + k6       | **52 / 52 acceptance checks** + **3 / 3 Playwright E2E specs** (two-browser WS ticket chat/recall) + k6 smoke & mixed race                                    |
-| **Security Pipeline**     | GitHub CodeQL + `npm audit` + `govulncheck` + Trivy | Static analysis (Go & TS), zero high prod npm advisories, Go vulnerability check across all 4 modules, filesystem scan                                        |
+| Layer                     | Tooling                                             | Verified Scope                                                                                                                                                                                                                                        |
+| ------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Go Modules (×4)**       | `gofmt` + `go vet` + `go test -race`                | `pkg`, `api` (with live PostgreSQL 16 `pgx` & migration integration tests), `realtime`, `worker`                                                                                                                                                      |
+| **Rust Codec Sidecar**    | `cargo test --locked`                               | AVIF (`ravif`) & WebP (`webp`) encoding pipeline and malformed-input handling                                                                                                                                                                         |
+| **Frontend SPA**          | ESLint + `tsc` + Vitest + Testing Library           | `npm --workspace unimart-frontend run test:ci` covers auth, HTTP refresh, query-cache isolation, pagination, chat, order interactions, admin and forms. Coverage includes all `src/**/*.ts(x)` with the original grouped gate retained for core files |
+| **API & Event Contracts** | `openapi-typescript` + `node --test` + Ajv          | Contract tests cover order contact snapshots, exact order chat sessions, reports, pagination and generated Go/TS/Zod parity. Run `npm run test:contract` for the current count                                                                        |
+| **Full-Stack Regression** | Docker Compose + Acceptance + Playwright + k6       | Acceptance covers migration, order protection, contact/report persistence and restart behavior. Playwright covers account switching, exact order chat participants, reports and realtime chat. Run the commands for the current count                 |
+| **Security Pipeline**     | GitHub CodeQL + `npm audit` + `govulncheck` + Trivy | Static analysis (Go & TS), zero high prod npm advisories, Go vulnerability check across all 4 modules, filesystem scan                                                                                                                                |
 
 ---
 
@@ -385,7 +386,7 @@ Executed against the live Docker Compose stack through nginx (`BASE_URL=http://f
 | **Frontend**      | React 18, TypeScript 5, Vite 5, TanStack Query v5, React Router v7, Tailwind CSS 3, Framer Motion, Recharts, Axios     |
 | **Backend (Go)**  | Go 1.26 (`go.work`), `chi` v5, `pgx` v5, `golang-jwt/jwt/v5`, `go-redis` v9, `minio-go` v7, `prometheus/client_golang` |
 | **Media Codec**   | Rust (`ravif`, `webp`) standalone sidecar binary invoked by `image-worker`                                             |
-| **Data & Search** | PostgreSQL 16 (versioned SQL migrations `0001`–`0002`), Redis 7, Meilisearch 1.13, MinIO (S3)                          |
+| **Data & Search** | PostgreSQL 16 (versioned SQL migrations `0001`–`0004`), Redis 7, Meilisearch 1.13, MinIO (S3)                          |
 | **Contracts**     | OpenAPI 3.0.3, JSON Schema 2020-12, `packages/shared` (Zod 4 + generated TS DTOs), Go `contract`                       |
 | **Observability** | Prometheus, Grafana 11 (12-panel provisioned dashboard), OpenTelemetry Collector, Tempo, Loki                          |
 | **DevOps & QA**   | Docker Compose, nginx, GitHub Actions (7 CI jobs + Security workflow), Vitest, Playwright, k6, Husky                   |
@@ -408,7 +409,7 @@ UniMart/
 ├── observability/              # Prometheus (4 targets), Grafana 12-panel dashboard, Tempo, Loki, OTel
 ├── perf/                       # k6 smoke & mixed workload / concurrent oversell scripts
 ├── e2e/                        # Playwright cross-browser & WebSocket smoke specs
-├── scripts/                    # Contract codegen, 52-check Docker acceptance runner, CI helpers
+├── scripts/                    # Contract codegen, Docker acceptance runner, CI helpers
 ├── docs/                       # Deployment guide, acceptance testing guide, screenshots
 └── .github/workflows/          # CI (7 jobs) & Security (CodeQL, npm audit, govulncheck, Trivy)
 ```
@@ -462,10 +463,12 @@ npm run dev
 ```bash
 npm run test:ci            # Lint + typecheck + contract drift check + contract/frontend tests + build
 npm run test:go            # Run go test across pkg, api, realtime, and worker
-npm run test:acceptance    # 52-check full-stack Docker API & persistence regression
+npm run test:acceptance    # Full-stack Docker API, migration and persistence regression
 npm run test:e2e           # Playwright browser & realtime WebSocket suite
 npm run perf:mixed         # k6 browse/search + concurrent order-race benchmark
 ```
+
+For browser, Docker and k6 acceptance, use the isolated Compose overlay and explicit endpoint variables documented in [docs/testing-acceptance.md](./docs/testing-acceptance.md). This keeps the test traffic away from any existing local stack.
 
 ---
 
@@ -475,6 +478,10 @@ Managed by `api/cmd/migrate` with checksum verification (`schema_migrations`):
 
 - **`0001_baseline.sql`**: Core relational tables (`user`, `user_profile`, `category`, `product`, `product_image`, `orders`, `chat_session`, `chat_message`, `favorite`, `refresh_session`) with composite indexes on listing/sorting paths (`status + created_at`, `seller_id + created_at`, `status + price`).
 - **`0002_integrity_constraints.sql`**: Soft-delete / `ON DELETE RESTRICT` & `SET NULL` referential integrity hardening, positive-price and status check constraints, and idempotent upgrade safety for existing volumes.
+- **`0003_order_integrity_and_contact_snapshot.sql`**: Contact and remark snapshots on orders plus a partial unique index that permits at most one `PENDING` or `SHIPPED` order per product. The migration aborts and rolls back when legacy duplicate active orders exist. Resolve those orders through business review before retrying.
+- **`0004_order_reports.sql`**: Durable order reports with order/user foreign keys, length checks and administrator paging indexes.
+
+Orders, the `RESERVED` product transition and the initial `SYSTEM` chat message are committed in one PostgreSQL transaction. If the message insert fails, the order and reservation roll back together. Public search also rechecks PostgreSQL when Meilisearch returns a stale product document.
 
 ---
 
