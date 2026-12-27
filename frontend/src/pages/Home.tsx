@@ -13,9 +13,7 @@ import {
   Coffee,
   Shirt,
   Dumbbell,
-  ChevronRight,
   MapPin,
-  Heart,
   MessageCircle,
   CheckCircle2,
   Tag,
@@ -215,47 +213,37 @@ const Home: React.FC = () => {
       />
 
       {/* Clickable Campus Category Showcase */}
-      <section className="py-10 bg-surface border-b border-line">
+      <section className="bg-canvas py-2 sm:py-3">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-baseline gap-2.5">
-              <h2 className="text-lg font-bold text-ink tracking-tight">热门分类</h2>
-              <span className="text-xs text-ink-muted hidden sm:inline">
-                按校园常见场景快速挑选
-              </span>
-            </div>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-base font-bold tracking-tight text-ink sm:text-lg">热门分类</h2>
             <Link
               to="/market"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-accent-600 hover:text-accent-700 transition-colors"
+              className="text-xs font-semibold text-accent-600 transition-colors hover:text-accent-700"
             >
-              全部分类
-              <ChevronRight size={14} />
+              查看全部
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          <div className="grid grid-cols-3 gap-2 lg:grid-cols-6 lg:gap-2.5">
             {CATEGORY_TILES.map(({ name, desc, icon: Icon, iconTone }) => (
               <Link
                 key={name}
                 to={`/market?category=${encodeURIComponent(name)}`}
-                className="group flex flex-col justify-between p-4 rounded-2xl bg-canvas/80 hover:bg-surface border border-line hover:border-accent-300 hover:shadow-card hover:-translate-y-0.5 transition-all duration-200"
+                className="group flex h-[58px] min-w-0 items-center gap-2 rounded-xl border border-line bg-surface/80 px-2.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-300 hover:bg-surface hover:shadow-card max-[374px]:h-[72px] max-[374px]:flex-col max-[374px]:justify-center max-[374px]:gap-1 max-[374px]:px-1 sm:h-[74px] sm:px-3"
               >
-                <div className="flex items-center justify-between mb-3">
-                  <div
-                    className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${iconTone}`}
-                  >
-                    <Icon size={18} />
-                  </div>
-                  <ChevronRight
-                    size={14}
-                    className="text-ink-faint group-hover:text-accent-500 group-hover:translate-x-0.5 transition-all"
-                  />
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-transform duration-200 group-hover:scale-105 max-[374px]:h-7 max-[374px]:w-7 ${iconTone}`}
+                >
+                  <Icon size={17} />
                 </div>
-                <div>
-                  <h3 className="font-bold text-sm text-ink group-hover:text-accent-600 transition-colors">
+                <div className="min-w-0 max-[374px]:w-full max-[374px]:text-center">
+                  <h3 className="truncate text-xs font-bold text-ink transition-colors group-hover:text-accent-600 sm:text-sm max-[374px]:text-[11px]">
                     {name}
                   </h3>
-                  <p className="text-[11px] text-ink-muted mt-0.5 truncate">{desc}</p>
+                  <p className="mt-0.5 hidden truncate text-[10px] text-ink-muted lg:block">
+                    {desc}
+                  </p>
                 </div>
               </Link>
             ))}
@@ -264,22 +252,17 @@ const Home: React.FC = () => {
       </section>
 
       {/* Latest Arrivals */}
-      <section className="py-14 lg:py-18 flex-1">
+      <section className="flex-1 py-3 sm:py-5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-9">
+          <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 mb-1.5">
-                Fresh Arrivals
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">最新发布</h2>
-              <p className="text-sm text-ink-secondary mt-1">看看同学们刚刚上架了什么宝藏好物</p>
+              <h2 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">最新发布</h2>
             </div>
             <Link
               to="/market"
-              className="hidden sm:inline-flex items-center gap-2 px-5 py-2.5 bg-surface border border-line hover:border-accent-400 text-ink hover:text-accent-600 text-sm font-medium rounded-full transition-all group"
+              className="text-xs font-semibold text-accent-600 hover:text-accent-700"
             >
               查看全部
-              <ArrowRight size={15} className="group-hover:translate-x-0.5 transition-transform" />
             </Link>
           </div>
 
@@ -289,7 +272,7 @@ const Home: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4 lg:gap-6">
             {loading ? (
               Array.from({ length: 8 }).map((_, idx) => (
                 <div
@@ -328,16 +311,6 @@ const Home: React.FC = () => {
               ))
             )}
           </div>
-
-          <div className="mt-10 text-center sm:hidden">
-            <Link
-              to="/market"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-surface border border-line text-ink text-sm font-medium rounded-full"
-            >
-              查看全部
-              <ArrowRight size={15} />
-            </Link>
-          </div>
         </div>
       </section>
 
@@ -351,9 +324,7 @@ const Home: React.FC = () => {
             {/* Left Interactive Input & Copy */}
             <div className="lg:col-span-6 space-y-6">
               <div className="space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-accent-600">
-                  Quick Sell
-                </p>
+                <p className="um-eyebrow">快速发布</p>
                 <h2 className="text-3xl sm:text-4xl font-bold text-ink tracking-tight leading-tight">
                   把用不上的闲置，
                   <span className="block text-accent-600 mt-1">顺手交给下一位同学</span>
@@ -409,11 +380,10 @@ const Home: React.FC = () => {
             {/* Right Floating Live Listing Mockup */}
             <div className="lg:col-span-6 flex justify-center lg:justify-end">
               <div className="relative w-full max-w-[420px] py-4 sm:py-6">
-                {/* Floating top-right favorite notification chip */}
+                {/* 说明性提示，避免把静态预览误认为实时通知。 */}
                 <div className="hidden sm:flex items-center gap-2 bg-surface border border-line rounded-full px-3.5 py-2 shadow-popover absolute -top-1 -right-3 z-20">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <Heart size={13} className="text-rose-500 fill-rose-500" />
-                  <span className="text-xs font-medium text-ink">刚刚有同学收藏了你的闲置</span>
+                  <CheckCircle2 size={13} className="text-emerald-600" />
+                  <span className="text-xs font-medium text-ink">填写名称，快速带入发布页</span>
                 </div>
 
                 {/* Main Live Preview Product Card */}

@@ -17,7 +17,11 @@ import { productApi, orderApi, userApi } from '../api';
 import { getCurrentUser, isAuthenticated } from '../lib/auth';
 import { appQueryClient, queryKeys } from '../lib/queryClient';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
-import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
+import {
+  handleAvatarError,
+  handleProductImageError,
+  PRODUCT_IMAGE_FALLBACK,
+} from '../lib/image-fallback';
 import { createOrderSchema, type ProductWithDetails, type User } from '@unimart/shared';
 
 interface ProductDisplay {
@@ -215,23 +219,23 @@ const Checkout: React.FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <main className="pt-28 pb-32 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      <main className="pt-24 sm:pt-28 pb-32 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-3.5 mb-8"
+          className="flex items-center gap-3.5 mb-8 rounded-[1.75rem] border border-accent-100 bg-gradient-to-r from-accent-50/75 via-surface to-surface px-4 py-4 sm:px-5"
         >
           <button
             type="button"
             aria-label="返回上一页"
             onClick={() => navigate(-1)}
-            className="w-10 h-10 flex items-center justify-center bg-surface border border-line hover:border-ink rounded-full transition-colors text-ink"
+            className="w-10 h-10 flex items-center justify-center bg-surface border border-line hover:border-accent-300 hover:text-accent-700 rounded-xl transition-colors text-ink"
           >
             <ArrowLeft size={18} />
           </button>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-accent-600">
-              Checkout
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-accent-600">
+              校园交易 · 确认订单
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-ink tracking-tight">确认订单</h1>
           </div>
@@ -256,7 +260,7 @@ const Checkout: React.FC = () => {
                 <motion.div
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="bg-surface p-6 rounded-3xl shadow-card border border-line"
+                  className="bg-surface p-6 rounded-[1.75rem] shadow-card border border-line"
                 >
                   <div className="flex items-center gap-2.5 mb-5 pb-4 border-b border-line">
                     <div className="w-8 h-8 rounded-xl bg-accent-50 flex items-center justify-center text-accent-600">
@@ -265,8 +269,8 @@ const Checkout: React.FC = () => {
                     <h2 className="font-bold text-base text-ink">商品详情</h2>
                   </div>
 
-                  <div className="flex gap-4 sm:gap-5 group">
-                    <div className="w-28 h-28 sm:w-32 sm:h-32 bg-sand rounded-2xl overflow-hidden shrink-0 border border-line">
+                  <div className="flex gap-3 sm:gap-5 group">
+                    <div className="w-[84px] h-[84px] sm:w-32 sm:h-32 bg-sand rounded-2xl overflow-hidden shrink-0 border border-line">
                       <img
                         src={product.image}
                         alt={product.title}
@@ -275,22 +279,23 @@ const Checkout: React.FC = () => {
                       />
                     </div>
                     <div className="flex-1 flex flex-col min-w-0 py-0.5">
-                      <h3 className="font-bold text-lg text-ink line-clamp-2 mb-2">
+                      <h3 className="font-bold text-base sm:text-lg text-ink line-clamp-2 leading-snug mb-2 break-words">
                         {product.title}
                       </h3>
-                      <div className="flex items-center gap-2 text-xs text-ink-muted mb-4">
+                      <div className="flex items-center gap-2 text-xs text-ink-muted mb-4 min-w-0">
                         <img
                           src={product.sellerAvatar}
                           alt=""
-                          className="w-5 h-5 rounded-full bg-sand border border-line object-cover"
+                          onError={handleAvatarError}
+                          className="w-5 h-5 rounded-full bg-sand border border-line object-cover shrink-0"
                         />
-                        <span>卖家：{product.seller}</span>
+                        <span className="truncate">卖家：{product.seller}</span>
                       </div>
-                      <div className="mt-auto flex justify-between items-baseline">
-                        <span className="text-2xl font-bold text-accent-600 tabular-nums">
+                      <div className="mt-auto flex flex-wrap items-end justify-between gap-2">
+                        <span className="text-2xl font-bold text-accent-600 tabular-nums whitespace-nowrap">
                           ¥{product.price}
                         </span>
-                        <span className="px-2.5 py-0.5 bg-canvas border border-line rounded-full text-xs font-medium text-ink-secondary tabular-nums">
+                        <span className="px-2 py-1 bg-canvas border border-line rounded-full text-xs font-medium text-ink-secondary tabular-nums shrink-0 whitespace-nowrap leading-none">
                           × 1
                         </span>
                       </div>
@@ -303,7 +308,7 @@ const Checkout: React.FC = () => {
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.06 }}
-                  className="bg-surface p-6 rounded-3xl shadow-card border border-line"
+                  className="bg-surface p-6 rounded-[1.75rem] shadow-card border border-line"
                 >
                   <div className="flex items-center justify-between mb-5 pb-4 border-b border-line">
                     <div className="flex items-center gap-2.5">
@@ -387,7 +392,7 @@ const Checkout: React.FC = () => {
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.12 }}
-                  className="bg-surface p-6 rounded-3xl shadow-card border border-line"
+                  className="bg-surface p-6 rounded-[1.75rem] shadow-card border border-line"
                 >
                   <div className="flex items-center gap-2.5 mb-5 pb-4 border-b border-line">
                     <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
@@ -448,7 +453,7 @@ const Checkout: React.FC = () => {
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.14 }}
-                    className="bg-amber-50/90 p-5 rounded-2xl border border-amber-200/80 text-amber-900"
+                    className="bg-amber-50/80 p-5 rounded-[1.35rem] border border-amber-200/80 text-amber-900"
                   >
                     <div className="flex gap-3">
                       <AlertCircle size={18} className="shrink-0 text-amber-600 mt-0.5" />
@@ -469,7 +474,7 @@ const Checkout: React.FC = () => {
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.18 }}
-                    className="bg-surface p-6 sm:p-7 rounded-3xl shadow-card border border-line"
+                    className="bg-surface p-6 sm:p-7 rounded-[1.75rem] shadow-card border border-line"
                   >
                     <h3 className="font-bold text-base text-ink mb-5 pb-4 border-b border-line">
                       订单概览
@@ -519,7 +524,7 @@ const Checkout: React.FC = () => {
                       type="button"
                       onClick={() => void handleCheckout()}
                       disabled={isSubmitting}
-                      className="w-full py-3.5 bg-accent-500 hover:bg-accent-600 disabled:opacity-60 text-white rounded-full text-sm font-semibold shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+                      className="w-full py-3.5 bg-accent-600 hover:bg-accent-700 disabled:opacity-60 text-white rounded-2xl text-sm font-semibold shadow-lg shadow-accent-600/20 transition-all active:scale-[0.98] flex items-center justify-center gap-2"
                     >
                       {isSubmitting ? (
                         <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -552,7 +557,7 @@ const Checkout: React.FC = () => {
                   type="button"
                   onClick={() => void handleCheckout()}
                   disabled={isSubmitting}
-                  className="flex-1 py-3 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold active:scale-[0.98] transition-all"
+                  className="flex-1 py-3 bg-accent-600 hover:bg-accent-700 text-white rounded-2xl text-sm font-semibold shadow-lg shadow-accent-600/20 active:scale-[0.98] transition-all"
                 >
                   {isSubmitting ? '提交中...' : '提交订单'}
                 </button>

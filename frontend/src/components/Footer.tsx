@@ -50,7 +50,7 @@ const Footer: React.FC = () => {
             <div className="flex flex-wrap gap-2 pt-1">
               <span className="inline-flex items-center gap-1.5 text-xs text-ink-secondary bg-canvas border border-line px-3 py-1 rounded-full">
                 <ShieldCheck size={13} className="text-emerald-600" />
-                校园实名认证
+                学号登录
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs text-ink-secondary bg-canvas border border-line px-3 py-1 rounded-full">
                 <MapPin size={13} className="text-accent-500" />

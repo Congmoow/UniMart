@@ -95,11 +95,11 @@ const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-canvas editorial-grid relative overflow-hidden flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-[100dvh] bg-canvas editorial-grid relative overflow-hidden flex items-start md:items-center justify-center p-3 sm:p-6">
       <div className="absolute -top-32 right-1/4 w-[520px] h-[520px] rounded-full bg-accent-200/35 blur-3xl pointer-events-none" />
 
       <div className="w-full max-w-4xl relative z-10">
-        <div className="mb-5">
+        <div className="mb-3 sm:mb-5">
           <Link
             to="/"
             className="inline-flex items-center gap-1.5 text-sm text-ink-secondary hover:text-ink transition-colors"
@@ -109,18 +109,18 @@ const Login: React.FC = () => {
           </Link>
         </div>
 
-        <div className="bg-accent-600 rounded-3xl shadow-modal overflow-hidden flex flex-col md:flex-row">
+        <div className="bg-accent-600 rounded-2xl md:rounded-3xl shadow-modal overflow-hidden flex flex-col md:flex-row">
           {/* Left Modern Campus Blue Panel with Happy Student SVG */}
-          <div className="md:w-[45%] bg-gradient-to-br from-accent-600 via-accent-500 to-campus-500 p-8 sm:p-9 text-white flex flex-col justify-between relative overflow-hidden min-h-[300px] md:min-h-[540px]">
+          <div className="md:w-[45%] bg-gradient-to-br from-accent-600 via-accent-500 to-campus-500 p-5 sm:p-7 md:p-9 text-white flex flex-col justify-between relative overflow-hidden min-h-[168px] md:min-h-[540px]">
             <div className="absolute -top-20 -right-20 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
             <div className="absolute -bottom-20 -left-16 w-56 h-56 bg-white/10 rounded-full blur-2xl pointer-events-none" />
 
             <Link to="/" className="relative z-10 inline-flex items-center gap-2.5 w-fit">
-              <BrandLogo size={36} variant="glass" />
-              <span className="text-xl font-bold tracking-tight">UniMart</span>
+              <BrandLogo size={32} variant="glass" />
+              <span className="text-lg font-bold tracking-tight">UniMart</span>
             </Link>
 
-            <div className="relative z-10 flex-1 flex items-center justify-center py-3">
+            <div className="relative z-10 hidden flex-1 items-center justify-center py-3 md:flex">
               <motion.div
                 initial={{ opacity: 0.9, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -141,11 +141,11 @@ const Login: React.FC = () => {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3 }}
-                className="text-2xl font-bold leading-snug tracking-tight"
+                className="text-lg font-bold leading-snug tracking-tight md:text-2xl"
               >
                 {isLogin ? '欢迎回到 UniMart' : '开启你的校园流转之旅'}
               </motion.h2>
-              <p className="text-accent-100 text-sm leading-relaxed">
+              <p className="max-w-md text-xs leading-relaxed text-accent-100 md:text-sm">
                 {isLogin
                   ? '使用本校学号登录，逛逛同学们刚刚发布的教材、数码与生活好物。'
                   : '一分钟完成学号注册，发布闲置、收藏好物并与同学实时沟通。'}
@@ -166,7 +166,7 @@ const Login: React.FC = () => {
           </div>
 
           {/* Right Form Panel */}
-          <div className="md:w-[55%] p-8 sm:p-11 bg-surface">
+          <div className="md:w-[55%] bg-surface p-5 sm:p-8 md:p-11">
             <AnimatePresence mode="wait">
               <motion.div
                 key={isLogin ? 'login' : 'register'}
@@ -176,10 +176,10 @@ const Login: React.FC = () => {
                 transition={{ duration: 0.25 }}
                 className="h-full flex flex-col justify-center"
               >
-                <h1 className="text-2xl font-bold text-ink tracking-tight mb-1">
+                <h1 className="mb-1 text-xl font-bold tracking-tight text-ink sm:text-2xl">
                   {isLogin ? '账号登录' : '创建账号'}
                 </h1>
-                <p className="text-ink-muted text-sm mb-7">
+                <p className="mb-4 text-sm text-ink-muted sm:mb-7">
                   {isLogin ? '请输入学号或手机号继续' : '请填写校园信息完成注册'}
                 </p>
 
@@ -189,7 +189,7 @@ const Login: React.FC = () => {
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-4">
                   {!isLogin && (
                     <div className="space-y-1.5">
                       <label className="text-xs font-medium text-ink-secondary ml-0.5">姓名</label>
@@ -265,14 +265,14 @@ const Login: React.FC = () => {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-3 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold shadow-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 mt-2 disabled:opacity-60"
+                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-accent-500 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-accent-600 active:scale-[0.98] disabled:opacity-60"
                   >
                     {loading ? '处理中...' : isLogin ? '登录' : '立即注册'}
                     {!loading && <ArrowRight size={16} />}
                   </button>
                 </form>
 
-                <div className="mt-7 text-center">
+                <div className="mt-5 text-center sm:mt-7">
                   <p className="text-sm text-ink-muted">
                     {isLogin ? '还没有账号？' : '已有账号？'}
                     <button

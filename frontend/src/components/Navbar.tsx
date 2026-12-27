@@ -22,6 +22,7 @@ import BrandLogo from './BrandLogo';
 import { chatApi } from '../api';
 import { logout, useAuthSession } from '../lib/auth';
 import { getUserDisplayName } from '../lib/user-display';
+import { handleAvatarError } from '../lib/image-fallback';
 import type { ChatSessionWithDetails } from '@unimart/shared';
 
 interface UserData {
@@ -166,8 +167,8 @@ const Navbar: React.FC = () => {
         className={cn(
           'fixed top-0 left-0 right-0 z-50 transition-all duration-300',
           isScrolled
-            ? 'bg-canvas/90 backdrop-blur-md border-b border-line py-3 shadow-[0_1px_12px_-6px_rgba(28,25,23,0.12)]'
-            : 'bg-canvas/75 backdrop-blur-sm border-b border-line/60 py-3.5',
+            ? 'bg-white/95 backdrop-blur-md border-b border-line py-3 shadow-[0_1px_12px_-6px_rgba(15,23,42,0.12)]'
+            : 'bg-white border-b border-line py-3',
         )}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -187,10 +188,10 @@ const Navbar: React.FC = () => {
                 <Link
                   to="/"
                   className={cn(
-                    'px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors',
+                    'relative px-2 py-2 text-sm transition-colors after:absolute after:-bottom-1 after:left-2 after:right-2 after:h-0.5 after:rounded-full',
                     isHome
-                      ? 'bg-accent-50 text-accent-600'
-                      : 'text-ink-secondary hover:text-ink hover:bg-sand/80',
+                      ? 'font-semibold text-accent-700 after:bg-accent-500'
+                      : 'font-medium text-ink-secondary hover:text-ink after:bg-transparent',
                   )}
                 >
                   首页
@@ -198,10 +199,10 @@ const Navbar: React.FC = () => {
                 <Link
                   to="/market"
                   className={cn(
-                    'px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors',
+                    'relative px-2 py-2 text-sm transition-colors after:absolute after:-bottom-1 after:left-2 after:right-2 after:h-0.5 after:rounded-full',
                     isMarket
-                      ? 'bg-accent-50 text-accent-600'
-                      : 'text-ink-secondary hover:text-ink hover:bg-sand/80',
+                      ? 'font-semibold text-accent-700 after:bg-accent-500'
+                      : 'font-medium text-ink-secondary hover:text-ink after:bg-transparent',
                   )}
                 >
                   逛集市
@@ -224,7 +225,8 @@ const Navbar: React.FC = () => {
                     handleSearchSubmit();
                   }
                 }}
-                className="block w-full pl-10 pr-4 py-2 rounded-full bg-surface border border-line focus:border-ink focus:ring-4 focus:ring-ink/5 outline-none transition-all duration-200 text-sm text-ink placeholder:text-ink-faint"
+                aria-label="搜索商品"
+                className="block w-full rounded-xl border border-transparent bg-[#f2f6fb] py-2 pl-10 pr-4 text-sm text-ink outline-none transition-all duration-200 placeholder:text-ink-faint focus:border-accent-300 focus:bg-white focus:ring-4 focus:ring-accent-500/10"
               />
             </div>
 
@@ -289,6 +291,7 @@ const Navbar: React.FC = () => {
                                   <img
                                     src={n.avatarUrl}
                                     alt={n.fromName}
+                                    onError={handleAvatarError}
                                     className="w-full h-full object-cover"
                                   />
                                 ) : (
@@ -333,7 +336,12 @@ const Navbar: React.FC = () => {
                     to={`/user/${currentUser?.id}`}
                     className="block w-10 h-10 rounded-full overflow-hidden border border-line hover:border-ink transition-colors bg-sand"
                   >
-                    <img src={avatarUrl} alt="User" className="w-full h-full object-cover" />
+                    <img
+                      src={avatarUrl}
+                      alt="User"
+                      onError={handleAvatarError}
+                      className="w-full h-full object-cover"
+                    />
                   </Link>
 
                   <div className="absolute right-0 top-full pt-2.5 w-72 opacity-0 translate-y-1.5 invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:visible transition-all duration-200 ease-out z-50">
@@ -343,7 +351,12 @@ const Navbar: React.FC = () => {
                         className="flex items-center gap-3.5 px-3 py-3 hover:bg-canvas rounded-xl transition-colors"
                       >
                         <div className="w-12 h-12 rounded-full bg-sand border border-line overflow-hidden shrink-0">
-                          <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                          <img
+                            src={avatarUrl}
+                            alt=""
+                            onError={handleAvatarError}
+                            className="w-full h-full object-cover"
+                          />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold text-sm text-ink truncate">
@@ -434,7 +447,7 @@ const Navbar: React.FC = () => {
                 <motion.button
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
-                  className="h-10 flex items-center gap-1.5 bg-accent-500 hover:bg-accent-600 text-white px-5 rounded-full text-sm font-semibold shadow-sm transition-colors"
+                  className="h-10 flex items-center gap-1.5 bg-accent-500 hover:bg-accent-600 text-white px-5 rounded-xl text-sm font-semibold shadow-sm transition-colors"
                 >
                   <Plus size={16} strokeWidth={2.5} />
                   <span>发布闲置</span>
@@ -444,6 +457,17 @@ const Navbar: React.FC = () => {
 
             {/* Mobile right icons */}
             <div className="flex items-center gap-2 md:hidden">
+              <button
+                type="button"
+                aria-label="搜索"
+                onClick={() => {
+                  setIsMobileMenuOpen(true);
+                  setShowMobileNotifications(false);
+                }}
+                className="w-9 h-9 flex items-center justify-center text-ink-secondary hover:bg-sand rounded-xl transition-colors"
+              >
+                <Search size={18} />
+              </button>
               <div className="relative">
                 <button
                   type="button"
@@ -497,6 +521,7 @@ const Navbar: React.FC = () => {
                                 <img
                                   src={n.avatarUrl}
                                   alt={n.fromName}
+                                  onError={handleAvatarError}
                                   className="w-full h-full object-cover"
                                 />
                               ) : (

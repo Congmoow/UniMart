@@ -368,12 +368,12 @@ const SearchResults: FC = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6"
+              className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6"
             >
               {Array.from({ length: 8 }).map((_, index) => (
                 <div
                   key={index}
-                  className="bg-surface rounded-2xl overflow-hidden animate-pulse border border-line"
+                  className="bg-surface rounded-[22px] overflow-hidden animate-pulse border border-line/80"
                 >
                   <div className="aspect-[4/3] bg-sand" />
                   <div className="p-4 space-y-3">
@@ -430,7 +430,7 @@ const SearchResults: FC = () => {
               variants={containerVariants}
               initial="hidden"
               animate="show"
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6"
+              className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6"
             >
               {products.map((product) => (
                 <motion.div key={product.id} variants={itemVariants} layout>

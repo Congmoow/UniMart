@@ -246,7 +246,7 @@ describe('Marketplace', () => {
     });
   });
 
-  it('renders all categories in publish order and wraps them into two rows without a scroll bar', async () => {
+  it('renders all categories in publish order without clipping the mobile list', async () => {
     apiMocks.productApi.getCategories.mockResolvedValue({
       success: true,
       data: [
@@ -277,7 +277,9 @@ describe('Marketplace', () => {
     expect(categoryBar.className).not.toContain('overflow-x-auto');
     expect(categoryBar.className).not.toContain('overflow-y-hidden');
     expect(categoryList.className).toContain('flex-wrap');
-    expect(categoryList.className).toContain('max-h-24');
+    expect(categoryList.className).toContain('grid-cols-4');
+    expect(categoryList.className).not.toContain('max-h-24');
+    expect(categoryList.className).not.toContain('max-h-20');
     expect(categoryButtons).toEqual(publishCategoryOrder);
   });
 

@@ -219,18 +219,20 @@ const Publish: FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <main className="flex-1 pt-28 pb-20 max-w-3xl w-full mx-auto px-4 sm:px-6">
+      <main className="flex-1 pt-24 sm:pt-28 pb-20 max-w-4xl w-full mx-auto px-4 sm:px-6">
         <motion.div
           initial={{ opacity: 0.9, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-7 flex items-center justify-between gap-4"
+          className="mb-7 flex items-center justify-between gap-4 rounded-[2rem] border border-accent-100 bg-gradient-to-r from-accent-50/80 via-surface to-surface px-5 py-5 sm:px-7"
         >
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 mb-1">
-              List an Item
+            <p className="text-[11px] font-semibold tracking-[0.18em] text-accent-600 mb-1.5">
+              校园市集 · 发布
             </p>
-            <h1 className="text-3xl font-bold tracking-tight text-ink">发布闲置</h1>
-            <p className="text-sm text-ink-secondary mt-1.5">
+            <h1 className="text-3xl sm:text-[2.15rem] font-bold tracking-tight text-ink">
+              发布闲置
+            </h1>
+            <p className="text-sm text-ink-secondary mt-2 max-w-xl leading-relaxed">
               清晰的照片与真实描述，能让好物更快遇到下一位主人。
             </p>
           </div>
@@ -243,15 +245,17 @@ const Publish: FC = () => {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05 }}
-          className="bg-surface border border-line rounded-3xl shadow-card overflow-visible"
+          className="bg-surface border border-line rounded-[2rem] shadow-card overflow-visible"
         >
-          <form className="p-6 sm:p-8 space-y-8" onSubmit={handleSubmit}>
+          <form className="p-5 sm:p-8 space-y-8" onSubmit={handleSubmit}>
             {/* 01 Images */}
             <section className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono font-semibold text-accent-600">01</span>
-                  <h2 className="text-sm font-bold text-ink">商品图片</h2>
+                  <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-accent-50 px-2 text-[11px] font-bold text-accent-700">
+                    01
+                  </span>
+                  <h2 className="text-base font-bold text-ink">商品图片</h2>
                 </div>
                 <span className="text-xs text-ink-muted">首张图片将作为封面主图</span>
               </div>
@@ -300,9 +304,11 @@ const Publish: FC = () => {
 
             {/* 02 Details */}
             <section className="space-y-5 pt-6 border-t border-line">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-accent-600">02</span>
-                <h2 className="text-sm font-bold text-ink">物品详情</h2>
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-accent-50 px-2 text-[11px] font-bold text-accent-700">
+                  02
+                </span>
+                <h2 className="text-base font-bold text-ink">物品详情</h2>
               </div>
 
               <div>
@@ -334,9 +340,11 @@ const Publish: FC = () => {
 
             {/* 03 Pricing & Category */}
             <section className="space-y-5 pt-6 border-t border-line">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-accent-600">03</span>
-                <h2 className="text-sm font-bold text-ink">价格与分类</h2>
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-accent-50 px-2 text-[11px] font-bold text-accent-700">
+                  03
+                </span>
+                <h2 className="text-base font-bold text-ink">价格与分类</h2>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4">
@@ -389,8 +397,8 @@ const Publish: FC = () => {
                       onClick={() => setCategory(item)}
                       className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
                         category === item
-                          ? 'bg-ink text-white shadow-sm'
-                          : 'bg-canvas text-ink-secondary border border-line hover:border-line-strong hover:text-ink'
+                          ? 'bg-accent-600 text-white shadow-sm shadow-accent-600/20'
+                          : 'bg-canvas text-ink-secondary border border-line hover:border-accent-300 hover:bg-accent-50 hover:text-accent-700'
                       }`}
                     >
                       {item}
@@ -402,9 +410,11 @@ const Publish: FC = () => {
 
             {/* 04 Location */}
             <section className="space-y-4 pt-6 border-t border-line">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold text-accent-600">04</span>
-                <h2 className="text-sm font-bold text-ink">交接校区</h2>
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-7 min-w-7 items-center justify-center rounded-lg bg-accent-50 px-2 text-[11px] font-bold text-accent-700">
+                  04
+                </span>
+                <h2 className="text-base font-bold text-ink">交接校区</h2>
               </div>
 
               <div>
@@ -475,7 +485,7 @@ const Publish: FC = () => {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full sm:flex-1 py-3.5 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+                className="w-full sm:flex-1 py-3.5 bg-accent-600 hover:bg-accent-700 text-white rounded-2xl text-sm font-semibold shadow-lg shadow-accent-600/20 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
               >
                 {submitting ? (
                   '发布中...'

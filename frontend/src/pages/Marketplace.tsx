@@ -233,14 +233,11 @@ const Marketplace: React.FC = () => {
         onLoginSuccess={handleLoginSuccess}
       />
 
-      <main className="flex-1 pt-28 pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
+      <main className="flex-1 pt-24 pb-20 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
         {/* Editorial Page Header & Unified Filter Card */}
-        <div className="mb-10">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+        <div className="mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 mb-1">
-                Campus Marketplace
-              </p>
               <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-ink">发现好物</h1>
             </div>
             {!loading && (
@@ -251,9 +248,9 @@ const Marketplace: React.FC = () => {
             )}
           </div>
 
-          <div className="bg-surface border border-line rounded-3xl shadow-card flex flex-col md:flex-row md:items-stretch">
+          <div className="relative z-10 bg-surface border border-line/80 rounded-[26px] shadow-card flex flex-col md:flex-row md:items-stretch">
             {/* 经典校园小店 SVG 插画：左侧贴边全高展示 */}
-            <div className="hidden md:block relative md:w-[224px] lg:w-[252px] min-h-[224px] shrink-0 rounded-l-[23px] overflow-hidden bg-gradient-to-br from-accent-50/95 via-accent-50/60 to-campus-50/45 border-r border-accent-100/80">
+            <div className="hidden md:block relative md:w-[188px] lg:w-[220px] min-h-[188px] shrink-0 overflow-hidden rounded-tl-[26px] rounded-bl-[26px] bg-gradient-to-br from-accent-50/95 via-accent-50/60 to-campus-50/45 border-r border-accent-100/80">
               <img
                 src={openRafiki}
                 alt="发现好物插画"
@@ -261,20 +258,20 @@ const Marketplace: React.FC = () => {
               />
             </div>
 
-            <div className="flex-1 min-w-0 p-5 sm:p-6 lg:px-7 lg:py-6 space-y-6 flex flex-col justify-center">
+            <div className="flex-1 min-w-0 p-4 sm:p-5 lg:px-6 lg:py-5 space-y-5 flex flex-col justify-center">
               {/* Category Bar + Sort */}
               <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                 <div data-testid="marketplace-category-bar" className="flex-1">
                   <div
                     data-testid="marketplace-category-list"
-                    className="flex max-h-24 flex-wrap content-start gap-2"
+                    className="grid grid-cols-4 gap-1 sm:flex sm:flex-wrap sm:content-start"
                   >
                     {categories.map((category) => (
                       <button
                         key={category.id ?? 'all'}
                         type="button"
                         onClick={() => setSelectedCategoryId(category.id)}
-                        className={`px-4 py-2 rounded-full whitespace-nowrap text-sm font-medium transition-all duration-200 ${
+                        className={`w-full justify-center sm:w-auto px-1.5 sm:px-3.5 py-1.5 rounded-lg sm:rounded-xl whitespace-nowrap text-[11px] sm:text-sm font-medium transition-all duration-200 ${
                           selectedCategoryId === category.id
                             ? 'bg-accent-500 text-white shadow-sm shadow-accent-500/25'
                             : 'bg-canvas text-ink-secondary border border-line hover:border-accent-300 hover:text-accent-600'
@@ -285,61 +282,55 @@ const Marketplace: React.FC = () => {
                     ))}
                   </div>
                 </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setIsSortOpen((prev) => !prev)}
-                      className="inline-flex items-center justify-between gap-2.5 min-w-[132px] px-4 py-2 bg-canvas hover:bg-sand rounded-full text-sm font-medium text-ink border border-line transition-colors"
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <SlidersHorizontal size={14} className="text-ink-muted" />
-                        {sortBy}
-                      </span>
-                      <ChevronDown
-                        size={14}
-                        className={`text-ink-muted transition-transform duration-200 ${
-                          isSortOpen ? 'rotate-180' : 'rotate-0'
-                        }`}
-                      />
-                    </button>
-
-                    {isSortOpen && (
-                      <div className="absolute right-0 mt-2 w-40 bg-surface rounded-2xl shadow-popover border border-line p-1.5 z-20">
-                        {SORT_OPTIONS.map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            onClick={() => {
-                              setSortBy(option);
-                              setIsSortOpen(false);
-                            }}
-                            className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between rounded-xl transition-colors ${
-                              sortBy === option
-                                ? 'bg-accent-50 text-accent-600 font-semibold'
-                                : 'text-ink-secondary hover:bg-canvas hover:text-ink'
-                            }`}
-                          >
-                            <span>{option}</span>
-                            {sortBy === option && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-accent-500" />
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
               </div>
 
               {/* Price Range Slider */}
-              <div className="pt-5 border-t border-line max-w-2xl">
+              <div className="pt-4 border-t border-line max-w-2xl w-full">
                 <div className="flex items-center justify-between text-xs font-medium mb-4">
-                  <span className="text-ink-muted uppercase tracking-wider">价格区间</span>
-                  <span className="text-sm font-semibold text-accent-600 bg-accent-50 border border-accent-100 px-3 py-1 rounded-full tabular-nums">
-                    ¥{minPrice} – {maxPrice === DEFAULT_PRICE_RANGE[1] ? '¥1k+' : `¥${maxPrice}`}
-                  </span>
+                  <span className="text-ink-muted tracking-wide">价格区间</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs sm:text-sm font-semibold text-accent-600 bg-accent-50 border border-accent-100 px-2 sm:px-3 py-1 rounded-full tabular-nums">
+                      ¥{minPrice} – {maxPrice === DEFAULT_PRICE_RANGE[1] ? '¥1k+' : `¥${maxPrice}`}
+                    </span>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setIsSortOpen((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-canvas hover:bg-sand rounded-lg text-xs font-medium text-ink border border-line transition-colors"
+                      >
+                        <SlidersHorizontal size={13} className="text-ink-muted" />
+                        <span>{sortBy}</span>
+                        <ChevronDown
+                          size={13}
+                          className={`text-ink-muted transition-transform ${isSortOpen ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+                      {isSortOpen && (
+                        <div className="absolute right-0 top-full mt-2 w-40 bg-surface rounded-2xl shadow-popover border border-line p-1.5 z-30">
+                          {SORT_OPTIONS.map((option) => (
+                            <button
+                              key={option}
+                              type="button"
+                              onClick={() => {
+                                setSortBy(option);
+                                setIsSortOpen(false);
+                              }}
+                              className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between rounded-xl transition-colors ${
+                                sortBy === option
+                                  ? 'bg-accent-50 text-accent-600 font-semibold'
+                                  : 'text-ink-secondary hover:bg-canvas hover:text-ink'
+                              }`}
+                            >
+                              <span>{option}</span>
+                              {sortBy === option && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-accent-500" />
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div className="px-2 pb-4">
                   <Slider
@@ -407,12 +398,12 @@ const Marketplace: React.FC = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6">
           {loading ? (
             Array.from({ length: 8 }).map((_, idx) => (
               <div
                 key={idx}
-                className="bg-surface border border-line rounded-2xl overflow-hidden animate-pulse"
+                className="bg-surface border border-line/80 rounded-[22px] overflow-hidden animate-pulse"
               >
                 <div className="aspect-[4/3] bg-sand" />
                 <div className="p-4 space-y-3">
