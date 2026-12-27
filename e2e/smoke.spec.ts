@@ -1,7 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 
 function uniqueStudentId(prefix: string): string {
   return `${prefix}${String(Date.now()).slice(-6)}`;
+}
+
+async function registerUser(request: APIRequestContext, studentId: string, name: string) {
+  const response = await request.post('/api/auth/register', {
+    data: { studentId, password: 'Password123', name },
+  });
+  expect(response.ok()).toBeTruthy();
+  return (await response.json()).data as { token: string; user: { id: number } };
 }
 
 test('home page renders marketplace shell', async ({ page }) => {
@@ -124,4 +132,213 @@ test('two clients exchange realtime chat messages over WebSocket', async ({ requ
   expect(rawPayloads[1]).toContain('"type":"recall"');
   expect(rawPayloads[1]).toContain(String(sentMessageId));
   await sellerContext.close();
+});
+
+test('private pages clear cached data when the browser switches accounts', async ({
+  request,
+  page,
+}) => {
+  const suffix = String(Date.now()).slice(-6);
+  const seller = await registerUser(request, `2088${suffix}1`, 'Cache Seller');
+  const buyerA = await registerUser(request, `2088${suffix}2`, 'Cache Buyer A');
+  await registerUser(request, `2088${suffix}3`, 'Cache Buyer B');
+  const title = `Account isolation item ${suffix}`;
+
+  const productResponse = await request.post('/api/products', {
+    headers: { Authorization: `Bearer ${seller.token}` },
+    data: {
+      title,
+      description: 'Verifies private query cache isolation between accounts',
+      price: 18,
+      location: '东门',
+      images: [],
+    },
+  });
+  expect(productResponse.ok()).toBeTruthy();
+  const productId = (await productResponse.json()).data.id as number;
+
+  const orderResponse = await request.post('/api/orders', {
+    headers: { Authorization: `Bearer ${buyerA.token}` },
+    data: {
+      productId,
+      meetLocation: '东门',
+      contactName: 'Cache Buyer A',
+      contactPhone: '13900000001',
+    },
+  });
+  expect(orderResponse.ok()).toBeTruthy();
+  const favoriteResponse = await request.post(`/api/favorites/${productId}`, {
+    headers: { Authorization: `Bearer ${buyerA.token}` },
+  });
+  expect(favoriteResponse.ok()).toBeTruthy();
+
+  async function login(studentId: string) {
+    const loginButton = page.getByRole('button', { name: /登录/ }).first();
+    await expect(loginButton).toBeVisible();
+    await loginButton.click();
+    await page.getByPlaceholder('请输入学号或手机号').fill(studentId);
+    await page.getByPlaceholder('请输入密码', { exact: true }).fill('Password123');
+    const loginResponse = page.waitForResponse((response) =>
+      response.url().endsWith('/api/auth/login'),
+    );
+    await page.locator('form button[type="submit"]').filter({ hasText: '登录' }).click();
+    expect((await (await loginResponse).json()).success).toBe(true);
+  }
+
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await login(`2088${suffix}2`);
+  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('link', { name: '我的订单', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: '我的订单' })).toBeVisible();
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('link', { name: '我的收藏', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: '我的收藏' })).toBeVisible();
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+
+  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('button', { name: '退出登录', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: /登录/ }).first()).toBeVisible();
+
+  await login(`2088${suffix}3`);
+  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('link', { name: '我的订单', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: '我的订单' })).toBeVisible();
+  await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('link', { name: '我的收藏', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: '我的收藏' })).toBeVisible();
+  await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+});
+
+test('order interactions keep the correct participant and persist reports', async ({
+  request,
+  page,
+}) => {
+  const suffix = String(Date.now()).slice(-6);
+  const seller = await registerUser(request, `2089${suffix}1`, 'Interaction Seller');
+  const buyerA = await registerUser(request, `2089${suffix}2`, 'Interaction Buyer A');
+  const buyerB = await registerUser(request, `2089${suffix}3`, 'Interaction Buyer B');
+  const outsider = await registerUser(request, `2089${suffix}4`, 'Interaction Outsider');
+
+  async function createProduct(title: string) {
+    const response = await request.post('/api/products', {
+      headers: { Authorization: `Bearer ${seller.token}` },
+      data: {
+        title,
+        description: 'Interaction regression item',
+        price: 28,
+        location: '南门',
+        images: [],
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+    return (await response.json()).data.id as number;
+  }
+
+  async function createOrder(token: string, productId: number) {
+    const response = await request.post('/api/orders', {
+      headers: { Authorization: `Bearer ${token}` },
+      data: {
+        productId,
+        meetLocation: '南门',
+        contactName: 'Interaction User',
+        contactPhone: '13900000002',
+        remark: 'interaction regression',
+      },
+    });
+    expect(response.ok()).toBeTruthy();
+    return (await response.json()).data as { id: number; productId: number };
+  }
+
+  const productA = await createProduct(`Order chat A ${suffix}`);
+  const productB = await createProduct(`Order chat B ${suffix}`);
+  const orderA = await createOrder(buyerA.token, productA);
+  const orderB = await createOrder(buyerB.token, productB);
+
+  await page.goto('/', { waitUntil: 'networkidle' });
+  const sellerLoginButton = page.getByRole('button', { name: /登录/ }).first();
+  await expect(sellerLoginButton).toBeVisible();
+  await sellerLoginButton.click();
+  await page.getByPlaceholder('请输入学号或手机号').fill(`2089${suffix}1`);
+  await page.getByPlaceholder('请输入密码', { exact: true }).fill('Password123');
+  const loginResponse = page.waitForResponse((response) =>
+    response.url().endsWith('/api/auth/login'),
+  );
+  await page.locator('form button[type="submit"]').filter({ hasText: '登录' }).click();
+  expect((await (await loginResponse).json()).success).toBe(true);
+
+  await page.goto(`/order/${orderA.id}`, { waitUntil: 'networkidle' });
+  await expect(page.getByRole('button', { name: '联系对方', exact: true })).toBeVisible();
+  const uiChatResponse = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/orders/${orderA.id}/chat`),
+  );
+  await page.getByRole('button', { name: '联系对方', exact: true }).click();
+  const uiChatPayload = (await (await uiChatResponse).json()).data;
+  await expect(page).toHaveURL(new RegExp(`/chat\\?sessionId=${uiChatPayload.id}$`));
+
+  await page.goto(`/order/${orderA.id}`, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: '举报 / 投诉', exact: true }).click();
+  await page.locator('textarea').fill('商品与描述不符');
+  const uiReportResponse = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/orders/${orderA.id}/reports`),
+  );
+  await page.getByRole('button', { name: '提交反馈', exact: true }).click();
+  const uiReportPayload = (await (await uiReportResponse).json()).data;
+  expect(uiReportPayload.id).toBeGreaterThan(0);
+  await expect(
+    page.getByText(new RegExp(`反馈记录已保存（编号 #${uiReportPayload.id}）`)),
+  ).toBeVisible();
+
+  const sellerChat = await request.post(`/api/orders/${orderA.id}/chat`, {
+    headers: { Authorization: `Bearer ${seller.token}` },
+  });
+  expect(sellerChat.ok()).toBeTruthy();
+  const sellerSession = (await sellerChat.json()).data;
+  expect(sellerSession.buyerId).toBe(buyerA.user.id);
+  expect(sellerSession.productId).toBe(orderA.productId);
+
+  const secondSellerChat = await request.post(`/api/orders/${orderB.id}/chat`, {
+    headers: { Authorization: `Bearer ${seller.token}` },
+  });
+  expect(secondSellerChat.ok()).toBeTruthy();
+  expect((await secondSellerChat.json()).data.buyerId).toBe(buyerB.user.id);
+
+  const directSession = await request.get(`/api/chat/sessions/${sellerSession.id}`, {
+    headers: { Authorization: `Bearer ${seller.token}` },
+  });
+  expect(directSession.ok()).toBeTruthy();
+  expect((await directSession.json()).data.buyerId).toBe(buyerA.user.id);
+
+  const forbiddenSession = await request.get(`/api/chat/sessions/${sellerSession.id}`, {
+    headers: { Authorization: `Bearer ${outsider.token}` },
+  });
+  expect(forbiddenSession.status()).toBe(403);
+
+  const relist = await request.patch(`/api/products/${productA}/status`, {
+    headers: { Authorization: `Bearer ${seller.token}` },
+    data: { status: 'ON_SALE' },
+  });
+  expect([400, 409]).toContain(relist.status());
+
+  const invalidReport = await request.post(`/api/orders/${orderA.id}/reports`, {
+    headers: { Authorization: `Bearer ${buyerA.token}` },
+    data: { reason: '   ' },
+  });
+  expect(invalidReport.status()).toBe(400);
+
+  const report = await request.post(`/api/orders/${orderA.id}/reports`, {
+    headers: { Authorization: `Bearer ${buyerA.token}` },
+    data: { reason: '  商品与描述不符  ' },
+  });
+  expect(report.ok()).toBeTruthy();
+  const reportPayload = (await report.json()).data;
+  expect(reportPayload.reason).toBe('商品与描述不符');
+  expect(reportPayload.orderId).toBe(orderA.id);
+
+  const outsiderReport = await request.post(`/api/orders/${orderA.id}/reports`, {
+    headers: { Authorization: `Bearer ${outsider.token}` },
+    data: { reason: '无关用户反馈' },
+  });
+  expect(outsiderReport.status()).toBe(403);
 });
