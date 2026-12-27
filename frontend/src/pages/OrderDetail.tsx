@@ -14,12 +14,18 @@ import {
   AlertCircle,
   XCircle,
 } from 'lucide-react';
-import { orderApi, chatApi } from '../api';
+import { orderApi } from '../api';
+import { orderInteractionsApi } from '../api/orderInteractions';
 import { getCurrentUser } from '../lib/auth';
 import { notify } from '../lib/notify';
+import { appQueryClient, queryKeys } from '../lib/queryClient';
 import type { OrderStatus, OrderWithDetails } from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
-import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
+import {
+  handleAvatarError,
+  handleProductImageError,
+  PRODUCT_IMAGE_FALLBACK,
+} from '../lib/image-fallback';
 
 type StatusAnimationModule = { default: Record<string, unknown> };
 
@@ -35,6 +41,21 @@ const loadStatusAnimation = (status: OrderStatus): Promise<StatusAnimationModule
       return null;
   }
 };
+
+const formatOrderRemark = (remark: string): string =>
+  remark
+    .split(';')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const [key, value] = part.split('=');
+      if (key === 'tradeMethod')
+        return `交易方式：${value === 'delivery' ? '送货上门' : '线下自提'}`;
+      if (key === 'paymentMethod')
+        return `付款方式：${value === 'offline' ? '线下付款' : value === 'online' ? '在线付款' : value || '线下协商'}`;
+      return part;
+    })
+    .join('，');
 
 interface StatusConfig {
   label: string;
@@ -108,6 +129,9 @@ const OrderDetail: React.FC = () => {
   const [showReportModal, setShowReportModal] = useState<boolean>(false);
   const [reportReason, setReportReason] = useState<string>('');
   const [reportSubmitted, setReportSubmitted] = useState<boolean>(false);
+  const [reportLoading, setReportLoading] = useState<boolean>(false);
+  const [reportError, setReportError] = useState<string>('');
+  const [reportId, setReportId] = useState<number | null>(null);
   const [statusAnimationData, setStatusAnimationData] = useState<Record<string, unknown> | null>(
     null,
   );
@@ -136,43 +160,70 @@ const OrderDetail: React.FC = () => {
   }, [order]);
 
   useEffect(() => {
+    let cancelled = false;
     const loadOrder = async () => {
-      if (!id) return;
+      setOrder(null);
+      setError('');
+      setReportReason('');
+      setReportSubmitted(false);
+      setReportError('');
+      setReportId(null);
+      if (!id) {
+        setLoading(false);
+        return;
+      }
+      const orderId = Number(id);
+      if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+        setLoading(false);
+        setError('无效的订单编号');
+        return;
+      }
       try {
         setLoading(true);
-        const res = await orderApi.getDetail(Number(id));
+        const res = await orderApi.getDetail(orderId);
+        if (cancelled) return;
         if (res.success && res.data) {
           setOrder(res.data);
         } else {
           setError(res.message || '加载订单详情失败');
         }
       } catch (caughtError) {
+        if (cancelled) return;
         console.error('加载订单详情失败', caughtError);
         setError('加载订单详情失败，请稍后重试');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     void loadOrder();
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const handleContact = async () => {
-    if (!order?.productId) {
-      navigate('/chat');
+    if (!order?.id) {
+      notify.error('订单信息不完整，暂时无法发起聊天');
       return;
     }
     try {
-      const res = await chatApi.startChat(order.productId);
-      if (res.success && res.data) {
-        navigate(res.data.id ? `/chat?sessionId=${res.data.id}` : '/chat');
+      const res = await orderInteractionsApi.startChat(order.id);
+      if (res.success && res.data?.id) {
+        navigate(`/chat?sessionId=${res.data.id}`);
       } else {
-        navigate('/chat');
+        notify.error(res.message || '发起聊天失败，请稍后重试');
       }
     } catch (caughtError) {
       console.error('发起聊天失败', caughtError);
-      navigate('/chat');
+      notify.error('发起聊天失败，请稍后重试');
     }
+  };
+
+  const refreshOrderRelatedData = () => {
+    void appQueryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
+    void appQueryClient.invalidateQueries({ queryKey: queryKeys.products.all });
+    void appQueryClient.invalidateQueries({ queryKey: queryKeys.favorites.all });
   };
 
   const handleShip = async () => {
@@ -181,7 +232,8 @@ const OrderDetail: React.FC = () => {
       setShipLoading(true);
       const res = await orderApi.ship(order.id);
       if (res.success && res.data) {
-        setOrder((prev) => (prev ? { ...prev, status: res.data.status } : null));
+        setOrder((prev) => (prev ? { ...prev, ...res.data } : null));
+        refreshOrderRelatedData();
         notify.success('已标记为发货/交接中');
       } else {
         notify.error(res.message || '发货失败');
@@ -200,7 +252,8 @@ const OrderDetail: React.FC = () => {
       setConfirmLoading(true);
       const res = await orderApi.complete(order.id);
       if (res.success && res.data) {
-        setOrder((prev) => (prev ? { ...prev, status: res.data.status } : null));
+        setOrder((prev) => (prev ? { ...prev, ...res.data } : null));
+        refreshOrderRelatedData();
         notify.success('已确认收货，交易完成');
       } else {
         notify.error(res.message || '确认收货失败');
@@ -220,19 +273,7 @@ const OrderDetail: React.FC = () => {
       const res = await orderApi.cancel(order.id);
       if (res.success) {
         setOrder((prev) => (prev ? { ...prev, status: 'CANCELLED' as OrderStatus } : null));
-        if (order.productId) {
-          try {
-            const chatRes = await chatApi.startChat(order.productId);
-            if (chatRes.success && chatRes.data?.id) {
-              await chatApi.sendMessage(chatRes.data.id, {
-                content: '我已取消订单',
-                type: 'TEXT',
-              });
-            }
-          } catch (chatError) {
-            console.error('发送取消消息失败', chatError);
-          }
-        }
+        refreshOrderRelatedData();
         setShowCancelModal(false);
         notify.info('订单已取消');
       } else {
@@ -243,6 +284,27 @@ const OrderDetail: React.FC = () => {
       notify.error('取消订单失败，请稍后重试');
     } finally {
       setCancelLoading(false);
+    }
+  };
+
+  const handleSubmitReport = async () => {
+    const reason = reportReason.trim();
+    if (!order || !reason || reason.length > 1000 || reportLoading) return;
+    setReportLoading(true);
+    setReportError('');
+    try {
+      const res = await orderInteractionsApi.report(order.id, reason);
+      if (!res.success || !res.data) {
+        setReportError(res.message || '提交反馈失败，请稍后重试');
+        return;
+      }
+      setReportId(res.data.id);
+      setReportSubmitted(true);
+    } catch (caughtError) {
+      console.error('提交订单反馈失败', caughtError);
+      setReportError('提交反馈失败，请稍后重试');
+    } finally {
+      setReportLoading(false);
     }
   };
 
@@ -324,7 +386,7 @@ const OrderDetail: React.FC = () => {
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-surface border border-line rounded-3xl p-6 sm:p-7 shadow-card"
+              className="bg-surface border border-line rounded-[1.75rem] p-5 sm:p-7 shadow-card"
             >
               <div className="flex items-center justify-between gap-4 mb-6">
                 <div className="flex items-start gap-4 min-w-0 flex-1">
@@ -401,7 +463,7 @@ const OrderDetail: React.FC = () => {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.06 }}
-              className="bg-surface rounded-3xl border border-line shadow-card overflow-hidden"
+              className="bg-surface rounded-[1.75rem] border border-line shadow-card overflow-hidden"
             >
               <div className="px-6 py-4 border-b border-line flex items-center gap-2 text-ink font-bold text-sm">
                 <Package size={17} className="text-accent-500" />
@@ -441,6 +503,11 @@ const OrderDetail: React.FC = () => {
                     value={new Date(order.createdAt).toLocaleString('zh-CN')}
                   />
                   <InfoRow label="交易地点" value={order.meetLocation || '校内线下交易'} />
+                  <InfoRow label="联系人" value={order.contactName || '未填写'} />
+                  <InfoRow label="联系电话" value={order.contactPhone || '未填写'} />
+                  {order.remark && (
+                    <InfoRow label="交易备注" value={formatOrderRemark(order.remark)} />
+                  )}
                   <InfoRow label="当前状态" value={statusCfg.label} />
                 </div>
               </div>
@@ -454,14 +521,19 @@ const OrderDetail: React.FC = () => {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
-              className="bg-surface rounded-3xl border border-line shadow-card p-6 text-center"
+              className="bg-surface rounded-[1.75rem] border border-line shadow-card p-5 sm:p-6 text-center"
             >
               <button
                 type="button"
                 onClick={() => navigate(`/user/${partnerId}`)}
                 className="w-18 h-18 mx-auto rounded-full overflow-hidden border-2 border-line hover:border-ink transition-colors mb-3 block"
               >
-                <img src={avatar} alt={partnerName} className="w-16 h-16 object-cover bg-sand" />
+                <img
+                  src={avatar}
+                  alt={partnerName}
+                  onError={handleAvatarError}
+                  className="w-16 h-16 object-cover bg-sand"
+                />
               </button>
               <button
                 type="button"
@@ -487,7 +559,7 @@ const OrderDetail: React.FC = () => {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.14 }}
-              className="bg-surface rounded-3xl border border-line shadow-card p-6 sticky top-24"
+              className="bg-surface rounded-[1.75rem] border border-line shadow-card p-5 sm:p-6 sticky top-24"
             >
               <h3 className="font-bold text-sm text-ink mb-4 pb-3 border-b border-line">
                 订单操作
@@ -547,6 +619,8 @@ const OrderDetail: React.FC = () => {
                   onClick={() => {
                     setReportReason('');
                     setReportSubmitted(false);
+                    setReportError('');
+                    setReportId(null);
                     setShowReportModal(true);
                   }}
                   className="w-full py-3 bg-canvas hover:bg-sand text-ink-secondary hover:text-ink border border-line rounded-full text-sm font-medium transition-colors flex items-center justify-center gap-2"
@@ -571,13 +645,13 @@ const OrderDetail: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 backdrop-blur-sm px-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 backdrop-blur-sm px-3 py-4 overflow-y-auto"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.94, y: 16 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 16 }}
-              className="w-full max-w-md bg-surface border border-line rounded-3xl shadow-modal overflow-hidden p-6 sm:p-7"
+              className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-surface border border-line rounded-[1.75rem] shadow-modal p-5 sm:p-7"
             >
               <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <AlertCircle size={24} />
@@ -588,8 +662,9 @@ const OrderDetail: React.FC = () => {
               </p>
 
               {reportSubmitted ? (
-                <div className="rounded-2xl bg-emerald-50 border border-emerald-200/80 p-4 text-xs text-emerald-800 leading-relaxed text-center mb-6">
-                  反馈记录已保存，建议先通过站内聊天保留沟通凭证，并联系校园平台管理员介入。
+                <div className="rounded-2xl bg-emerald-50 border border-emerald-200/80 p-4 text-xs text-emerald-800 leading-relaxed text-center mb-6 break-words">
+                  反馈记录已保存{reportId ? `（编号 #${reportId}）` : ''}
+                  ，建议先通过站内聊天保留沟通凭证，并联系校园平台管理员介入。
                 </div>
               ) : (
                 <textarea
@@ -597,9 +672,11 @@ const OrderDetail: React.FC = () => {
                   value={reportReason}
                   onChange={(event) => setReportReason(event.target.value)}
                   placeholder="请简要说明遇到的问题（如商品与描述不符、爽约、疑似欺诈等）..."
-                  className="um-input p-3.5 resize-none mb-5"
+                  className="um-input p-3.5 resize-none mb-5 max-h-48 overflow-y-auto"
                 />
               )}
+
+              {reportError && <p className="text-xs text-rose-600 mb-4">{reportError}</p>}
 
               <div className="flex gap-3">
                 <button
@@ -612,11 +689,13 @@ const OrderDetail: React.FC = () => {
                 {!reportSubmitted && (
                   <button
                     type="button"
-                    disabled={!reportReason.trim()}
-                    onClick={() => setReportSubmitted(true)}
+                    disabled={
+                      !reportReason.trim() || reportReason.trim().length > 1000 || reportLoading
+                    }
+                    onClick={() => void handleSubmitReport()}
                     className="flex-1 py-2.5 bg-ink hover:bg-slate-800 text-white rounded-full text-sm font-semibold transition-colors disabled:opacity-50"
                   >
-                    提交反馈
+                    {reportLoading ? '提交中...' : '提交反馈'}
                   </button>
                 )}
               </div>

@@ -10,8 +10,10 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { chatApi, fileApi } from '../api';
+import { orderInteractionsApi } from '../api/orderInteractions';
 import { getCurrentUser } from '../lib/auth';
 import { notify } from '../lib/notify';
+import { handleAvatarError, handleProductImageError } from '../lib/image-fallback';
 import { useChatSocket } from '../hooks/useChatSocket';
 import type { ChatMessage, ChatMessageWithSender, ChatSessionWithDetails } from '@unimart/shared';
 import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
@@ -106,6 +108,16 @@ const Chat: React.FC = () => {
   const [hasInitialScroll, setHasInitialScroll] = useState<boolean>(false);
   const [showProduct, setShowProduct] = useState<boolean>(true);
   const [mobileShowThread, setMobileShowThread] = useState<boolean>(false);
+  const [hasMoreSessions, setHasMoreSessions] = useState<boolean>(false);
+  const [loadingMoreSessions, setLoadingMoreSessions] = useState<boolean>(false);
+  const [hasOlderMessages, setHasOlderMessages] = useState<boolean>(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState<boolean>(false);
+  const messageRequestVersion = useRef(0);
+  const sessionOffset = useRef(0);
+  const activeSessionIdRef = useRef<number | null>(null);
+  const preserveScrollRef = useRef<{ height: number; top: number } | null>(null);
+  const sendRequestVersion = useRef(0);
+  const sessionRequestVersion = useRef(0);
 
   const currentUser = useMemo<CurrentUser | null>(() => {
     const authUser = getCurrentUser();
@@ -124,8 +136,11 @@ const Chat: React.FC = () => {
 
   const initialSessionId = useMemo(() => {
     const params = new URLSearchParams(location.search);
-    const sessionId = params.get('sessionId');
-    return sessionId ? Number(sessionId) : null;
+    const rawSessionId = params.get('sessionId');
+    if (rawSessionId === null) return null;
+    if (!rawSessionId.trim()) return -1;
+    const parsed = Number(rawSessionId);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : -1;
   }, [location.search]);
 
   const handleRealtimeMessage = useCallback(
@@ -200,6 +215,18 @@ const Chat: React.FC = () => {
   useEffect(() => {
     if (!messages.length) return;
 
+    const preserved = preserveScrollRef.current;
+    if (preserved) {
+      preserveScrollRef.current = null;
+      const timer = window.setTimeout(() => {
+        const container = messagesContainerRef.current;
+        if (container) {
+          container.scrollTop = preserved.top + container.scrollHeight - preserved.height;
+        }
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+
     const behavior = hasInitialScroll ? 'smooth' : 'auto';
     const timer = window.setTimeout(() => {
       scrollToBottom(behavior);
@@ -213,11 +240,20 @@ const Chat: React.FC = () => {
   }, [messages, hasInitialScroll]);
 
   const loadMessages = useCallback(async (sessionId: number) => {
+    const requestVersion = ++messageRequestVersion.current;
     setLoadingMessages(true);
     try {
-      const res = await chatApi.getMessages(sessionId);
+      const res = await chatApi.getMessages(sessionId, { limit: 200 });
+      if (
+        requestVersion !== messageRequestVersion.current ||
+        activeSessionIdRef.current !== sessionId
+      ) {
+        return;
+      }
       if (res.success) {
-        setMessages(res.data || []);
+        const nextMessages = res.data || [];
+        setMessages(nextMessages);
+        setHasOlderMessages(nextMessages.length >= 200);
         setSessions((prev) =>
           prev.map((session) =>
             session.id === sessionId ? { ...session, unreadCount: 0 } : session,
@@ -233,27 +269,103 @@ const Chat: React.FC = () => {
       console.error('加载消息失败', caughtError);
       notify.error('加载消息失败，请稍后重试');
     } finally {
-      setLoadingMessages(false);
+      if (requestVersion === messageRequestVersion.current) {
+        setLoadingMessages(false);
+      }
     }
   }, []);
 
+  const loadOlderMessages = useCallback(async () => {
+    if (!currentSessionId || !hasOlderMessages || loadingOlderMessages || messages.length === 0)
+      return;
+    const oldestId = messages[0]?.id;
+    if (!oldestId) return;
+    const requestedSessionId = currentSessionId;
+    const container = messagesContainerRef.current;
+    const previousHeight = container?.scrollHeight ?? 0;
+    setLoadingOlderMessages(true);
+    try {
+      const res = await chatApi.getMessages(currentSessionId, { limit: 200, beforeId: oldestId });
+      if (requestedSessionId !== activeSessionIdRef.current) return;
+      if (res.success) {
+        const existing = new Set(messages.map((messageItem) => messageItem.id));
+        const older = (res.data || []).filter((messageItem) => !existing.has(messageItem.id));
+        setMessages((previous) => [...older, ...previous]);
+        setHasOlderMessages((res.data || []).length >= 200);
+        preserveScrollRef.current = { height: previousHeight, top: container?.scrollTop ?? 0 };
+      } else {
+        notify.error(res.message || '加载更早消息失败');
+      }
+    } catch (caughtError) {
+      console.error('加载更早消息失败', caughtError);
+      notify.error('加载更早消息失败，请稍后重试');
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  }, [currentSessionId, hasOlderMessages, loadingOlderMessages, messages]);
+
   const loadSessions = useCallback(
     async (preferredSessionId: number | null) => {
+      const requestVersion = ++sessionRequestVersion.current;
+      activeSessionIdRef.current = null;
+      sendRequestVersion.current += 1;
+      setCurrentSessionId(null);
+      setMessages([]);
+      setHasOlderMessages(false);
+      setMessage('');
+      setSending(false);
       setLoadingSessions(true);
       try {
-        const res = await chatApi.getList();
+        const res = await chatApi.getList({ limit: 50, offset: 0 });
+        if (requestVersion !== sessionRequestVersion.current) return;
         if (res.success) {
-          const list = (res.data || []) as SessionDisplay[];
+          let list = (res.data || []) as SessionDisplay[];
+          sessionOffset.current = list.length;
+          setHasMoreSessions(list.length >= 50);
+          if (preferredSessionId !== null) {
+            if (preferredSessionId <= 0) {
+              setSessions(list);
+              activeSessionIdRef.current = null;
+              setCurrentSessionId(null);
+              setMessages([]);
+              notify.error('聊天会话编号无效，请从列表选择会话');
+              return;
+            }
+            const exact = list.find((session) => session.id === preferredSessionId);
+            if (!exact) {
+              let exactResponse;
+              try {
+                exactResponse = await orderInteractionsApi.getSession(preferredSessionId);
+                if (requestVersion !== sessionRequestVersion.current) return;
+              } catch (caughtError) {
+                if (requestVersion !== sessionRequestVersion.current) return;
+                console.error('加载指定聊天会话失败', caughtError);
+                setSessions(list);
+                activeSessionIdRef.current = null;
+                setCurrentSessionId(null);
+                setMessages([]);
+                notify.error('该聊天会话不存在或无权访问，请从列表选择会话');
+                return;
+              }
+              if (!exactResponse.success || !exactResponse.data) {
+                setSessions(list);
+                activeSessionIdRef.current = null;
+                setCurrentSessionId(null);
+                setMessages([]);
+                notify.error(exactResponse.message || '该聊天会话不存在或无权访问');
+                return;
+              }
+              list = [exactResponse.data as SessionDisplay, ...list];
+            }
+          }
           setSessions(list);
           if (list.length > 0) {
-            let target = list[0];
-            if (preferredSessionId) {
-              const matched = list.find((session) => session.id === preferredSessionId);
-              if (matched) {
-                target = matched;
-                setMobileShowThread(true);
-              }
-            }
+            const target = preferredSessionId
+              ? list.find((session) => session.id === preferredSessionId)
+              : list[0];
+            if (!target) return;
+            if (preferredSessionId !== null) setMobileShowThread(true);
+            activeSessionIdRef.current = target.id;
             setCurrentSessionId(target.id);
             setHasInitialScroll(false);
             await loadMessages(target.id);
@@ -262,10 +374,15 @@ const Chat: React.FC = () => {
           notify.error(res.message || '加载会话列表失败');
         }
       } catch (caughtError) {
+        if (requestVersion !== sessionRequestVersion.current) return;
         console.error('加载会话列表失败', caughtError);
+        setSessions([]);
+        activeSessionIdRef.current = null;
+        setCurrentSessionId(null);
+        setMessages([]);
         notify.error('加载会话列表失败，请稍后重试');
       } finally {
-        setLoadingSessions(false);
+        if (requestVersion === sessionRequestVersion.current) setLoadingSessions(false);
       }
     },
     [loadMessages],
@@ -301,19 +418,57 @@ const Chat: React.FC = () => {
   const handleSelectSession = async (session: SessionDisplay) => {
     setMobileShowThread(true);
     if (session.id === currentSessionId) return;
+    activeSessionIdRef.current = session.id;
+    sendRequestVersion.current += 1;
+    setSending(false);
     setCurrentSessionId(session.id);
+    setMessages([]);
+    setHasOlderMessages(false);
+    setMessage('');
     setHasInitialScroll(false);
     await loadMessages(session.id);
   };
 
+  const loadMoreSessions = async () => {
+    if (loadingMoreSessions || !hasMoreSessions) return;
+    setLoadingMoreSessions(true);
+    try {
+      const res = await chatApi.getList({ limit: 50, offset: sessionOffset.current });
+      if (res.success) {
+        const existing = new Set(sessions.map((session) => session.id));
+        const next = ((res.data || []) as SessionDisplay[]).filter(
+          (session) => !existing.has(session.id),
+        );
+        setSessions((previous) => [...previous, ...next]);
+        sessionOffset.current += (res.data || []).length;
+        setHasMoreSessions((res.data || []).length >= 50);
+      } else {
+        notify.error(res.message || '加载更多会话失败');
+      }
+    } catch (caughtError) {
+      console.error('加载更多会话失败', caughtError);
+      notify.error('加载更多会话失败，请稍后重试');
+    } finally {
+      setLoadingMoreSessions(false);
+    }
+  };
+
   const handleSend = async () => {
     if (!message.trim() || !currentSessionId || sending) return;
+    const sessionId = currentSessionId;
+    const requestVersion = ++sendRequestVersion.current;
     setSending(true);
     try {
-      const res = await chatApi.sendMessage(currentSessionId, {
+      const res = await chatApi.sendMessage(sessionId, {
         type: 'TEXT',
         content: message.trim(),
       });
+      if (
+        requestVersion !== sendRequestVersion.current ||
+        activeSessionIdRef.current !== sessionId
+      ) {
+        return;
+      }
       if (res.success) {
         setMessages((prev) =>
           prev.some((item) => item.id === res.data.id) ? prev : [...prev, res.data],
@@ -321,7 +476,7 @@ const Chat: React.FC = () => {
         setMessage('');
         setSessions((prev) =>
           prev.map((session) =>
-            session.id === currentSessionId
+            session.id === sessionId
               ? { ...session, lastMessage: res.data.content, lastTime: res.data.createdAt }
               : session,
           ),
@@ -333,7 +488,7 @@ const Chat: React.FC = () => {
       console.error('发送消息失败', caughtError);
       notify.error('发送消息失败，请稍后重试');
     } finally {
-      setSending(false);
+      if (requestVersion === sendRequestVersion.current) setSending(false);
     }
   };
 
@@ -369,6 +524,8 @@ const Chat: React.FC = () => {
     }
 
     event.target.value = '';
+    const sessionId = currentSessionId;
+    const requestVersion = ++sendRequestVersion.current;
 
     try {
       setSending(true);
@@ -379,10 +536,17 @@ const Chat: React.FC = () => {
         return;
       }
 
-      const sendRes = await chatApi.sendMessage(currentSessionId, {
+      const sendRes = await chatApi.sendMessage(sessionId, {
         type: 'IMAGE',
         content: uploadRes.data.url,
       });
+
+      if (
+        requestVersion !== sendRequestVersion.current ||
+        activeSessionIdRef.current !== sessionId
+      ) {
+        return;
+      }
 
       if (sendRes.success) {
         setMessages((prev) =>
@@ -390,7 +554,7 @@ const Chat: React.FC = () => {
         );
         setSessions((prev) =>
           prev.map((session) =>
-            session.id === currentSessionId
+            session.id === sessionId
               ? { ...session, lastMessage: '[图片]', lastTime: sendRes.data.createdAt }
               : session,
           ),
@@ -402,7 +566,7 @@ const Chat: React.FC = () => {
       console.error('发送图片失败', caughtError);
       notify.error('发送图片失败，请稍后重试');
     } finally {
-      setSending(false);
+      if (requestVersion === sendRequestVersion.current) setSending(false);
     }
   };
 
@@ -444,18 +608,18 @@ const Chat: React.FC = () => {
   };
 
   return (
-    <div className="h-screen bg-canvas flex flex-col overflow-hidden">
+    <div className="h-[100dvh] bg-canvas flex flex-col overflow-hidden">
       <Navbar />
 
-      <div className="flex-1 pt-24 pb-6 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 overflow-hidden">
-        <div className="bg-surface rounded-3xl shadow-card border border-line overflow-hidden flex h-full min-h-[520px]">
+      <div className="flex-1 pt-20 sm:pt-24 pb-4 sm:pb-6 max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 overflow-hidden">
+        <div className="bg-surface rounded-[1.5rem] shadow-card border border-line overflow-hidden flex h-full min-h-[480px]">
           {/* Session List Sidebar */}
           <div
             className={`w-full md:w-80 border-r border-line flex-col bg-surface ${
               mobileShowThread ? 'hidden md:flex' : 'flex'
             }`}
           >
-            <div className="px-5 py-4 border-b border-line flex items-center justify-between bg-canvas/50">
+            <div className="px-4 py-3 border-b border-line flex items-center justify-between bg-canvas/60">
               <div className="flex items-center gap-2">
                 <MessageCircle size={17} className="text-accent-500" />
                 <h2 className="font-bold text-base text-ink">消息会话</h2>
@@ -499,6 +663,7 @@ const Chat: React.FC = () => {
                         <img
                           src={avatar}
                           alt={name}
+                          onError={handleAvatarError}
                           className={`w-11 h-11 rounded-full bg-sand object-cover border ${
                             isActive ? 'border-accent-400' : 'border-line'
                           }`}
@@ -528,6 +693,16 @@ const Chat: React.FC = () => {
                   );
                 })
               )}
+              {!loadingSessions && sessions.length > 0 && hasMoreSessions && (
+                <button
+                  type="button"
+                  onClick={() => void loadMoreSessions()}
+                  disabled={loadingMoreSessions}
+                  className="w-full px-4 py-3 text-xs font-medium text-accent-600 hover:bg-canvas disabled:opacity-50"
+                >
+                  {loadingMoreSessions ? '加载中...' : '加载更多会话'}
+                </button>
+              )}
             </div>
           </div>
 
@@ -536,10 +711,10 @@ const Chat: React.FC = () => {
             className={`flex-1 flex-col bg-surface ${mobileShowThread ? 'flex' : 'hidden md:flex'}`}
           >
             {/* Thread Header */}
-            <div className="bg-surface border-b border-line">
+            <div className="bg-surface border-b border-line shadow-sm">
               {activeSession ? (
                 <div className="flex flex-col">
-                  <div className="flex items-center gap-2 px-4 py-3.5">
+                  <div className="flex items-center gap-2 px-4 py-3">
                     <button
                       type="button"
                       aria-label="返回会话列表"
@@ -563,6 +738,7 @@ const Chat: React.FC = () => {
                           <img
                             src={headerAvatar}
                             alt=""
+                            onError={handleAvatarError}
                             className="w-10 h-10 rounded-full bg-sand border border-line object-cover shrink-0"
                           />
                         );
@@ -617,6 +793,7 @@ const Chat: React.FC = () => {
                             <img
                               src={activeSession.productThumbnail}
                               alt={activeSession.productTitle || '商品缩略图'}
+                              onError={handleProductImageError}
                               className="w-14 h-14 rounded-xl object-cover bg-surface shrink-0 border border-line"
                             />
                           )}
@@ -643,8 +820,19 @@ const Chat: React.FC = () => {
             {/* Messages Thread */}
             <div
               ref={messagesContainerRef}
-              className="flex-1 min-h-[260px] overflow-y-auto p-5 space-y-4 no-scrollbar bg-canvas"
+              data-testid="chat-messages"
+              className="flex-1 min-h-[240px] overflow-y-auto px-3 py-4 sm:p-5 space-y-3.5 no-scrollbar bg-canvas"
             >
+              {activeSession && hasOlderMessages && (
+                <button
+                  type="button"
+                  onClick={() => void loadOlderMessages()}
+                  disabled={loadingOlderMessages}
+                  className="mx-auto block rounded-full border border-line bg-surface px-4 py-1.5 text-xs text-ink-secondary hover:text-ink disabled:opacity-50"
+                >
+                  {loadingOlderMessages ? '加载中...' : '加载更早消息'}
+                </button>
+              )}
               {loadingMessages ? (
                 <div className="h-full flex items-center justify-center text-ink-muted text-sm">
                   加载消息中...
@@ -698,6 +886,7 @@ const Chat: React.FC = () => {
                                   src={msg.content}
                                   alt="sent image"
                                   className="rounded-xl max-w-full max-h-72 object-contain"
+                                  onError={handleProductImageError}
                                   onLoad={() => scrollToBottom('auto')}
                                 />
                               ) : (
@@ -722,6 +911,7 @@ const Chat: React.FC = () => {
                                 src={myAvatarUrl}
                                 alt=""
                                 className="w-full h-full object-cover"
+                                onError={handleAvatarError}
                               />
                             </div>
                           )}
@@ -735,7 +925,7 @@ const Chat: React.FC = () => {
             </div>
 
             {/* Composer */}
-            <div className="px-4 py-3 bg-surface border-t border-line flex flex-col gap-2">
+            <div className="px-3 py-3 sm:px-4 bg-surface border-t border-line flex flex-col gap-2">
               <div className="flex items-center gap-1.5 relative">
                 <button
                   type="button"

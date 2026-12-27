@@ -3,7 +3,8 @@ import Navbar from '../components/Navbar';
 import { CheckCircle2, MessageCircle, ArrowRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { orderApi, chatApi } from '../api';
+import { orderApi } from '../api';
+import { orderInteractionsApi } from '../api/orderInteractions';
 import { notify } from '../lib/notify';
 import type { OrderWithDetails } from '@unimart/shared';
 
@@ -18,37 +19,53 @@ const OrderSuccess: React.FC = () => {
   const orderId = searchParams.get('orderId');
 
   useEffect(() => {
+    let cancelled = false;
     const loadOrder = async () => {
-      if (!orderId) return;
+      setOrder(null);
+      setError('');
+      if (!orderId) {
+        setLoading(false);
+        return;
+      }
+      const parsedOrderId = Number(orderId);
+      if (!Number.isSafeInteger(parsedOrderId) || parsedOrderId <= 0) {
+        setLoading(false);
+        setError('无效的订单编号');
+        return;
+      }
       try {
         setLoading(true);
-        setError('');
-        const res = await orderApi.getDetail(Number(orderId));
+        const res = await orderApi.getDetail(parsedOrderId);
+        if (cancelled) return;
         if (res.success && res.data) {
           setOrder(res.data);
         } else {
           setError(res.message || '加载订单详情失败');
         }
       } catch (caughtError) {
+        if (cancelled) return;
         console.error('加载订单详情失败', caughtError);
         setError('加载订单详情失败，请稍后重试');
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     void loadOrder();
+    return () => {
+      cancelled = true;
+    };
   }, [orderId]);
 
   const handleContactSeller = async () => {
-    if (!order?.productId) {
-      navigate('/chat');
+    if (!order?.id) {
+      notify.error('订单信息不完整，暂时无法发起聊天');
       return;
     }
     try {
-      const res = await chatApi.startChat(order.productId);
-      if (res.success && res.data) {
-        navigate(res.data.id ? `/chat?sessionId=${res.data.id}` : '/chat');
+      const res = await orderInteractionsApi.startChat(order.id);
+      if (res.success && res.data?.id) {
+        navigate(`/chat?sessionId=${res.data.id}`);
       } else {
         notify.error(res.message || '发起聊天失败，请稍后重试');
       }

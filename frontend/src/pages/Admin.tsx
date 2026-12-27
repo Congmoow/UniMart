@@ -144,15 +144,15 @@ const Admin: React.FC = () => {
       {/* Right Workspace Area */}
       <div className="flex-1 lg:pl-60 flex flex-col min-w-0">
         {/* Crisp Sticky Top Bar */}
-        <header className="sticky top-0 z-10 h-14 bg-white/90 backdrop-blur-sm border-b border-slate-200/80 px-5 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-sm min-w-0">
+        <header className="sticky top-0 z-10 min-h-14 bg-white/90 backdrop-blur-sm border-b border-slate-200/80 px-4 sm:px-8 py-3 sm:py-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm min-w-0 shrink-0">
             <span className="text-slate-400 hidden sm:inline">控制台</span>
             <span className="text-slate-300 hidden sm:inline">/</span>
-            <span className="font-semibold text-slate-900 truncate">{activeTabLabel}</span>
+            <span className="font-semibold text-slate-900 whitespace-nowrap">{activeTabLabel}</span>
           </div>
 
           {searchable && (
-            <div className="relative w-full max-w-xs">
+            <div className="relative w-full sm:max-w-xs">
               <Search
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
                 size={14}
