@@ -1,9 +1,20 @@
-﻿import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Calendar, MapPin, MessageCircle, ShieldCheck, Pencil } from 'lucide-react';
+import { routeId } from '../lib/route-id';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  Calendar,
+  MapPin,
+  MessageCircle,
+  ShieldCheck,
+  Pencil,
+  Package,
+  Heart,
+  ReceiptText,
+} from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import AuthModal from '../components/AuthModal';
+import { Modal, Notice, Skeletons } from '../components/Surface';
 import ProductCard from '../components/ProductCard';
 import EditProfileModal from '../components/EditProfileModal';
 import { chatApi, userApi } from '../api';
@@ -13,45 +24,20 @@ import {
   updateAuthSessionUser,
   useAuthSession,
 } from '../lib/auth';
-import { getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
+import { getDisplayAvatar, getUserAvatarUrl, getUserDisplayName } from '../lib/user-display';
+import {
+  handleAvatarError,
+  handleProductImageError,
+  PRODUCT_IMAGE_FALLBACK,
+} from '../lib/image-fallback';
 import { notify } from '../lib/notify';
 import type { ProfileContainer } from '../lib/profile-update';
 import type { ProductListItem, User, UserProfile as UserProfileType } from '@unimart/shared';
-import welcomeSvg from '../assets/welcome.svg';
-import { PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
+import camera from '../assets/campus/camera.webp';
 
-const formatTime = (timeStr: string | Date): string => {
-  if (!timeStr) return '';
+import { toCard } from '../lib/product-display';
 
-  const date = new Date(timeStr);
-  if (Number.isNaN(date.getTime())) return '';
-
-  const diffMs = Date.now() - date.getTime();
-  const diffMinutes = Math.floor(diffMs / 60000);
-  if (diffMinutes < 60) return `${diffMinutes || 1}分钟前`;
-
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours}小时前`;
-
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `${diffDays}天前`;
-
-  return date.toLocaleDateString('zh-CN');
-};
-
-interface MappedProduct {
-  id: number;
-  title: string;
-  price: number;
-  description: string;
-  image: string;
-  location: string;
-  timeAgo: string;
-  seller: {
-    name: string;
-    avatar: string;
-  };
-}
+type MappedProduct = ReturnType<typeof toCard>;
 
 type ProfileData = Omit<User, 'studentId'> & {
   profile?: UserProfileType;
@@ -164,8 +150,17 @@ const UserProfile: React.FC = () => {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<ProfileData | null>(() => getInitialProfile(id));
   const [products, setProducts] = useState<MappedProduct[]>([]);
+  const [profileError, setProfileError] = useState(false);
+  const [productError, setProductError] = useState(false);
+  const [contacting, setContacting] = useState(false);
+  const [choosing, setChoosing] = useState<ProductListItem[]>([]);
+  const [resume, setResume] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
   const [productsLoading, setProductsLoading] = useState(true);
+  const [hasMoreProducts, setHasMoreProducts] = useState(false);
+  const profileProductPageSize = 100;
+  const productsRequestVersion = useRef(0);
+  const profileRequestVersion = useRef(0);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [activeProductTab, setActiveProductTab] = useState<ProductTab>(() =>
@@ -181,73 +176,87 @@ const UserProfile: React.FC = () => {
     setShowAuthModal(true);
   };
 
+  const chatAbout = async (productId: number) => {
+    setContacting(true);
+    try {
+      const res = await chatApi.startChat(productId);
+      if (!res.success || !res.data?.id) throw Error();
+      navigate('/chat?sessionId=' + res.data.id);
+    } catch {
+      notify.error('打开聊天失败，请稍后重试');
+    } finally {
+      setContacting(false);
+    }
+  };
   const handleContactSeller = async () => {
     if (!isAuthenticated()) {
+      setResume(true);
       setShowAuthModal(true);
       return;
     }
-
-    const targetProduct = products[0];
-    if (!targetProduct) {
-      notify.warning('该用户当前没有可联系的商品。');
-      return;
-    }
-
+    if (String(getCurrentUser()?.id) === id) return;
+    setContacting(true);
     try {
-      const response = await chatApi.startChat(targetProduct.id);
-      if (response.success && response.data?.id) {
-        navigate(`/chat?sessionId=${response.data.id}`);
+      const res = await userApi.getUserProducts(Number(id), 'ON_SALE', { limit: 100, offset: 0 });
+      if (!res.success) throw Error();
+      const sale = (res.data ?? []).filter((p) => !p.status || p.status === 'ON_SALE');
+      if (!sale.length) {
+        notify.warning('该用户当前没有可联系的在售商品。');
         return;
       }
-
-      notify.error(response.message || '打开聊天失败，请稍后重试');
+      if (sale.length === 1) await chatAbout(sale[0].id);
+      else setChoosing(sale);
     } catch {
-      notify.error('打开聊天失败，请稍后重试');
+      notify.error('暂时无法读取在售商品，请稍后再试');
+    } finally {
+      setContacting(false);
     }
   };
 
   const loadProductsByStatus = useCallback(
-    async (status: ProductTab, activeProfile?: ProfileData | null) => {
+    async (status: ProductTab, activeProfile?: ProfileData | null, offset = 0, append = false) => {
       if (!id) return;
+      const requestVersion = ++productsRequestVersion.current;
 
       try {
+        setProductError(false);
         setProductsLoading(true);
 
-        const productsRes = await userApi.getUserProducts(Number(id), status);
+        const productsRes =
+          offset === 0
+            ? await userApi.getUserProducts(Number(id), status)
+            : await userApi.getUserProducts(Number(id), status, {
+                limit: profileProductPageSize,
+                offset,
+              });
         if (!productsRes.success) {
-          console.error(productsRes.message || '加载商品列表失败');
+          if (requestVersion !== productsRequestVersion.current) return;
+          setProductError(true);
           return;
         }
+        if (requestVersion !== productsRequestVersion.current) return;
 
         const sourceProfile = activeProfile;
         const list = productsRes.data || [];
         const mapped: MappedProduct[] = list.map((product: ProductListItem) => ({
-          id: product.id,
-          title: product.title,
-          price: product.price,
-          description: product.description || '',
-          image: product.images?.[0]?.url || PRODUCT_IMAGE_FALLBACK,
-          location: product.location || '校内',
-          timeAgo: formatTime(product.createdAt),
+          ...toCard(product),
           seller: {
             name: getUserDisplayName(
               product.seller,
               sourceProfile?.name || sourceProfile?.studentId || '同学',
             ),
             avatar:
-              getUserAvatarUrl(
-                product.seller,
-                getUserAvatarUrl(sourceProfile) ||
-                  `https://api.dicebear.com/7.x/avataaars/svg?seed=${product.sellerId || product.id}`,
-              ) || '',
+              getUserAvatarUrl(product.seller) || getDisplayAvatar(sourceProfile, product.sellerId),
           },
         }));
 
-        setProducts(mapped);
+        setProducts((previous) => (append ? [...previous, ...mapped] : mapped));
+        setHasMoreProducts(mapped.length === profileProductPageSize);
       } catch (caughtError) {
-        console.error('加载商品列表失败', caughtError);
+        if (requestVersion !== productsRequestVersion.current) return;
+        setProductError(true);
       } finally {
-        setProductsLoading(false);
+        if (requestVersion === productsRequestVersion.current) setProductsLoading(false);
       }
     },
     [id],
@@ -255,6 +264,10 @@ const UserProfile: React.FC = () => {
 
   const loadData = useCallback(async () => {
     if (!id) return;
+    const requestVersion = ++profileRequestVersion.current;
+    productsRequestVersion.current += 1;
+    setProducts([]);
+    setHasMoreProducts(false);
 
     const initialTab = getProductTabFromSearch(
       typeof window === 'undefined' ? '' : window.location.search,
@@ -262,46 +275,75 @@ const UserProfile: React.FC = () => {
 
     try {
       setProfileLoading(true);
+      setProfileError(false);
+      setProductError(false);
+      setProductsLoading(true);
+      setChoosing([]);
+      setShowEditModal(false);
       const initialProfile = getInitialProfile(id);
       setProfile(initialProfile);
       setActiveProductTab(initialTab);
 
       const profileRes = await userApi.getProfile(Number(id));
+      if (requestVersion !== profileRequestVersion.current) return;
       let nextProfile = initialProfile;
       if (profileRes.success && profileRes.data) {
         nextProfile = profileRes.data as ProfileData;
         setProfile(nextProfile);
         syncCurrentUserCache(nextProfile, currentUserRef.current);
       } else {
-        console.error(profileRes.message || '加载用户信息失败');
+        setProfileError(true);
+        setProductsLoading(false);
+        return;
       }
 
-      await loadProductsByStatus(initialTab, nextProfile);
+      const currentTab = getProductTabFromSearch(
+        typeof window === 'undefined' ? '' : window.location.search,
+      );
+      await loadProductsByStatus(currentTab, nextProfile);
     } catch (caughtError) {
-      console.error('加载用户主页失败，请稍后重试', caughtError);
+      if (requestVersion !== profileRequestVersion.current) return;
+      setProfileError(true);
+      setProductsLoading(false);
     } finally {
-      setProfileLoading(false);
+      if (requestVersion === profileRequestVersion.current) setProfileLoading(false);
     }
   }, [id, loadProductsByStatus]);
 
   const handleLoginSuccess = () => {
     setShowAuthModal(false);
+    if (resume) {
+      setResume(false);
+      void handleContactSeller();
+    }
     void loadData();
   };
 
   const handleProductTabClick = (tab: ProductTab) => {
     if (tab === activeProductTab) return;
 
+    setProducts([]);
     setActiveProductTab(tab);
     syncProductTabToUrl(tab);
-    void loadProductsByStatus(tab, profile);
+    setHasMoreProducts(false);
+    void loadProductsByStatus(tab, profile, 0, false);
   };
 
   useEffect(() => {
-    if (id) {
+    if (routeId(id)) {
       void loadData();
+    } else {
+      setProfileError(true);
+      setProfileLoading(false);
+      setProductsLoading(false);
     }
   }, [id, loadData]);
+
+  // 登录恢复与公开资料并行加载，确认本人身份和当前资料后再打开编辑页。
+  useEffect(() => {
+    if (!isCurrentUser || profileError || profileLoading || !profile) return;
+    if (new URLSearchParams(window.location.search).get('edit') === '1') setShowEditModal(true);
+  }, [isCurrentUser, profile, profileLoading, profileError]);
 
   const handleEditSuccess = (updatedProfile: ProfileContainer) => {
     const nextProfile = {
@@ -321,14 +363,14 @@ const UserProfile: React.FC = () => {
     }
   };
 
-  const avatarUrl = profileLoading ? '' : getUserAvatarUrl(profile);
-  const displayName = profileLoading ? undefined : profile?.name || profile?.studentId;
+  const avatarUrl = getDisplayAvatar(profile, profile?.id ?? id);
+  const displayName = profileLoading ? undefined : getUserDisplayName(profile);
   const displayStudentId = profileLoading ? undefined : profile?.studentId;
   const displayMajor = profileLoading ? undefined : getProfileField(profile, 'major');
   const displayGrade = profileLoading ? undefined : getProfileField(profile, 'grade');
   const displayCampus = profileLoading ? undefined : getProfileField(profile, 'campus');
   const displayBio = profileLoading ? undefined : profile?.bio || profile?.profile?.bio;
-  const displayCredit = profileLoading ? undefined : (profile?.credit ?? 700);
+  const displayCredit = profileLoading ? undefined : getProfileField(profile, 'credit');
   const displayJoinDate = profileLoading
     ? undefined
     : profile?.joinAt
@@ -337,234 +379,231 @@ const UserProfile: React.FC = () => {
         ? new Date(profile.createdAt).toLocaleDateString('zh-CN')
         : undefined;
 
+  const closeEdit = () => {
+    setShowEditModal(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('edit')) {
+      url.searchParams.delete('edit');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    }
+  };
   return (
-    <div className="min-h-screen bg-canvas flex flex-col">
+    <div className="um-shell">
       <Navbar />
-
-      <AuthModal
-        isOpen={showAuthModal}
-        onClose={() => setShowAuthModal(false)}
-        onLoginSuccess={handleLoginSuccess}
-      />
-
-      <main className="flex-1 pt-28 pb-20 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-surface rounded-3xl shadow-card border border-line overflow-hidden mb-8">
-          {/* Modern Campus Blue Cover with Welcome SVG */}
-          <div className="h-40 sm:h-44 bg-gradient-to-r from-accent-600 via-accent-500 to-campus-500 relative overflow-hidden">
-            <div className="absolute -top-20 right-1/4 w-80 h-80 bg-white/15 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute top-5 left-6 sm:left-8 text-xs font-mono uppercase tracking-widest text-accent-100">
-              UniMart Campus Profile
-            </div>
-            <img
-              src={welcomeSvg}
-              alt="个人主页欢迎插画"
-              className="hidden sm:block absolute right-44 -bottom-6 h-52 pointer-events-none select-none opacity-95 drop-shadow-md"
-            />
-            {isCurrentUser && (
-              <button
-                type="button"
-                onClick={() => setShowEditModal(true)}
-                className="absolute top-5 right-5 sm:right-6 inline-flex items-center gap-1.5 bg-white/20 hover:bg-white/30 backdrop-blur-md text-white border border-white/25 px-4 py-1.5 rounded-full text-xs font-medium transition-colors"
-              >
-                <Pencil size={13} />
-                编辑个人信息
-              </button>
-            )}
-          </div>
-
-          <div className="px-6 sm:px-8 pb-8">
-            <div className="relative flex flex-wrap justify-between items-end gap-4 -mt-14 mb-7">
-              <div className="w-28 h-28 rounded-full border-4 border-surface bg-sand shadow-card overflow-hidden">
+      <main className="page-main page-width profile-page">
+        {profileError ? (
+          <Notice
+            title="暂时无法查看这位同学的主页"
+            error
+            retry={routeId(id) ? () => void loadData() : undefined}
+          />
+        ) : (
+          <>
+            <div className="profile-header paper">
+              <div className="campus-cover">
+                <img src={camera} alt="" />
+              </div>
+              <div className="profile-intro">
                 {profileLoading ? (
-                  <div className="w-full h-full rounded-full bg-sand animate-pulse" />
-                ) : avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={displayName || '用户头像'}
-                    className="w-full h-full object-cover"
-                  />
+                  <LoadingLine className="size-24 rounded-full" />
                 ) : (
                   <img
-                    src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${profile?.id || id || profile?.studentId || 'user'}`}
-                    alt={displayName || '用户头像'}
-                    className="w-full h-full object-cover"
+                    src={avatarUrl}
+                    className="profile-avatar"
+                    alt=""
+                    onError={handleAvatarError}
                   />
                 )}
-              </div>
-
-              {!isCurrentUser && (
-                <div className="pb-1">
+                <div className="profile-text">
+                  {profileLoading ? (
+                    <>
+                      <LoadingLine className="h-6 w-32" />
+                      <LoadingLine className="w-48 h-4" />
+                    </>
+                  ) : (
+                    <>
+                      <h1>{displayName}</h1>
+                      <p>
+                        {[displayMajor, displayGrade].filter(Boolean).join(' · ') || '校园成员'}
+                      </p>
+                    </>
+                  )}
+                </div>
+                {isCurrentUser ? (
                   <button
                     type="button"
-                    onClick={() => void handleContactSeller()}
-                    className="px-6 py-2.5 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold shadow-sm transition-all active:scale-[0.98] inline-flex items-center gap-2"
+                    aria-label="编辑个人信息"
+                    className="action"
+                    disabled={profileLoading}
+                    onClick={() => setShowEditModal(true)}
                   >
-                    <MessageCircle size={16} />
+                    <Pencil size={16} />
+                    编辑资料
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="action primary"
+                    disabled={contacting}
+                    onClick={() => void handleContactSeller()}
+                  >
+                    <MessageCircle size={17} />
                     联系 Ta
                   </button>
+                )}
+              </div>
+              {isCurrentUser && (
+                <div className="profile-quick">
+                  <Link to="/my-products">
+                    <Package size={17} />
+                    我的发布
+                  </Link>
+                  <Link to="/my-orders">
+                    <ReceiptText size={17} />
+                    我的订单
+                  </Link>
+                  <Link to="/my-favorites">
+                    <Heart size={17} />
+                    我的收藏
+                  </Link>
+                  <Link to="/chat">
+                    <MessageCircle size={17} />
+                    消息
+                  </Link>
                 </div>
               )}
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-              {/* Left Profile Column */}
-              <div className="md:col-span-4 space-y-5">
-                <div>
-                  <h1 className="text-2xl font-bold text-ink tracking-tight flex items-center gap-2">
-                    {profileLoading ? <LoadingLine className="h-7 w-32" /> : displayName || '同学'}
-                    <ShieldCheck className="text-emerald-600 shrink-0" size={19} />
-                  </h1>
-                  <p className="text-sm text-ink-secondary mt-1.5">
-                    {displayStudentId && (
-                      <span className="font-mono text-xs text-ink-muted">{displayStudentId}</span>
+            <div className="profile-body">
+              <aside className="paper sheet-pad">
+                <h2>个人简介</h2>
+                {profileLoading ? (
+                  <>
+                    <LoadingLine className="h-4 w-full" />
+                    <LoadingLine className="h-4 w-3/4" />
+                    <LoadingLine className="h-4 w-full" />
+                  </>
+                ) : (
+                  <>
+                    <p className="bio">{displayBio || '还没有填写个人简介。'}</p>
+                    {displayCampus && (
+                      <p>
+                        <MapPin size={16} />
+                        {displayCampus}
+                      </p>
                     )}
-                    {displayStudentId && (displayMajor || displayGrade) && ' · '}
-                    {displayMajor || displayGrade ? (
-                      <>
-                        {displayMajor || '专业未设置'} · {displayGrade || '年级未设置'}
-                      </>
-                    ) : profileLoading ? (
-                      <LoadingLine className="h-4 w-36" />
-                    ) : (
-                      <>专业未设置 · 年级未设置</>
+                    {displayJoinDate && (
+                      <p>
+                        <Calendar size={16} />
+                        {displayJoinDate} 加入
+                      </p>
                     )}
-                  </p>
-                </div>
-
-                <div className="space-y-2.5 text-sm text-ink-secondary bg-canvas border border-line rounded-2xl p-4">
-                  <div className="flex items-center gap-2.5">
-                    <ShieldCheck size={15} className="text-emerald-600 shrink-0" />
-                    <span>
-                      {profileLoading ? (
-                        <LoadingLine className="h-4 w-28" />
-                      ) : (
-                        <>
-                          信用分：
-                          <span className="font-bold text-ink tabular-nums">{displayCredit}</span>
-                          <span className="text-xs text-emerald-700 ml-1">（良好）</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <MapPin size={15} className="text-accent-500 shrink-0" />
-                    <span>
-                      {profileLoading ? (
-                        <LoadingLine className="h-4 w-20" />
-                      ) : (
-                        displayCampus || '校内'
-                      )}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <Calendar size={15} className="text-ink-muted shrink-0" />
-                    <span className="tabular-nums">
-                      {profileLoading ? (
-                        <LoadingLine className="h-4 w-24" />
-                      ) : (
-                        displayJoinDate || '加入时间未知'
-                      )}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-4 bg-canvas rounded-2xl border border-line">
-                  <h3 className="font-semibold text-ink mb-2 text-xs uppercase tracking-wider">
-                    个人简介
-                  </h3>
-                  {displayBio ? (
-                    <p className="text-sm text-ink-secondary leading-relaxed">{displayBio}</p>
-                  ) : profileLoading ? (
-                    <div className="space-y-2">
-                      <div className="h-4 w-full rounded bg-sand animate-pulse" />
-                      <div className="h-4 w-4/5 rounded bg-sand animate-pulse" />
-                    </div>
-                  ) : (
-                    <p className="text-sm text-ink-muted leading-relaxed">
-                      这个同学还没有填写个人简介。
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Products Column */}
-              <div className="md:col-span-8">
-                <div className="flex items-center gap-6 mb-6 border-b border-line pb-3">
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') handleProductTabClick('ON_SALE');
-                    }}
-                    className={`relative cursor-pointer pb-2 border-b-2 transition-colors flex items-center gap-2 ${
-                      activeProductTab === 'ON_SALE'
-                        ? 'border-ink text-ink'
-                        : 'border-transparent text-ink-muted hover:text-ink-secondary'
-                    }`}
+                    {displayCredit != null && (
+                      <p>
+                        <ShieldCheck size={16} />
+                        信用分 {displayCredit}
+                      </p>
+                    )}
+                    {isCurrentUser && displayStudentId && <p>学号 {displayStudentId}</p>}
+                  </>
+                )}
+              </aside>
+              <section className="min-w-0">
+                <div className="tab-line mb-5">
+                  <button
+                    aria-pressed={activeProductTab === 'ON_SALE'}
                     onClick={() => handleProductTabClick('ON_SALE')}
                   >
-                    <span className="text-base font-bold">在售商品</span>
-                    <span className="bg-sand text-ink text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums">
-                      {profile?.sellingCount ?? products.length}
-                    </span>
-                  </div>
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') handleProductTabClick('SOLD');
-                    }}
-                    className={`relative cursor-pointer pb-2 border-b-2 transition-colors ${
-                      activeProductTab === 'SOLD'
-                        ? 'border-ink text-ink'
-                        : 'border-transparent text-ink-muted hover:text-ink-secondary'
-                    }`}
+                    在售商品 {profile?.sellingCount ?? ''}
+                  </button>
+                  <button
+                    aria-pressed={activeProductTab === 'SOLD'}
                     onClick={() => handleProductTabClick('SOLD')}
                   >
-                    <span className="text-base font-bold tabular-nums">
-                      已卖出 {profile?.soldCount ?? 0}
-                    </span>
-                  </div>
+                    已卖出 {profile?.soldCount ?? ''}
+                  </button>
                 </div>
-
-                <div className="grid sm:grid-cols-2 gap-5">
-                  {productsLoading ? (
-                    <div className="col-span-full text-center py-14 text-ink-muted text-sm">
-                      {activeProductTab === 'ON_SALE'
-                        ? '正在加载在售商品...'
-                        : '正在加载已卖出商品...'}
-                    </div>
+                <div className="goods-grid">
+                  {productsLoading && !products.length ? (
+                    <Skeletons count={3} />
+                  ) : productError ? (
+                    <Notice
+                      title="商品加载失败"
+                      retry={() => void loadProductsByStatus(activeProductTab, profile)}
+                    />
                   ) : products.length === 0 ? (
-                    <div className="col-span-full bg-canvas border border-line rounded-2xl text-center py-14 text-ink-muted text-sm">
-                      {activeProductTab === 'ON_SALE' ? '暂无在售商品' : '暂无已卖出的商品'}
-                    </div>
+                    <Notice
+                      title={activeProductTab === 'ON_SALE' ? '暂无在售商品' : '暂无已卖出的商品'}
+                      action={
+                        isCurrentUser ? (
+                          <Link className="action primary" to="/publish">
+                            发布闲置
+                          </Link>
+                        ) : (
+                          <Link className="action" to="/market">
+                            去集市看看
+                          </Link>
+                        )
+                      }
+                    />
                   ) : (
-                    products.map((product) => (
+                    products.map((p) => (
                       <ProductCard
-                        key={product.id}
-                        product={product}
+                        key={p.id}
+                        product={p}
                         isSold={activeProductTab === 'SOLD'}
                         onNeedLogin={handleNeedLogin}
                       />
                     ))
                   )}
                 </div>
-              </div>
+                {hasMoreProducts && !productsLoading && (
+                  <button
+                    className="action mt-5 w-full"
+                    onClick={() =>
+                      void loadProductsByStatus(activeProductTab, profile, products.length, true)
+                    }
+                  >
+                    加载更多商品
+                  </button>
+                )}
+              </section>
             </div>
-          </div>
-        </div>
+          </>
+        )}
       </main>
-
       <Footer />
-
+      <AuthModal
+        isOpen={showAuthModal}
+        onClose={() => {
+          setShowAuthModal(false);
+          setResume(false);
+        }}
+        onLoginSuccess={handleLoginSuccess}
+      />
       <EditProfileModal
-        isOpen={showEditModal}
-        onClose={() => setShowEditModal(false)}
+        isOpen={showEditModal && isCurrentUser}
+        onClose={closeEdit}
         currentProfile={profile}
         onSuccess={handleEditSuccess}
       />
+      {choosing.length > 0 && (
+        <Modal title="想咨询哪件商品？" onClose={() => setChoosing([])}>
+          <div className="choose-goods">
+            {choosing.map((p) => (
+              <button key={p.id} disabled={contacting} onClick={() => void chatAbout(p.id)}>
+                <img
+                  src={p.images?.[0]?.url || PRODUCT_IMAGE_FALLBACK}
+                  onError={handleProductImageError}
+                  alt=""
+                />
+                <strong>{p.title}</strong>
+                <span>¥{p.price}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };
-
 export default UserProfile;

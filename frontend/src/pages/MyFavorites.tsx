@@ -1,228 +1,129 @@
-﻿import { FC } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Heart, MapPin, Trash2, ShoppingBag } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Heart } from 'lucide-react';
 import { favoriteApi } from '../api';
-import { invalidateFavoriteIdsCache } from '../components/ProductCard';
-import { notify } from '../lib/notify';
+import { useAuthSession } from '../lib/auth';
 import { queryKeys } from '../lib/queryClient';
-import { getUserDisplayName } from '../lib/user-display';
-import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../lib/image-fallback';
-import type { FavoriteWithProduct } from '@unimart/shared';
+import { notify } from '../lib/notify';
+import { toCard } from '../lib/product-display';
+import AccountLayout, { AccountHeading } from '../components/AccountLayout';
+import ProductCard, { invalidateFavoriteIdsCache } from '../components/ProductCard';
+import { Notice, Skeletons } from '../components/Surface';
+import books from '../assets/campus/books.webp';
 
-interface FavoriteItem {
-  id: number;
-  title: string;
-  price: number;
-  image: string;
-  location: string;
-  seller: {
-    name: string;
-    avatar: string;
-  };
-  originalPrice?: number;
-}
-
-const MyFavorites: FC = () => {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-
-  const {
-    data: favorites = [],
-    isLoading: loading,
-    error: queryError,
-  } = useQuery<FavoriteItem[]>({
-    queryKey: queryKeys.favorites.mine(),
-    queryFn: async () => {
-      const res = await favoriteApi.listMy();
-      if (!res.success) {
-        throw new Error(res.message || '加载收藏列表失败');
-      }
-      const list = res.data || [];
-      return list.map((item: FavoriteWithProduct) => {
-        const product = item.product;
-        const imageUrl = product.images?.[0]?.url || PRODUCT_IMAGE_FALLBACK;
-
-        return {
-          id: product.id,
-          title: product.title,
-          price: product.price,
-          image: imageUrl,
-          location: product.location || '校内',
-          seller: {
-            name: getUserDisplayName(product.seller, '同学'),
-            avatar:
-              product.seller?.avatar ||
-              `https://api.dicebear.com/7.x/avataaars/svg?seed=${product.sellerId || product.id}`,
-          },
-          originalPrice: product.originalPrice || undefined,
-        };
-      });
+export default function MyFavorites() {
+  const { user } = useAuthSession();
+  const [params, setParams] = useSearchParams();
+  const filter =
+    params.get('status') === 'ON_SALE'
+      ? '可购买'
+      : params.get('status') === 'UNAVAILABLE'
+        ? '暂不可买'
+        : '全部';
+  const setFilter = (tab: string) =>
+    setParams(tab === '全部' ? {} : { status: tab === '可购买' ? 'ON_SALE' : 'UNAVAILABLE' }, {
+      replace: true,
+    });
+  const [undo, setUndo] = useState<{ id: number; title: string } | null>(null);
+  const client = useQueryClient();
+  const query = useInfiniteQuery({
+    queryKey: queryKeys.favorites.mine(user?.id ?? 0),
+    enabled: !!user,
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const res = await favoriteApi.listMy({ limit: 50, offset: pageParam });
+      if (!res.success) throw Error(res.message);
+      return res.data ?? [];
     },
+    getNextPageParam: (last, _, offset) => (last.length === 50 ? offset + last.length : undefined),
   });
-
-  const error = queryError instanceof Error ? queryError.message : '';
-
-  const removeMutation = useMutation({
-    mutationFn: (productId: number) => favoriteApi.remove(productId),
-    onSuccess: (_data, productId) => {
-      queryClient.setQueryData<FavoriteItem[]>(queryKeys.favorites.mine(), (prev = []) =>
-        prev.filter((item) => item.id !== productId),
-      );
+  const all = query.data?.pages.flat().map((f) => f.product) ?? [];
+  const visible = all.filter(
+    (p) =>
+      filter === '全部' || (filter === '可购买' ? p.status === 'ON_SALE' : p.status !== 'ON_SALE'),
+  );
+  const change = useMutation({
+    mutationFn: async ({ id, restore }: { id: number; title: string; restore?: boolean }) => {
+      const res = restore ? await favoriteApi.add(id) : await favoriteApi.remove(id);
+      if (!res.success) throw Error(res.message);
+    },
+    onSuccess: async (_, v) => {
       invalidateFavoriteIdsCache();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.favorites.all });
+      setUndo(v.restore ? null : v);
+      await client.invalidateQueries({ queryKey: queryKeys.favorites.all });
     },
-    onError: (caughtError) => {
-      console.error('取消收藏失败', caughtError);
-      notify.error('取消收藏失败，请稍后重试');
-    },
+    onError: () => notify.error('未能更新收藏，请稍后重试'),
   });
-
-  const handleRemove = async (productId: number) => {
-    await removeMutation.mutateAsync(productId).catch(() => {});
-  };
-
   return (
-    <div className="min-h-screen bg-canvas flex flex-col">
-      <Navbar />
-
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-20">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-9">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-accent-600 mb-1">
-              Saved Items
-            </p>
-            <h1 className="text-3xl font-bold tracking-tight text-ink">我的收藏</h1>
-            <p className="text-sm text-ink-secondary mt-1 tabular-nums">
-              这里收录了你心动的闲置宝贝，共收藏了{' '}
-              <span className="font-semibold text-ink">{favorites.length}</span> 件商品。
-            </p>
-          </div>
+    <AccountLayout area="我的收藏">
+      <AccountHeading title="我的收藏" summary="把想比较的好物留在这里。" image={books} />
+      <div className="account-paper paper">
+        <div className="tab-line mb-5">
+          {['全部', '可购买', '暂不可买'].map((tab) => (
+            <button key={tab} aria-pressed={filter === tab} onClick={() => setFilter(tab)}>
+              {tab}
+            </button>
+          ))}
         </div>
-
-        {error && (
-          <div className="mb-6 px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-700 text-sm">
-            {error}
+        {undo && (
+          <div className="hint mb-5 items-center" role="status">
+            <span className="flex-1 truncate">已取消收藏「{undo.title}」</span>
+            <button
+              className="text-action"
+              disabled={change.isPending}
+              onClick={() => change.mutate({ ...undo, restore: true })}
+            >
+              撤销
+            </button>
           </div>
         )}
-
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div
-                key={i}
-                className="bg-surface border border-line rounded-2xl overflow-hidden animate-pulse"
-              >
-                <div className="aspect-[4/3] bg-sand" />
-                <div className="p-4 space-y-3">
-                  <div className="h-4 bg-sand rounded w-3/4" />
-                  <div className="h-4 bg-sand rounded w-1/3" />
-                </div>
-              </div>
+        {query.isError && !all.length ? (
+          <Notice title="无法加载收藏" retry={() => void query.refetch()} />
+        ) : query.isLoading ? (
+          <div className="goods-grid">
+            <Skeletons count={3} />
+          </div>
+        ) : !visible.length ? (
+          <Notice
+            title={all.length ? '已加载的收藏中没有符合条件的商品' : '还没有收藏商品'}
+            action={
+              <Link className="action primary" to="/market">
+                去集市看看
+              </Link>
+            }
+          />
+        ) : (
+          <div className="goods-grid">
+            {visible.map((p) => (
+              <ProductCard
+                key={p.id}
+                product={toCard(p)}
+                favoriteAction={
+                  <button
+                    type="button"
+                    disabled={change.isPending}
+                    onClick={() => change.mutate({ id: p.id, title: p.title })}
+                    aria-label={'取消收藏 ' + p.title}
+                    aria-pressed="true"
+                  >
+                    <Heart fill="currentColor" size={19} />
+                  </button>
+                }
+              />
             ))}
           </div>
-        ) : favorites.length > 0 ? (
-          <motion.div
-            layout
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 lg:gap-6"
-          >
-            <AnimatePresence>
-              {favorites.map((item) => (
-                <motion.div
-                  layout
-                  key={item.id}
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.18 } }}
-                  onClick={() => navigate(`/product/${item.id}`)}
-                  className="group relative bg-surface rounded-2xl overflow-hidden border border-line shadow-card hover:shadow-card-hover hover:border-line-strong hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col"
-                >
-                  <div className="relative aspect-[4/3] overflow-hidden bg-sand">
-                    <img
-                      src={item.image}
-                      alt={item.title}
-                      onError={handleProductImageError}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                    />
-
-                    <button
-                      type="button"
-                      aria-label="取消收藏"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void handleRemove(item.id);
-                      }}
-                      className="absolute top-3 right-3 w-9 h-9 flex items-center justify-center bg-surface/90 backdrop-blur-md border border-line rounded-full text-rose-500 shadow-sm hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-colors z-20"
-                      title="取消收藏"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-
-                    <span className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-full text-xs font-medium text-ink shadow-md border border-line/90 inline-flex items-center gap-1">
-                      <MapPin size={11} className="text-accent-500" />
-                      {item.location}
-                    </span>
-                  </div>
-
-                  <div className="p-4 flex flex-col flex-1">
-                    <h3 className="font-semibold text-ink line-clamp-1 text-[15px] group-hover:text-accent-600 transition-colors mb-2">
-                      {item.title}
-                    </h3>
-
-                    <div className="flex items-baseline gap-2 mb-4">
-                      <span className="text-xl font-bold text-accent-600 tabular-nums">
-                        ¥{item.price}
-                      </span>
-                      {item.originalPrice && (
-                        <span className="text-xs text-ink-muted line-through tabular-nums">
-                          ¥{item.originalPrice}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-auto flex items-center gap-2 pt-3 border-t border-line/80">
-                      <div className="w-5 h-5 rounded-full bg-sand border border-line overflow-hidden shrink-0">
-                        <img
-                          src={item.seller.avatar}
-                          alt=""
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <span className="text-xs text-ink-secondary truncate">
-                        {item.seller.name}
-                      </span>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </motion.div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-24 px-6 bg-surface rounded-3xl border border-line text-center">
-            <div className="w-16 h-16 bg-rose-50 rounded-2xl flex items-center justify-center mb-5 text-rose-500">
-              <Heart size={28} />
-            </div>
-            <h3 className="text-lg font-bold text-ink mb-1.5">还没遇到心动的吗？</h3>
-            <p className="text-ink-secondary text-sm mb-7">
-              去集市逛逛，遇到喜欢的宝贝就先点亮红心收藏起来。
-            </p>
-            <Link
-              to="/market"
-              className="px-7 py-3 bg-ink hover:bg-slate-800 text-white rounded-full text-sm font-semibold transition-colors inline-flex items-center gap-2"
-            >
-              <ShoppingBag size={16} />
-              前往集市
-            </Link>
-          </div>
         )}
-      </main>
-
-      <Footer />
-    </div>
+        {query.hasNextPage && (
+          <button
+            className="action mt-6 w-full"
+            disabled={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+          >
+            {query.isFetchNextPageError ? '加载失败，重试' : '加载更多收藏'}
+          </button>
+        )}
+      </div>
+    </AccountLayout>
   );
-};
-
-export default MyFavorites;
+}

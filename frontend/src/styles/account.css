@@ -1,0 +1,407 @@
+/* 我的交易区域 */
+.account-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.account-side {
+  position: sticky;
+  top: calc(var(--top-bar) + 20px);
+  padding: 22px 14px 14px;
+}
+.account-id {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 7px 0 22px;
+  border-bottom: 1px solid #e4eaf2;
+}
+.account-id img {
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin-bottom: 8px;
+}
+.account-id strong {
+  max-width: 100%;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.account-id span {
+  font-size: 13px;
+  color: #60738d;
+}
+.account-side nav {
+  display: grid;
+  gap: 4px;
+  padding: 14px 0;
+}
+.account-side nav a,
+.account-edit {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 12px 15px;
+  font-weight: 550;
+  font-size: 15px;
+  color: #334460;
+  border-radius: 11px;
+}
+.account-side nav a:hover,
+.account-edit:hover,
+.account-side [aria-current='page'] {
+  background: #ecf3ff;
+  color: #174fc9;
+  font-weight: 650;
+}
+.account-edit {
+  border-top: 1px solid #e7edf5;
+  border-radius: 0;
+}
+.account-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  background: #ecf4ff;
+  overflow: hidden;
+  border-radius: var(--corner) var(--corner) 0 0;
+  padding: 20px 30px;
+  gap: 14px;
+  min-height: 145px;
+}
+.account-heading p {
+  font-size: 15px;
+  margin-top: 7px;
+  color: #42567a;
+}
+.account-heading img {
+  height: 125px;
+  width: min(45%, 395px);
+  object-fit: contain;
+  margin-block: -10px;
+}
+.account-paper {
+  padding: 22px 28px;
+  border-radius: 0 0 var(--corner) var(--corner);
+  border-top: 0;
+}
+.account-paper .goods-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.filter-pills {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.filter-pills button {
+  padding: 7px 17px;
+  min-height: 38px;
+  border-radius: 30px;
+  font-size: 14px;
+  color: #3c4b64;
+  border: 1px solid #dbe3ee;
+}
+.filter-pills button:hover {
+  color: rgb(var(--accent-600));
+}
+.filter-pills button[aria-pressed='true'] {
+  background: rgb(var(--ink-primary));
+  border-color: transparent;
+  color: white;
+}
+.order-list article {
+  padding-block: 20px;
+  border-top: 1px solid #e3eaf3;
+}
+.order-list article > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: rgb(var(--ink-muted));
+  margin-bottom: 12px;
+}
+.order-list article > header span {
+  overflow-wrap: anywhere;
+}
+.order-list article > header b {
+  font-size: 14px;
+  color: #57677a;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.order-list b[data-state='PENDING'] {
+  color: #a45200;
+}
+.order-list b[data-state='SHIPPED'] {
+  color: #154fca;
+}
+.order-list b[data-state='COMPLETED'] {
+  color: #08794e;
+}
+.order-row {
+  position: relative;
+}
+.order-row .purchase-line {
+  align-items: flex-start;
+}
+.order-row .purchase-line > img {
+  height: 104px;
+}
+.row-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.row-actions .text-action {
+  font-size: 13px;
+  color: rgb(var(--ink-secondary));
+}
+@media (min-width: 1101px) {
+  .account-layout {
+    width: min(1370px, calc(100% - var(--gutter) * 2));
+    grid-template-columns: clamp(221px, 18vw, 254px) minmax(0, 1fr);
+  }
+  .account-side {
+    padding: 24px 17px;
+    min-height: min(750px, calc(100dvh - var(--top-bar) - 68px));
+  }
+  .account-side nav a,
+  .account-edit {
+    font-size: 17px;
+    min-height: 51px;
+    gap: 19px;
+  }
+  .account-id img {
+    width: 98px;
+    height: 98px;
+  }
+  .account-id strong {
+    font-size: 23px;
+  }
+  .account-id span {
+    font-size: 15px;
+  }
+  .account-heading {
+    min-height: 163px;
+    padding: 18px 32px 18px 40px;
+  }
+  .account-heading .um-title {
+    font-size: clamp(36px, 3.05vw, 46px);
+  }
+  .account-heading p {
+    font-size: 17px;
+  }
+  .account-heading img {
+    height: 148px;
+    width: min(47%, 470px);
+  }
+  .account-paper {
+    padding-top: 24px;
+  }
+  .account-paper .tab-line {
+    gap: 38px;
+  }
+  .account-paper .tab-line button {
+    font-size: 18px;
+    min-height: 46px;
+    padding: 0 6px 14px;
+  }
+  .filter-pills {
+    margin: 20px 0;
+    gap: 12px;
+  }
+  .filter-pills button {
+    min-height: 41px;
+    font-size: 16px;
+    padding: 6px 21px;
+  }
+  .order-list {
+    border: 1px solid #dce5f1;
+    border-radius: 16px;
+    margin: 0 -8px;
+  }
+  .order-list article {
+    padding: 0 20px 18px;
+    border-top: 1px solid #dce5f1;
+  }
+  .order-list article:first-child {
+    border-top: none;
+  }
+  .order-list article > header {
+    padding-block: 12px;
+    font-size: 14px;
+    border-bottom: 1px solid #e5ebf4;
+  }
+  .order-list article > header b {
+    font-size: 16px;
+  }
+  .order-row,
+  .manage-list article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: start;
+  }
+  .order-row .row-actions,
+  .manage-list .row-actions {
+    align-self: end;
+    min-width: 150px;
+    margin-top: 45px;
+  }
+  .order-row .purchase-line > .price,
+  .manage-list .purchase-line > .price {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .manage-list .purchase-line > .price {
+    top: 18px;
+  }
+  .order-row .purchase-line {
+    gap: 22px;
+  }
+  .order-row .purchase-line > img {
+    width: 125px;
+    height: 114px;
+  }
+  .order-row .purchase-line .price {
+    font-size: 26px;
+  }
+  .order-row .purchase-line h3 {
+    font-size: 19px;
+  }
+  .order-row .purchase-line span {
+    font-size: 15px;
+    margin-top: 8px;
+  }
+  .row-actions .action.small {
+    border-radius: 12px;
+    min-height: 40px;
+    padding-inline: 18px;
+    font-size: 15px;
+  }
+  .row-actions .text-action {
+    font-size: 14px;
+  }
+}
+@media (max-width: 1100px) {
+  .account-layout {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 18px;
+  }
+  .account-paper .goods-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .order-row .row-actions {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 900px) {
+  .account-layout {
+    display: block;
+  }
+  .account-side {
+    position: static;
+    display: flex;
+    padding: 5px 10px;
+    margin-bottom: 14px;
+  }
+  .account-side .account-id,
+  .account-edit {
+    display: none;
+  }
+  .account-side nav {
+    padding: 0;
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .account-side nav a {
+    font-size: 13px;
+    padding: 9px;
+    gap: 5px;
+  }
+}
+@media (max-width: 767px) {
+  .account-heading {
+    min-height: 106px;
+    padding: 17px;
+  }
+  .account-heading p {
+    font-size: 13px;
+  }
+  .account-heading img {
+    width: 31%;
+    height: 84px;
+  }
+  .account-heading .um-title {
+    font-size: 24px;
+  }
+  .account-paper {
+    padding: 17px 13px;
+  }
+  .account-side nav a {
+    font-size: 12px;
+    flex-direction: column;
+    padding: 7px 1px;
+    flex: 1;
+    gap: 4px;
+    border-radius: 8px;
+  }
+  .account-paper .goods-grid {
+    gap: 14px 8px;
+  }
+  .account-paper .goods-info {
+    padding: 9px 6px;
+  }
+  .account-paper .goods-meta svg {
+    display: none;
+  }
+  .filter-pills {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    margin: 14px 0;
+  }
+  .filter-pills button {
+    padding: 6px 0;
+    font-size: 12px;
+    min-height: 40px;
+  }
+  .order-list article > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    font-size: 12px;
+    gap: 5px 8px;
+  }
+  .order-list article > header time {
+    order: 3;
+    grid-column: 1/-1;
+  }
+  .order-row .purchase-line > img {
+    width: 78px;
+    height: 81px;
+  }
+  .order-list article {
+    padding-block: 16px;
+  }
+  .row-actions {
+    gap: 6px;
+  }
+  .row-actions .action.small {
+    font-size: 13px;
+    padding-inline: 10px;
+    min-height: 40px;
+  }
+  .row-actions .text-action {
+    min-height: 40px;
+  }
+}

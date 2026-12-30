@@ -1,160 +1,139 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { AdminProductListItem } from '@unimart/shared';
 import { adminApi } from '../../api';
+import { handleProductImageError, PRODUCT_IMAGE_FALLBACK } from '../../lib/image-fallback';
+import { productState } from '../../lib/product-display';
+import { Modal } from '../Surface';
 import {
-  ConfirmDialog,
+  AdminBlock,
+  AdminDialog,
+  date,
   formatCurrency,
-  formatDate,
-  getErrorMessage,
-  getProductStatusLabel,
-  getProductStatusTone,
-  PaginationControls,
+  unwrap,
+  useAdminPage,
   type AdminToast,
 } from './shared';
 
-export const AdminProductsTab: React.FC<{ searchKeyword: string; toast: AdminToast }> = ({
-  searchKeyword,
+function pictures(product: AdminProductListItem) {
+  return product.images?.length ? product.images : [product.imageUrl || PRODUCT_IMAGE_FALLBACK];
+}
+
+export function AdminProductsTab({
   toast,
-}) => {
-  const [products, setProducts] = useState<AdminProductListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null);
-  const pageSize = 20;
-
-  const loadProducts = useCallback(async () => {
-    try {
-      setLoading(true);
-      const response = await adminApi.getAllProducts({
-        page,
-        pageSize,
-        keyword: searchKeyword || undefined,
-      });
-
-      if (response.success) {
-        setProducts(response.data.products);
-        setTotal(response.data.total);
-      }
-    } catch (error) {
-      toast.error(getErrorMessage(error, '加载商品列表失败'));
-    } finally {
-      setLoading(false);
-    }
-  }, [page, pageSize, searchKeyword, toast]);
-
-  useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
-
-  const deleteProduct = async (productId: number) => {
-    try {
-      const response = await adminApi.deleteProduct(productId);
-      if (!response.success) {
-        toast.error('删除商品失败');
-        return;
-      }
-
-      toast.success('商品已删除');
-      setShowDeleteConfirm(null);
-      await loadProducts();
-    } catch (error) {
-      toast.error(getErrorMessage(error, '删除商品失败'));
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="bg-white border border-slate-200/90 rounded-xl p-10 text-center text-sm text-slate-400">
-        正在加载商品数据...
-      </div>
-    );
-  }
-
+  searchKeyword,
+}: {
+  toast: AdminToast;
+  searchKeyword: string;
+}) {
+  const { query, pagination, previous } = useAdminPage(
+    'products',
+    searchKeyword,
+    adminApi.getAllProducts,
+  );
+  const [detail, showDetail] = useState<AdminProductListItem | null>(null);
+  const [target, setTarget] = useState<AdminProductListItem | null>(null);
   return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-xl border border-slate-200/90 overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200/80 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">商品列表</h2>
-          <span className="text-xs text-slate-500 tabular-nums">共 {total} 件商品</span>
-        </div>
-
-        {products.length === 0 ? (
-          <div className="text-center py-14 text-slate-400 text-sm">暂无商品数据</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+    <>
+      <AdminBlock
+        title={query.data ? `共 ${query.data.total} 件商品` : '商品列表'}
+        query={query}
+        empty={query.data?.total === 0}
+        emptyTitle={searchKeyword ? '没找到匹配的商品' : '还没有商品'}
+      >
+        {(data) => (
+          <>
+            <table className="admin-table" aria-label="商品列表">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-xs font-medium text-slate-500">
-                  <th className="px-5 py-3">ID</th>
-                  <th className="px-5 py-3">商品名称</th>
-                  <th className="px-5 py-3">卖家</th>
-                  <th className="px-5 py-3">价格</th>
-                  <th className="px-5 py-3">状态</th>
-                  <th className="px-5 py-3">浏览</th>
-                  <th className="px-5 py-3">发布时间</th>
-                  <th className="px-5 py-3 text-right">操作</th>
+                <tr>
+                  <th>商品</th>
+                  <th>卖家</th>
+                  <th>标价</th>
+                  <th>状态</th>
+                  <th>浏览量</th>
+                  <th>发布时间</th>
+                  <th>操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-[13px]">
-                {products.map((product) => {
-                  const tone = getProductStatusTone(product.status);
-                  return (
-                    <tr key={product.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-5 py-3 font-mono text-xs text-slate-400 tabular-nums">
-                        #{product.id}
-                      </td>
-                      <td className="px-5 py-3 font-medium text-slate-900 max-w-xs truncate">
-                        {product.title}
-                      </td>
-                      <td className="px-5 py-3 font-mono text-xs text-slate-500 tabular-nums">
-                        #{product.sellerId}
-                      </td>
-                      <td className="px-5 py-3 font-semibold text-slate-900 tabular-nums">
-                        {formatCurrency(product.price)}
-                      </td>
-                      <td className="px-5 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${tone.text}`}
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${tone.dot}`} />
-                          {getProductStatusLabel(product.status)}
+              <tbody>
+                {data.products.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <button className="admin-product" onClick={() => showDetail(p)}>
+                        <img src={pictures(p)[0]} onError={handleProductImageError} alt="" />
+                        <span>
+                          <strong>{p.title}</strong>
+                          <small>商品 #{p.id}</small>
                         </span>
-                      </td>
-                      <td className="px-5 py-3 text-slate-500 tabular-nums">{product.viewCount}</td>
-                      <td className="px-5 py-3 text-slate-500 tabular-nums">
-                        {formatDate(product.createdAt)}
-                      </td>
-                      <td className="px-5 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setShowDeleteConfirm(product.id)}
-                          className="px-2.5 py-1 rounded-md text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
-                        >
+                      </button>
+                    </td>
+                    <td data-label="卖家">#{p.sellerId}</td>
+                    <td data-label="标价">
+                      <strong>{formatCurrency(p.price)}</strong>
+                    </td>
+                    <td data-label="状态">
+                      <span className="admin-tag" data-status={p.status}>
+                        {productState(p.status)}
+                      </span>
+                    </td>
+                    <td data-label="浏览量">{p.viewCount} 次</td>
+                    <td data-label="发布时间">{date(p.createdAt)}</td>
+                    <td>
+                      {p.status === 'RESERVED' ? (
+                        <span className="admin-protected">交易中</span>
+                      ) : (
+                        <button className="action danger small" onClick={() => setTarget(p)}>
                           删除
                         </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
-          </div>
+            {pagination}
+          </>
         )}
-      </div>
-
-      <PaginationControls page={page} total={total} pageSize={pageSize} onPageChange={setPage} />
-
-      {showDeleteConfirm !== null && (
-        <ConfirmDialog
-          title="确认删除商品"
-          description="确定要删除这件商品吗？该操作无法撤销。"
-          confirmText="删除"
-          confirmTone="danger"
-          onCancel={() => setShowDeleteConfirm(null)}
-          onConfirm={() => void deleteProduct(showDeleteConfirm)}
-        />
+      </AdminBlock>
+      {detail && (
+        <Modal wide title="商品信息" onClose={() => showDetail(null)}>
+          <div className="admin-prompt">
+            <h3 className="um-subtitle">{detail.title}</h3>
+            <p>
+              商品 #{detail.id} · 卖家 #{detail.sellerId} · {productState(detail.status)} ·{' '}
+              {formatCurrency(detail.price)}
+            </p>
+            <p className="whitespace-pre-wrap">{detail.description || '未填写描述'}</p>
+            <div className="admin-photos">
+              {pictures(detail).map((src, i) => (
+                <img
+                  key={i}
+                  alt={'商品图 ' + (i + 1)}
+                  src={src}
+                  onError={handleProductImageError}
+                />
+              ))}
+            </div>
+          </div>
+        </Modal>
       )}
-    </div>
+      {target && (
+        <AdminDialog
+          title="删除商品"
+          danger
+          submitLabel="确认删除"
+          onClose={() => setTarget(null)}
+          onSubmit={async () => {
+            await unwrap(adminApi.deleteProduct(target.id));
+            if (query.data?.products.length === 1) previous();
+            toast.success('商品已删除');
+          }}
+        >
+          <p>
+            <strong>{target.title}</strong> · 商品 #{target.id}
+          </p>
+          <p>删除后将从集市和搜索结果中移除，无法在后台撤销。</p>
+        </AdminDialog>
+      )}
+    </>
   );
-};
+}

@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { FileText, GraduationCap, MapPin, School, User, X, Camera } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera } from 'lucide-react';
+import { Modal } from './Surface';
+import { getDisplayAvatar } from '../lib/user-display';
+import { handleAvatarError } from '../lib/image-fallback';
 import { updateProfileSchema } from '@unimart/shared';
 import { fileApi, userApi } from '../api';
 import { mergeUpdatedProfile, type ProfileContainer } from '../lib/profile-update';
@@ -9,6 +11,7 @@ interface EditProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentProfile: {
+    id?: number;
     name?: string;
     studentId?: string;
     major?: string;
@@ -29,14 +32,13 @@ interface EditProfileModalProps {
   onSuccess?: (data: ProfileContainer) => void;
 }
 
-interface ProfileFormData {
+interface ProfileTextFields {
   name: string;
   studentId: string;
   major: string;
   grade: string;
   campus: string;
   bio: string;
-  avatarUrl: string;
 }
 
 type NestedProfile = NonNullable<NonNullable<EditProfileModalProps['currentProfile']>['profile']>;
@@ -54,14 +56,15 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
   currentProfile,
   onSuccess,
 }) => {
-  const [formData, setFormData] = useState<ProfileFormData>({
+  // 头像仅来自既有资料或上传响应，文本控件不能指定其写入位置。
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [formData, setFormData] = useState<ProfileTextFields>({
     name: '',
     studentId: '',
     major: '',
     grade: '',
     campus: '',
     bio: '',
-    avatarUrl: '',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -69,6 +72,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   useEffect(() => {
     if (currentProfile && isOpen) {
+      setError('');
       setFormData({
         name: currentProfile.name || readProfileValue(currentProfile, 'name') || '',
         studentId: currentProfile.studentId || readProfileValue(currentProfile, 'studentId') || '',
@@ -76,14 +80,18 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
         grade: currentProfile.grade || readProfileValue(currentProfile, 'grade') || '',
         campus: currentProfile.campus || readProfileValue(currentProfile, 'campus') || '',
         bio: currentProfile.bio || readProfileValue(currentProfile, 'bio') || '',
-        avatarUrl: currentProfile.avatarUrl || readProfileValue(currentProfile, 'avatarUrl') || '',
       });
+      setAvatarUrl(currentProfile.avatarUrl || readProfileValue(currentProfile, 'avatarUrl') || '');
     }
   }, [currentProfile, isOpen]);
 
-  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = event.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (isOpen && error) errorRef.current?.focus();
+  }, [isOpen, error]);
+
+  const changeText = (key: keyof ProfileTextFields, value: string) => {
+    setFormData((prev) => ({ ...prev, [key]: value }));
     setError('');
   };
 
@@ -97,7 +105,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
     try {
       const response = await fileApi.uploadImage(file, 'avatar');
       if (response.success && response.data?.url) {
-        setFormData((prev) => ({ ...prev, avatarUrl: response.data.url }));
+        setAvatarUrl(response.data.url);
       } else {
         setError(response.message || '头像上传失败，请稍后重试');
       }
@@ -111,6 +119,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (loading || uploadingAvatar) return;
     setError('');
 
     const parsed = updateProfileSchema.safeParse({
@@ -120,7 +129,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
       grade: formData.grade,
       campus: formData.campus,
       bio: formData.bio,
-      avatarUrl: formData.avatarUrl,
+      avatarUrl,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message || '请检查个人资料输入');
@@ -130,9 +139,9 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
     setLoading(true);
 
     try {
-      const response = await userApi.updateProfile(formData);
+      const response = await userApi.updateProfile(parsed.data);
       if (response.success) {
-        onSuccess?.(mergeUpdatedProfile(currentProfile, formData, response.data));
+        onSuccess?.(mergeUpdatedProfile(currentProfile, parsed.data, response.data));
         onClose();
       } else {
         setError(response.message || '更新失败');
@@ -147,196 +156,113 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-      >
-        <div className="absolute inset-0 bg-ink/45 backdrop-blur-sm" onClick={onClose} />
-
-        <motion.div
-          initial={{ scale: 0.94, opacity: 0, y: 16 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.94, opacity: 0, y: 16 }}
-          className="w-full max-w-2xl bg-surface border border-line rounded-3xl shadow-modal overflow-hidden relative z-10 max-h-[90vh] flex flex-col"
-        >
-          <div className="px-7 py-5 border-b border-line bg-canvas/70 flex items-center justify-between shrink-0">
-            <div>
-              <h3 className="text-lg font-bold text-ink">编辑个人信息</h3>
-              <p className="text-ink-muted text-xs mt-0.5">
-                完善校园名片，让交易对象更安心地了解你
-              </p>
-            </div>
-            <button
-              type="button"
-              aria-label="关闭弹窗"
-              onClick={onClose}
-              className="w-9 h-9 flex items-center justify-center hover:bg-sand text-ink-secondary hover:text-ink rounded-full transition-colors"
-            >
-              <X size={18} />
-            </button>
+    <Modal
+      title="编辑个人信息"
+      wide
+      onClose={onClose}
+      locked={loading || uploadingAvatar}
+      footer={
+        <>
+          <button
+            type="button"
+            className="action"
+            onClick={onClose}
+            disabled={loading || uploadingAvatar}
+          >
+            取消
+          </button>
+          <button
+            type="submit"
+            form="profile-editor"
+            className="action primary"
+            disabled={loading || uploadingAvatar}
+          >
+            {loading ? '保存中…' : '保存修改'}
+          </button>
+        </>
+      }
+    >
+      <form id="profile-editor" onSubmit={handleSubmit} className="grid gap-5">
+        <div className="flex gap-5 items-center">
+          <img
+            src={getDisplayAvatar({ avatarUrl }, currentProfile?.id)}
+            className="size-20 object-cover rounded-full"
+            onError={handleAvatarError}
+            alt="头像预览"
+          />
+          <div>
+            <label className="action small cursor-pointer focus-within:ring-2">
+              <Camera size={16} />
+              {uploadingAvatar ? '上传中…' : '更换头像'}
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                disabled={uploadingAvatar || loading}
+                onChange={handleAvatarChange}
+              />
+            </label>
+            <p className="field-note">建议使用正方形照片。</p>
           </div>
-
-          <div className="p-7 overflow-y-auto">
-            {error && (
-              <div className="mb-4 px-3.5 py-2.5 bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-medium rounded-xl">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Avatar upload */}
-              <div className="flex items-center gap-4 p-4 rounded-2xl bg-canvas border border-line">
-                <div className="w-16 h-16 rounded-full overflow-hidden bg-sand border border-line flex items-center justify-center shrink-0">
-                  {formData.avatarUrl ? (
-                    <img
-                      src={formData.avatarUrl}
-                      alt="头像预览"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <Camera size={20} className="text-ink-faint" />
-                  )}
-                </div>
-                <div className="space-y-1.5">
-                  <p className="text-xs font-semibold text-ink">自定义头像</p>
-                  <div className="flex items-center gap-2.5">
-                    <label className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-surface border border-line text-xs font-medium text-ink cursor-pointer hover:bg-sand transition-colors">
-                      {uploadingAvatar ? '上传中...' : '选择图片'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleAvatarChange}
-                        disabled={uploadingAvatar}
-                      />
-                    </label>
-                    {formData.avatarUrl && (
-                      <button
-                        type="button"
-                        className="text-xs text-ink-muted hover:text-rose-600 transition-colors"
-                        onClick={() => setFormData((prev) => ({ ...prev, avatarUrl: '' }))}
-                      >
-                        清除
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-ink-muted">建议使用正方形图片，大小不超过 2MB</p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
-                    <User size={13} /> 姓名
-                  </label>
-                  <input
-                    type="text"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleInputChange}
-                    placeholder="如：张三"
-                    className="um-input px-4 py-2.5"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
-                    <School size={13} /> 学号
-                  </label>
-                  <input
-                    type="text"
-                    name="studentId"
-                    value={formData.studentId}
-                    onChange={handleInputChange}
-                    placeholder="如：2023b46037"
-                    className="um-input px-4 py-2.5 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
-                    <GraduationCap size={13} /> 专业
-                  </label>
-                  <input
-                    type="text"
-                    name="major"
-                    value={formData.major}
-                    onChange={handleInputChange}
-                    placeholder="如：计算机科学与技术"
-                    className="um-input px-4 py-2.5"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
-                    <School size={13} /> 年级
-                  </label>
-                  <input
-                    type="text"
-                    name="grade"
-                    value={formData.grade}
-                    onChange={handleInputChange}
-                    placeholder="如：2023级"
-                    className="um-input px-4 py-2.5"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
-                  <MapPin size={13} /> 校区
-                </label>
-                <input
-                  type="text"
-                  name="campus"
-                  value={formData.campus}
-                  onChange={handleInputChange}
-                  placeholder="如：下沙校区 / 南浔校区"
-                  className="um-input px-4 py-2.5"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-ink-secondary ml-0.5 flex items-center gap-1.5">
-                  <FileText size={13} /> 个人简介
-                </label>
-                <textarea
-                  name="bio"
-                  value={formData.bio}
-                  onChange={handleInputChange}
-                  placeholder="介绍一下自己吧，让大家更了解你～"
-                  rows={3}
-                  className="um-input px-4 py-2.5 resize-none"
-                />
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="flex-1 py-2.5 bg-sand hover:bg-slate-200/80 text-ink rounded-full text-sm font-medium transition-colors"
-                >
-                  取消
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="flex-1 py-2.5 bg-accent-500 hover:bg-accent-600 text-white rounded-full text-sm font-semibold transition-all disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {loading ? '保存中...' : '保存修改'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>
+        </div>
+        <div className="contact-grid">
+          {(
+            [
+              ['name', '姓名'],
+              ['studentId', '学号'],
+              ['major', '专业'],
+              ['grade', '年级'],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key}>
+              <span className="field-label">{label}</span>
+              <input
+                className="um-input"
+                placeholder={'填写' + label}
+                value={formData[key]}
+                name={key}
+                onChange={(event) => changeText(key, event.currentTarget.value)}
+              />
+            </label>
+          ))}
+        </div>
+        <label>
+          <span className="field-label">校区</span>
+          <input
+            list="profile-campuses"
+            className="um-input"
+            value={formData.campus}
+            name="campus"
+            onChange={(event) => changeText('campus', event.currentTarget.value)}
+            placeholder="选择或输入所在校区"
+          />
+        </label>
+        <datalist id="profile-campuses">
+          <option value="下沙校区" />
+          <option value="南浔校区" />
+        </datalist>
+        <label>
+          <span className="field-label">
+            个人简介 <small className="ml-auto text-ink-muted">{formData.bio.length} / 500</small>
+          </span>
+          <textarea
+            rows={4}
+            className="um-input"
+            placeholder="介绍一下自己，或写下方便面交的时间"
+            maxLength={500}
+            value={formData.bio}
+            name="bio"
+            onChange={(event) => changeText('bio', event.currentTarget.value)}
+          />
+        </label>
+        <p className="field-note">姓名、头像和简介将展示给其他同学，请勿填写私人联系方式。</p>
+        {error && (
+          <p ref={errorRef} className="hint error" role="alert" tabIndex={-1}>
+            {error}
+          </p>
+        )}
+      </form>
+    </Modal>
   );
 };
-
 export default EditProfileModal;

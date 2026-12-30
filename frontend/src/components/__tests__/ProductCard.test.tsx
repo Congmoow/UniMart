@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import ProductCard, { invalidateFavoriteIdsCache } from '../ProductCard';
+import ProductCard, { invalidateFavoriteIdsCache, loadFavoriteIds } from '../ProductCard';
 import { favoriteApi } from '../../api';
-import { isAuthenticated } from '../../lib/auth';
+import { getAuthMutationVersion, isAuthenticated } from '../../lib/auth';
 
 // Mock API
 vi.mock('../../api', () => ({
@@ -17,6 +17,7 @@ vi.mock('../../api', () => ({
 
 vi.mock('../../lib/auth', () => ({
   isAuthenticated: vi.fn(),
+  getAuthMutationVersion: vi.fn(() => 0),
 }));
 
 // Mock framer-motion to avoid animation issues in tests
@@ -51,6 +52,7 @@ describe('ProductCard Component', () => {
     vi.clearAllMocks();
     invalidateFavoriteIdsCache();
     (isAuthenticated as any).mockReturnValue(true);
+    (getAuthMutationVersion as any).mockReturnValue(0);
     (favoriteApi.listMy as any).mockImplementation(() => new Promise(() => {}));
   });
 
@@ -84,14 +86,14 @@ describe('ProductCard Component', () => {
   it('should show sold out overlay when isSold is true', () => {
     renderWithRouter(<ProductCard product={mockProduct} isSold={true} />);
 
-    const soldOutImage = screen.getByAltText('已售出') as HTMLImageElement;
+    const soldOutImage = screen.getByText('已售出');
     expect(soldOutImage).toBeInTheDocument();
   });
 
   it('should not show sold out overlay when isSold is false', () => {
     renderWithRouter(<ProductCard product={mockProduct} isSold={false} />);
 
-    const soldOutImage = screen.queryByAltText('已售出');
+    const soldOutImage = screen.queryByText('已售出');
     expect(soldOutImage).not.toBeInTheDocument();
   });
 
@@ -236,6 +238,68 @@ describe('ProductCard Component', () => {
     });
 
     consoleError.mockRestore();
+  });
+
+  it('does not let a late previous-account response populate the current favorite cache', async () => {
+    let resolveOld: ((value: unknown) => void) | undefined;
+    (favoriteApi.listMy as any)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ success: true, data: [{ product: { id: 2 } }] });
+
+    const oldRequest = loadFavoriteIds();
+    (getAuthMutationVersion as any).mockReturnValue(1);
+    const newRequest = loadFavoriteIds();
+    resolveOld?.({ success: true, data: [{ product: { id: 1 } }] });
+
+    await oldRequest;
+    const currentIds = await newRequest;
+
+    expect(currentIds.has(2)).toBe(true);
+    expect(currentIds.has(1)).toBe(false);
+  });
+
+  it('clears the favorite tip timer when the card unmounts', async () => {
+    vi.useFakeTimers();
+    try {
+      (favoriteApi.add as any).mockResolvedValue({ success: true, data: { id: 1 } });
+      const view = renderWithRouter(<ProductCard product={mockProduct} />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button'));
+        await Promise.resolve();
+      });
+
+      expect(vi.getTimerCount()).toBe(1);
+      view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not update the card after the account changes during a favorite mutation', async () => {
+    let resolveAdd!: (value: unknown) => void;
+    const user = userEvent.setup();
+    (favoriteApi.add as any).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveAdd = resolve;
+        }),
+    );
+    renderWithRouter(<ProductCard product={mockProduct} />);
+
+    await act(async () => user.click(screen.getByRole('button')));
+    (getAuthMutationVersion as any).mockReturnValue(1);
+    await act(async () => {
+      resolveAdd({ success: true, data: { id: 1 } });
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText('已加入收藏')).not.toBeInTheDocument();
   });
 
   it('should prevent navigation when clicking favorite button', async () => {

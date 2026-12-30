@@ -10,12 +10,12 @@ export const queryKeys = {
   },
   favorites: {
     all: ['favorites'] as const,
-    mine: () => [...queryKeys.favorites.all, 'mine'] as const,
+    mine: (userId: number) => [...queryKeys.favorites.all, 'mine', userId] as const,
   },
   orders: {
     all: ['orders'] as const,
-    mine: (role?: string, status?: string) =>
-      [...queryKeys.orders.all, 'mine', role ?? 'BUY', status ?? 'ALL'] as const,
+    mine: (userId: number, role?: string, status?: string) =>
+      [...queryKeys.orders.all, 'mine', userId, role ?? 'BUY', status ?? 'ALL'] as const,
     detail: (id: number) => [...queryKeys.orders.all, 'detail', id] as const,
   },
 };
@@ -34,3 +34,12 @@ export function createAppQueryClient(): QueryClient {
 }
 
 export const appQueryClient = createAppQueryClient();
+
+export function clearPrivateQueryCache(): void {
+  const isPrivateQuery = (query: { queryKey: readonly unknown[] }) => {
+    const root = query.queryKey[0];
+    return root === 'favorites' || root === 'orders' || root === 'admin';
+  };
+  void appQueryClient.cancelQueries({ predicate: isPrivateQuery });
+  appQueryClient.removeQueries({ predicate: isPrivateQuery });
+}

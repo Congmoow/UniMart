@@ -14,6 +14,20 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
+type rowQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func hasActiveOrder(ctx context.Context, query rowQuerier, productID int64) (bool, error) {
+	var active bool
+	err := query.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM orders
+			WHERE product_id = $1 AND status IN ('PENDING', 'SHIPPED')
+		)`, productID).Scan(&active)
+	return active, err
+}
+
 type PgxStore struct {
 	pool *pgxpool.Pool
 }
@@ -361,6 +375,7 @@ func (s *PgxStore) ListProducts(ctx context.Context, filter ProductFilter) ([]Pr
 	case "viewDesc":
 		orderBy = "view_count DESC"
 	}
+	orderBy += ", id DESC"
 
 	args = append(args, filter.Size, filter.Page*filter.Size)
 	rows, err := s.pool.Query(ctx,
@@ -545,7 +560,11 @@ func (s *PgxStore) DeleteProduct(ctx context.Context, id, sellerID int64) error 
 	if ownerID != sellerID {
 		return &DomainError{Status: 403, Message: "无权删除此商品"}
 	}
-	if status == "RESERVED" {
+	activeOrder, err := hasActiveOrder(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if activeOrder {
 		return &DomainError{Status: 400, Message: "交易中的商品不能删除"}
 	}
 	if _, err = tx.Exec(ctx, `UPDATE product SET status = 'DELETED', updated_at = $1 WHERE id = $2 AND seller_id = $3`, time.Now(), id, sellerID); err != nil {
@@ -563,15 +582,46 @@ func (s *PgxStore) UpdateProductStatus(ctx context.Context, id, sellerID int64, 
 	default:
 		return &DomainError{Status: 400, Message: "无效的商品状态"}
 	}
-	if err := checkProductOwner(ctx, s.pool.QueryRow, id, sellerID, "无权修改此商品"); err != nil {
+	if status == "RESERVED" || status == "DELETED" {
+		return &DomainError{Status: 400, Message: "RESERVED 和 DELETED 只能由订单或删除流程设置"}
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `
+	defer tx.Rollback(ctx)
+
+	var ownerID int64
+	var currentStatus string
+	if err = tx.QueryRow(ctx, `SELECT seller_id, status FROM product WHERE id = $1 FOR UPDATE`, id).
+		Scan(&ownerID, &currentStatus); errors.Is(err, pgx.ErrNoRows) {
+		return &DomainError{Status: 404, Message: "商品不存在"}
+	} else if err != nil {
+		return err
+	}
+	if ownerID != sellerID {
+		return &DomainError{Status: 403, Message: "无权修改此商品"}
+	}
+	if currentStatus != "ON_SALE" && currentStatus != "SOLD" {
+		return &DomainError{Status: 400, Message: "当前商品状态不允许手动切换"}
+	}
+	activeOrder, err := hasActiveOrder(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if activeOrder {
+		if status == "ON_SALE" {
+			return &DomainError{Status: 409, Message: "商品仍有进行中的订单，不能重新上架"}
+		}
+		return &DomainError{Status: 409, Message: "商品仍有进行中的订单，不能手动标记已售"}
+	}
+	if _, err = tx.Exec(ctx, `
 		UPDATE product SET status = $1, updated_at = $2
-		WHERE id = $3 AND seller_id = $4 AND status IN ('ON_SALE','RESERVED','SOLD','DELETED')`,
-		status, time.Now(), id, sellerID,
-	)
-	return err
+		WHERE id = $3 AND seller_id = $4 AND status = $5`,
+		status, time.Now(), id, sellerID, currentStatus); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *PgxStore) IncreaseView(ctx context.Context, id int64) error {
@@ -650,7 +700,7 @@ func (s *PgxStore) ListUserProducts(ctx context.Context, userID int64, status st
 		query += fmt.Sprintf(" AND status = $%d", len(args))
 	}
 	args = append(args, limit, offset)
-	query += fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(args)-1, len(args))
+	query += fmt.Sprintf(" ORDER BY created_at DESC, id DESC LIMIT $%d OFFSET $%d", len(args)-1, len(args))
 	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -681,7 +731,7 @@ func (s *PgxStore) ListFavorites(ctx context.Context, userID int64, page PageOpt
 			p.original_price::float8, p.status, COALESCE(p.location, ''), p.view_count, p.created_at, p.updated_at
 		FROM favorite f JOIN product p ON p.id = f.product_id
 		WHERE f.user_id = $1 AND p.status <> 'DELETED'
-		ORDER BY f.created_at DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
+		ORDER BY f.created_at DESC, f.id DESC LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}

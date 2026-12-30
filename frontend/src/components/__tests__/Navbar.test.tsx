@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import Navbar from '../Navbar';
 
 const mockNavigate = vi.hoisted(() => vi.fn());
@@ -69,6 +69,22 @@ describe('Navbar', () => {
     chatApiMocks.getList.mockResolvedValue({ success: true, data: [] });
   });
 
+  it.each(['/', '/market'])('导航栏在 %s 按页面决定是否显示搜索框', (route) => {
+    authMocks.useAuthSession.mockReturnValue({ status: 'unauthenticated', user: null });
+    render(
+      <MemoryRouter initialEntries={[route]}>
+        <Navbar />
+      </MemoryRouter>,
+    );
+    const search = screen.queryByLabelText('搜索商品');
+    if (route === '/') {
+      expect(search).toBeNull();
+      expect(screen.queryByRole('button', { name: '搜索' })).toBeNull();
+    } else {
+      expect(search).toBeInTheDocument();
+    }
+  });
+
   it('renders UniMart brand and calls server-backed logout when signing out', async () => {
     const user = userEvent.setup();
 
@@ -80,8 +96,9 @@ describe('Navbar', () => {
 
     expect(await screen.findByRole('link', { name: /Uni\s*Mart/i })).toBeInTheDocument();
 
+    await act(async () => user.click(screen.getByRole('button', { name: '账户菜单' })));
     const logoutButton = screen.getByRole('button', { name: /退出登录/ });
-    await user.click(logoutButton);
+    await act(async () => user.click(logoutButton));
 
     await waitFor(() => {
       expect(authMocks.logout).toHaveBeenCalledTimes(1);

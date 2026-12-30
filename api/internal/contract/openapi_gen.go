@@ -59,10 +59,8 @@ const (
 
 // Defines values for UpdateProductStatusRequestStatus.
 const (
-	UpdateProductStatusRequestStatusDELETED  UpdateProductStatusRequestStatus = "DELETED"
-	UpdateProductStatusRequestStatusONSALE   UpdateProductStatusRequestStatus = "ON_SALE"
-	UpdateProductStatusRequestStatusRESERVED UpdateProductStatusRequestStatus = "RESERVED"
-	UpdateProductStatusRequestStatusSOLD     UpdateProductStatusRequestStatus = "SOLD"
+	UpdateProductStatusRequestStatusONSALE UpdateProductStatusRequestStatus = "ON_SALE"
+	UpdateProductStatusRequestStatusSOLD   UpdateProductStatusRequestStatus = "SOLD"
 )
 
 // Defines values for GetOrdersMeParamsRole.
@@ -504,6 +502,8 @@ type OrderDetail struct {
 	BuyerAvatar   *string           `json:"buyerAvatar,omitempty"`
 	BuyerId       int64             `json:"buyerId"`
 	BuyerName     *string           `json:"buyerName,omitempty"`
+	ContactName   *string           `json:"contactName"`
+	ContactPhone  *string           `json:"contactPhone"`
 	CreatedAt     time.Time         `json:"createdAt"`
 	Id            int64             `json:"id"`
 	MeetLocation  *string           `json:"meetLocation"`
@@ -539,6 +539,39 @@ type OrderListEnvelope struct {
 	Data    []OrderDetail `json:"data"`
 	Message *string       `json:"message,omitempty"`
 	Success bool          `json:"success"`
+}
+
+// OrderReport defines model for OrderReport.
+type OrderReport struct {
+	CreatedAt  time.Time `json:"createdAt"`
+	Id         int64     `json:"id"`
+	OrderId    int64     `json:"orderId"`
+	OrderNo    string    `json:"orderNo"`
+	Reason     string    `json:"reason"`
+	ReporterId int64     `json:"reporterId"`
+}
+
+// OrderReportEnvelope defines model for OrderReportEnvelope.
+type OrderReportEnvelope struct {
+	Data    OrderReport `json:"data"`
+	Message *string     `json:"message,omitempty"`
+	Success bool        `json:"success"`
+}
+
+// OrderReportList defines model for OrderReportList.
+type OrderReportList struct {
+	Page       int           `json:"page"`
+	PageSize   int           `json:"pageSize"`
+	Reports    []OrderReport `json:"reports"`
+	Total      int64         `json:"total"`
+	TotalPages int           `json:"totalPages"`
+}
+
+// OrderReportListEnvelope defines model for OrderReportListEnvelope.
+type OrderReportListEnvelope struct {
+	Data    OrderReportList `json:"data"`
+	Message *string         `json:"message,omitempty"`
+	Success bool            `json:"success"`
 }
 
 // PresignUploadEnvelope defines model for PresignUploadEnvelope.
@@ -864,6 +897,13 @@ type TooManyRequests = ErrorResponse
 // Unauthorized defines model for Unauthorized.
 type Unauthorized = ErrorResponse
 
+// GetAdminOrderReportsParams defines parameters for GetAdminOrderReports.
+type GetAdminOrderReportsParams struct {
+	Page     *AdminPageQuery     `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *AdminPageSizeQuery `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+	Keyword  *KeywordQuery       `form:"keyword,omitempty" json:"keyword,omitempty"`
+}
+
 // GetAdminOrdersParams defines parameters for GetAdminOrders.
 type GetAdminOrdersParams struct {
 	Page     *AdminPageQuery     `form:"page,omitempty" json:"page,omitempty"`
@@ -885,10 +925,30 @@ type GetAdminUsersParams struct {
 	Keyword  *KeywordQuery       `form:"keyword,omitempty" json:"keyword,omitempty"`
 }
 
+// GetChatSessionsParams defines parameters for GetChatSessions.
+type GetChatSessionsParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetChatSessionsSessionIdMessagesParams defines parameters for GetChatSessionsSessionIdMessages.
+type GetChatSessionsSessionIdMessagesParams struct {
+	BeforeId *int64 `form:"beforeId,omitempty" json:"beforeId,omitempty"`
+	Limit    *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetFavoritesParams defines parameters for GetFavorites.
+type GetFavoritesParams struct {
+	Limit  *int `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
 // GetOrdersMeParams defines parameters for GetOrdersMe.
 type GetOrdersMeParams struct {
 	Role   *GetOrdersMeParamsRole   `form:"role,omitempty" json:"role,omitempty"`
 	Status *GetOrdersMeParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int                     `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                     `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetOrdersMeParamsRole defines parameters for GetOrdersMe.
@@ -900,6 +960,8 @@ type GetOrdersMeParamsStatus string
 // GetOrdersMyPurchasesParams defines parameters for GetOrdersMyPurchases.
 type GetOrdersMyPurchasesParams struct {
 	Status *GetOrdersMyPurchasesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int                              `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                              `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetOrdersMyPurchasesParamsStatus defines parameters for GetOrdersMyPurchases.
@@ -908,10 +970,17 @@ type GetOrdersMyPurchasesParamsStatus string
 // GetOrdersMySalesParams defines parameters for GetOrdersMySales.
 type GetOrdersMySalesParams struct {
 	Status *GetOrdersMySalesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int                          `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                          `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetOrdersMySalesParamsStatus defines parameters for GetOrdersMySales.
 type GetOrdersMySalesParamsStatus string
+
+// PostOrdersIdReportsJSONBody defines parameters for PostOrdersIdReports.
+type PostOrdersIdReportsJSONBody struct {
+	Reason string `json:"reason"`
+}
 
 // GetProductsParams defines parameters for GetProducts.
 type GetProductsParams struct {
@@ -962,6 +1031,8 @@ type PostUploadPresignParamsKind string
 // GetUsersMeProductsParams defines parameters for GetUsersMeProducts.
 type GetUsersMeProductsParams struct {
 	Status *GetUsersMeProductsParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	Limit  *int                            `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *int                            `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetUsersMeProductsParamsStatus defines parameters for GetUsersMeProducts.
@@ -998,6 +1069,9 @@ type PostChatWsTicketJSONRequestBody = WsTicketRequest
 
 // PostOrdersJSONRequestBody defines body for PostOrders for application/json ContentType.
 type PostOrdersJSONRequestBody = CreateOrderRequest
+
+// PostOrdersIdReportsJSONRequestBody defines body for PostOrdersIdReports for application/json ContentType.
+type PostOrdersIdReportsJSONRequestBody PostOrdersIdReportsJSONBody
 
 // PostProductsJSONRequestBody defines body for PostProducts for application/json ContentType.
 type PostProductsJSONRequestBody = CreateProductRequest

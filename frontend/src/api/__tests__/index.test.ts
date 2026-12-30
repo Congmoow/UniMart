@@ -228,6 +228,16 @@ describe('API Client Type Safety', () => {
         params: { role: 'buyer', status: 'PENDING' },
       });
     });
+
+    it('should pass order pagination parameters', async () => {
+      (request.get as any).mockResolvedValue({ success: true, data: [] });
+
+      await orderApi.getMyOrders('BUY', 'ALL', { limit: 50, offset: 50 });
+
+      expect(request.get).toHaveBeenCalledWith('/orders/me', {
+        params: { role: 'BUY', status: 'ALL', limit: 50, offset: 50 },
+      });
+    });
   });
 
   describe('chatApi', () => {
@@ -267,6 +277,20 @@ describe('API Client Type Safety', () => {
       await chatApi.getList();
 
       expect(request.get).toHaveBeenCalledWith('/chat/sessions');
+    });
+
+    it('should pass chat session and message pagination parameters', async () => {
+      (request.get as any).mockResolvedValue({ success: true, data: [] });
+
+      await chatApi.getList({ limit: 50, offset: 50 });
+      await chatApi.getMessages(1, { limit: 200, beforeId: 80 });
+
+      expect(request.get).toHaveBeenNthCalledWith(1, '/chat/sessions', {
+        params: { limit: 50, offset: 50 },
+      });
+      expect(request.get).toHaveBeenNthCalledWith(2, '/chat/sessions/1/messages', {
+        params: { limit: 200, beforeId: 80 },
+      });
     });
 
     it('should get messages for session', async () => {
@@ -386,6 +410,16 @@ describe('API Client Type Safety', () => {
       await favoriteApi.listMy();
 
       expect(request.get).toHaveBeenCalledWith('/favorites');
+    });
+
+    it('should pass favorite pagination parameters', async () => {
+      (request.get as any).mockResolvedValue({ success: true, data: [] });
+
+      await favoriteApi.listMy({ limit: 50, offset: 50 });
+
+      expect(request.get).toHaveBeenCalledWith('/favorites', {
+        params: { limit: 50, offset: 50 },
+      });
     });
 
     it('should add favorite', async () => {

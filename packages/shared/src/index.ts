@@ -1,4 +1,5 @@
-import type { MessageType, OrderStatus, ProductStatus } from './constants';
+import { ProductStatus } from './constants';
+import type { MessageType, OrderStatus } from './constants';
 import type { ApiComponents } from './generated';
 
 export * from './constants';
@@ -91,7 +92,7 @@ export type CreateProductRequest = ApiSchemas['CreateProductRequest'];
 export type UpdateProductRequest = ApiSchemas['UpdateProductRequest'];
 
 export interface UpdateProductStatusRequest {
-  status: ProductStatus | string;
+  status: typeof ProductStatus.ON_SALE | typeof ProductStatus.SOLD;
 }
 
 export interface Order extends Omit<
@@ -108,6 +109,8 @@ export interface OrderWithDetails extends Order {
   product?: ProductWithDetails;
   buyer: User;
   seller: User;
+  contactName?: string | null;
+  contactPhone?: string | null;
   productTitle?: string;
   productImage?: string;
   productPrice?: number;
@@ -118,6 +121,18 @@ export interface OrderWithDetails extends Order {
 }
 
 export type CreateOrderRequest = ApiSchemas['CreateOrderRequest'];
+
+export interface OrderReport extends Omit<ApiSchemas['OrderReport'], 'createdAt'> {
+  createdAt: Date | string;
+}
+
+export interface OrderReportList {
+  reports: OrderReport[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
 
 export interface ChatSession extends Omit<
   ApiSchemas['ChatSession'],

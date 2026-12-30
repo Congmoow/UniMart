@@ -1,96 +1,91 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import LazyLottie from './LazyLottie';
-import shoppingCartAnimation from '../assets/shopping-cart.json';
-import mobileEarnAnimation from '../assets/men-using-mobile-and-earn-money.json';
+import { useRef, type FormEvent } from 'react';
+import { ChevronRight, Search } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import cyclist from '../assets/campus/student-buyer.webp';
+import reader from '../assets/campus/student-seller.webp';
 
-// 首页顶部 Hero 区域：聚焦主标题 + 单一探索 CTA + 左右 Lottie 动画
-const Hero: React.FC = () => {
+export default function Hero() {
+  const navigate = useNavigate();
+  const searchInput = useRef<HTMLInputElement>(null);
+
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const keyword = searchInput.current?.value.trim();
+    if (!keyword) {
+      searchInput.current?.focus();
+      return;
+    }
+    navigate(`/search?q=${encodeURIComponent(keyword)}`);
+  };
+
   return (
-    <section className="relative pt-28 pb-16 lg:pt-32 lg:pb-20 overflow-hidden editorial-grid border-b border-line">
-      {/* 清透蓝天光晕背景 */}
-      <div className="absolute inset-0 -z-10 pointer-events-none overflow-hidden">
-        <div className="absolute -top-28 left-1/2 -translate-x-1/2 w-[920px] h-[520px] rounded-full bg-accent-200/45 blur-3xl" />
-        <div className="absolute top-12 right-0 w-[460px] h-[460px] rounded-full bg-campus-100/70 blur-3xl translate-x-1/4" />
-        <div className="absolute bottom-0 left-0 w-[420px] h-[420px] rounded-full bg-accent-100/50 blur-3xl -translate-x-1/4" />
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative lg:min-h-[340px] flex items-center justify-center">
-        {/* 左侧购物车 Lottie 动画（外层普通 div 负责垂直居中，1024px 起即可展示） */}
-        <div className="absolute left-2 xl:left-4 top-1/2 -translate-y-1/2 hidden lg:block pointer-events-none">
-          <motion.div
-            initial={{ opacity: 0.9, x: -16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.45 }}
-            className="w-[165px] h-[165px] xl:w-[210px] xl:h-[210px]"
-          >
-            <LazyLottie
-              animationData={shoppingCartAnimation}
-              loop={true}
-              className="w-full h-full drop-shadow-md"
-            />
-          </motion.div>
-        </div>
-
-        {/* 右侧校园交易 Lottie 动画（外层普通 div 负责垂直居中，1024px 起完整展示） */}
-        <div className="absolute right-0 xl:right-2 top-1/2 -translate-y-1/2 hidden lg:block pointer-events-none">
-          <motion.div
-            initial={{ opacity: 0.9, x: 16 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.45 }}
-            className="w-[235px] h-[235px] xl:w-[325px] xl:h-[325px]"
-          >
-            <LazyLottie
-              animationData={mobileEarnAnimation}
-              loop={true}
-              className="w-full h-full drop-shadow-md"
-            />
-          </motion.div>
-        </div>
-
-        {/* 居中品牌主内容 */}
-        <div className="text-center max-w-lg xl:max-w-2xl mx-auto relative z-10 space-y-6">
-          <motion.h1
-            initial={{ opacity: 0.9, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="text-4xl sm:text-5xl xl:text-[58px] font-extrabold tracking-tight text-ink leading-[1.12]"
+    <section aria-labelledby="home-title" className="home-masthead">
+      <div className="campus-hero relative mx-auto flex max-w-[1370px] flex-col items-center justify-center pb-4 pt-6 text-center">
+        <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 px-1.5 md:block md:px-0">
+          <img
+            width={1024}
+            height={831}
+            src={cyclist}
+            alt=""
+            aria-hidden="true"
+            className="campus-student left-0"
+          />
+          <h1
+            id="home-title"
+            className="font-extrabold leading-[1.18] tracking-[-0.025em] text-ink"
           >
             让闲置好物
-            <span className="block mt-2 text-transparent bg-clip-text bg-gradient-to-r from-accent-600 via-accent-500 to-campus-500">
-              在校园里流动起来
-            </span>
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0.9, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="text-base sm:text-lg text-ink-secondary max-w-md xl:max-w-xl mx-auto leading-relaxed"
+            <span className="block text-accent-600">在校园里流动起来</span>
+          </h1>
+          <img
+            width={1024}
+            height={819}
+            src={reader}
+            alt=""
+            aria-hidden="true"
+            className="campus-student right-0"
+          />
+        </div>
+        <form
+          role="search"
+          aria-label="搜索校园闲置"
+          onSubmit={handleSearch}
+          className="campus-search relative mt-4 flex items-center gap-2 rounded-full border border-accent-200 bg-white p-1 pl-4 shadow-sm shadow-accent-900/10 transition-shadow focus-within:border-accent-500 focus-within:ring-4 focus-within:ring-accent-500/10 lg:gap-3 xl:mt-5 xl:pl-5"
+        >
+          <Search aria-hidden="true" className="size-5 shrink-0 text-ink-muted xl:size-6" />
+          <input
+            ref={searchInput}
+            type="search"
+            name="q"
+            aria-label="搜索商品"
+            placeholder="搜索想要的好物"
+            className="min-w-0 flex-1 bg-transparent text-base font-medium text-ink placeholder:text-ink-secondary focus-visible:outline-none xl:text-xl"
+          />
+          <button
+            type="submit"
+            className="h-11 shrink-0 rounded-full bg-accent-600 px-6 text-base font-bold text-white md:px-4 lg:px-6 transition-colors hover:bg-accent-700 xl:h-12 xl:min-w-[104px] xl:text-xl"
           >
-            连接全校师生，打造安全、便捷的二手交易社区。书籍教材、数码装备、宿舍好物，当面验货一站式搞定。
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0.9, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25 }}
-            className="pt-2"
+            搜索
+          </button>
+        </form>
+        <div className="relative mt-2 flex items-center gap-4 text-base font-semibold text-accent-600 sm:gap-6 lg:text-lg xl:mt-4 xl:gap-10 xl:text-[1.375rem]">
+          <Link
+            to="/market"
+            className="inline-flex min-h-11 items-center gap-1 rounded-md hover:text-accent-500"
           >
-            <Link
-              to="/market"
-              className="inline-flex items-center gap-2 px-8 py-3.5 bg-gradient-to-r from-accent-600 to-accent-500 hover:from-accent-700 hover:to-accent-600 text-white rounded-full text-sm font-semibold shadow-lg shadow-accent-500/25 transition-all active:scale-[0.98] group"
-            >
-              立即开始探索
-              <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
-            </Link>
-          </motion.div>
+            逛逛集市
+            <ChevronRight aria-hidden="true" size={20} strokeWidth={2.5} />
+          </Link>
+          <span aria-hidden="true" className="h-5 border-l border-accent-300 xl:h-6" />
+          <Link
+            to="/publish"
+            className="inline-flex min-h-11 items-center gap-1 rounded-md hover:text-accent-500"
+          >
+            发布闲置
+            <ChevronRight aria-hidden="true" size={20} strokeWidth={2.5} />
+          </Link>
         </div>
       </div>
     </section>
   );
-};
-
-export default Hero;
+}

@@ -317,16 +317,16 @@ async function main() {
     };
   });
 
-  // 测试用例：验证 Go 迁移器已记录 schema_migrations 基线与完整性约束迁移。
+  // 测试用例：验证 Go 迁移器已记录基线、完整性、订单约束和反馈表迁移。
   await runCheck('schema migration state', async () => {
     const appliedMigrationsBefore = Number(
       queryPostgresSingleValue(
-        `SELECT COUNT(*) FROM "schema_migrations" WHERE version IN ('0001_baseline', '0002_integrity_constraints')`,
+        `SELECT COUNT(*) FROM "schema_migrations" WHERE version IN ('0001_baseline', '0002_integrity_constraints', '0003_order_integrity_and_contact_snapshot', '0004_order_reports')`,
       ),
     );
     assert(
-      appliedMigrationsBefore === 2,
-      `expected migrations 0001_baseline and 0002_integrity_constraints in schema_migrations, got ${appliedMigrationsBefore}`,
+      appliedMigrationsBefore === 4,
+      `expected four schema migrations in schema_migrations, got ${appliedMigrationsBefore}`,
     );
     return {
       detail: `migrations=${appliedMigrationsBefore}`,
@@ -1096,6 +1096,75 @@ async function main() {
     };
   });
 
+  // 负向测试用例：预订中的商品不能被卖家重新上架。
+  await runCheck('negative regression: reserved product cannot be relisted', async () => {
+    const relist = await requestJson(
+      `${frontendBaseUrl}/api/products/${createdProduct.id}/status`,
+      {
+        method: 'PATCH',
+        headers: authHeaders(seller.token, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ status: 'ON_SALE' }),
+      },
+    );
+    assert(
+      [400, 409].includes(relist.response.status),
+      `relist expected 400/409, got ${relist.response.status}`,
+    );
+    const currentProduct = await requestJson(
+      `${frontendBaseUrl}/api/products/${createdProduct.id}`,
+    );
+    assert(
+      currentProduct.json?.data?.status === 'RESERVED',
+      'relist changed reserved product status',
+    );
+    return {
+      detail: `HTTP ${relist.response.status}, status=${currentProduct.json.data.status}`,
+      businessIds: { productId: createdProduct.id, orderId: createdOrder.id },
+    };
+  });
+
+  // 测试用例：从订单入口建立的会话必须固定到订单双方。
+  await runCheck('order chat targets exact participants', async () => {
+    const chat = await requestJson(`${frontendBaseUrl}/api/orders/${createdOrder.id}/chat`, {
+      method: 'POST',
+      headers: authHeaders(seller.token),
+    });
+    assert(chat.response.ok, `order chat failed: ${chat.response.status}`);
+    assert(chat.json?.data?.buyerId === buyer.user.id, 'order chat selected a different buyer');
+    assert(
+      chat.json?.data?.productId === createdProduct.id,
+      'order chat selected a different product',
+    );
+    return {
+      detail: `sessionId=${chat.json.data.id}, buyerId=${chat.json.data.buyerId}`,
+      businessIds: { sessionId: chat.json.data.id, orderId: createdOrder.id },
+    };
+  });
+
+  // 测试用例：订单联系人快照和反馈记录可由当事人直接回查。
+  await runCheck('order contact snapshot and report', async () => {
+    const detail = await requestJson(`${frontendBaseUrl}/api/orders/${createdOrder.id}`, {
+      headers: authHeaders(buyer.token),
+    });
+    assert(detail.response.ok, `order detail snapshot failed: ${detail.response.status}`);
+    assert(detail.json?.data?.contactName === 'Docker Buyer', 'contact name snapshot missing');
+    assert(detail.json?.data?.contactPhone === buyer.phone, 'contact phone snapshot missing');
+    assert(detail.json?.data?.remark === 'acceptance test order', 'remark snapshot missing');
+
+    const report = await requestJson(`${frontendBaseUrl}/api/orders/${createdOrder.id}/reports`, {
+      method: 'POST',
+      headers: authHeaders(buyer.token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ reason: '自动验收反馈' }),
+    });
+    assert(report.response.ok, `order report failed: ${report.response.status}`);
+    assert(report.json?.data?.id > 0, 'order report id missing');
+    assert(report.json?.data?.orderId === createdOrder.id, 'order report order id mismatch');
+    return {
+      detail: `reportId=${report.json.data.id}`,
+      businessIds: { orderId: createdOrder.id, reportId: report.json.data.id },
+    };
+  });
+
   // 负向测试用例：买家不能对订单执行发货操作。
   await runCheck('negative regression: buyer cannot ship order', async () => {
     const forbiddenShip = await requestJson(
@@ -1314,15 +1383,15 @@ async function main() {
   await runCheck('schema migration persistence', async () => {
     const appliedMigrationsAfterRestart = Number(
       queryPostgresSingleValue(
-        `SELECT COUNT(*) FROM "schema_migrations" WHERE version = '0001_baseline'`,
+        `SELECT COUNT(*) FROM "schema_migrations" WHERE version IN ('0001_baseline', '0002_integrity_constraints', '0003_order_integrity_and_contact_snapshot', '0004_order_reports')`,
       ),
     );
     assert(
-      appliedMigrationsAfterRestart === 1,
-      `expected baseline migration after restart, got ${appliedMigrationsAfterRestart}`,
+      appliedMigrationsAfterRestart === 4,
+      `expected four migrations after restart, got ${appliedMigrationsAfterRestart}`,
     );
     return {
-      detail: `baseline=${appliedMigrationsAfterRestart}`,
+      detail: `migrations=${appliedMigrationsAfterRestart}`,
     };
   });
 }

@@ -30,13 +30,34 @@ func (s *OrderService) Create(ctx context.Context, buyerID int64, req contract.C
 	if err != nil {
 		return store.Order{}, err
 	}
-	note := fmt.Sprintf("已下单（订单号 %s），联系人：%s（%s），交易地点：%s", order.OrderNo, req.ContactName, req.ContactPhone, req.MeetLocation)
-	if req.Remark != nil && strings.TrimSpace(*req.Remark) != "" {
-		note += "，备注：" + strings.TrimSpace(*req.Remark)
-	}
 	s.syncProductAsync(order.ProductID)
-	s.notifyOrderEvent(ctx, order, buyerID, note)
+	if order.SystemMessage != nil {
+		s.publishStoredOrderEvent(ctx, *order.SystemMessage)
+	}
 	return order, nil
+}
+
+func (s *OrderService) publishStoredOrderEvent(ctx context.Context, message store.ChatMessage) {
+	if s.redis == nil || message.SessionID <= 0 || message.ID <= 0 {
+		return
+	}
+	payload := contract.ChatMessage{
+		Id:         message.ID,
+		SessionId:  message.SessionID,
+		SenderId:   message.SenderID,
+		Content:    message.Content,
+		Type:       contract.ChatMessageType(message.Type),
+		IsRecalled: message.IsRecalled,
+		IsRead:     message.IsRead,
+		CreatedAt:  message.CreatedAt,
+	}
+	if encoded, marshalErr := json.Marshal(map[string]interface{}{
+		"type":      "message",
+		"sessionId": message.SessionID,
+		"message":   payload,
+	}); marshalErr == nil {
+		_ = s.redis.Publish(ctx, fmt.Sprintf("unimart:chat:session:%d", message.SessionID), encoded).Err()
+	}
 }
 
 func (s *OrderService) Ship(ctx context.Context, actorID, orderID int64) (store.Order, error) {
@@ -78,26 +99,10 @@ func (s *OrderService) notifyOrderEvent(ctx context.Context, order store.Order, 
 		return
 	}
 	msg, err := s.store.SendChatMessage(ctx, actorID, session.ID, content, "SYSTEM")
-	if err != nil || s.redis == nil {
+	if err != nil {
 		return
 	}
-	payload := contract.ChatMessage{
-		Id:         msg.ID,
-		SessionId:  msg.SessionID,
-		SenderId:   msg.SenderID,
-		Content:    msg.Content,
-		Type:       contract.ChatMessageType(msg.Type),
-		IsRecalled: msg.IsRecalled,
-		IsRead:     msg.IsRead,
-		CreatedAt:  msg.CreatedAt,
-	}
-	if encoded, marshalErr := json.Marshal(map[string]interface{}{
-		"type":      "message",
-		"sessionId": session.ID,
-		"message":   payload,
-	}); marshalErr == nil {
-		_ = s.redis.Publish(ctx, fmt.Sprintf("unimart:chat:session:%d", session.ID), encoded).Err()
-	}
+	s.publishStoredOrderEvent(ctx, msg)
 }
 
 func (s *OrderService) syncProductAsync(productID int64) {

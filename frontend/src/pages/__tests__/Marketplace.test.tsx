@@ -1,7 +1,20 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createAppQueryClient } from '../../lib/queryClient';
 import Marketplace from '../Marketplace';
+import SearchResults from '../SearchResults';
+
+const mountCatalog = (url = '/market') =>
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <QueryClientProvider client={createAppQueryClient()}>
+        {url.startsWith('/search') ? <SearchResults /> : <Marketplace />}
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
 
 const publishCategoryOrder = [
   '全部',
@@ -24,10 +37,6 @@ vi.mock('../../components/AuthModal', () => ({
 
 vi.mock('../../components/ProductCard', () => ({
   default: ({ product }: any) => <div>{product.title}</div>,
-}));
-
-vi.mock('../../assets/open-rafiki.svg', () => ({
-  default: 'open-rafiki.svg',
 }));
 
 vi.mock('rc-slider/assets/index.css', () => ({}));
@@ -172,10 +181,18 @@ describe('Marketplace', () => {
     vi.restoreAllMocks();
   });
 
+  // 先等防抖后的请求和筛选结果都完成，再核对列表，避免断言落在加载占位期间。
+  const waitForPriceResults = async (count: number) => {
+    await waitFor(() => expect(apiMocks.productApi.getList).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    });
+    await screen.findByText('共 ' + count + ' 件在售闲置', {}, { timeout: 3000 });
+  };
+
   it('filters the rendered list by the selected price range', async () => {
     const user = userEvent.setup();
 
-    render(<Marketplace />);
+    mountCatalog();
 
     expect(await screen.findByText('低价商品')).toBeInTheDocument();
     expect(screen.getByText('中价商品')).toBeInTheDocument();
@@ -183,11 +200,10 @@ describe('Marketplace', () => {
 
     await user.click(screen.getByRole('button', { name: '设置价格区间100-500' }));
 
-    await waitFor(() => {
-      expect(screen.queryByText('低价商品')).not.toBeInTheDocument();
-      expect(screen.getByText('中价商品')).toBeInTheDocument();
-      expect(screen.queryByText('高价商品')).not.toBeInTheDocument();
-    });
+    await waitForPriceResults(1);
+    expect(screen.queryByText('低价商品')).not.toBeInTheDocument();
+    expect(screen.getByText('中价商品')).toBeInTheDocument();
+    expect(screen.queryByText('高价商品')).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(apiMocks.productApi.getList).toHaveBeenLastCalledWith(
@@ -202,35 +218,33 @@ describe('Marketplace', () => {
   it('shows an empty state when no products match the selected price range', async () => {
     const user = userEvent.setup();
 
-    render(<Marketplace />);
+    mountCatalog();
 
     expect(await screen.findByText('中价商品')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '设置价格区间800-900' }));
 
-    await waitFor(() => {
-      expect(screen.queryByText('低价商品')).not.toBeInTheDocument();
-      expect(screen.queryByText('中价商品')).not.toBeInTheDocument();
-      expect(screen.queryByText('高价商品')).not.toBeInTheDocument();
-      expect(screen.getByText(/没有符合当前价格区间的商品/)).toBeInTheDocument();
-    });
+    await waitForPriceResults(0);
+    expect(screen.queryByText('低价商品')).not.toBeInTheDocument();
+    expect(screen.queryByText('中价商品')).not.toBeInTheDocument();
+    expect(screen.queryByText('高价商品')).not.toBeInTheDocument();
+    expect(screen.getByText(/没有符合当前价格区间的商品/)).toBeInTheDocument();
   });
 
   it('keeps products above 1000 visible when the slider is set to the 1k+ range', async () => {
     const user = userEvent.setup();
 
-    render(<Marketplace />);
+    mountCatalog();
 
     expect(await screen.findByText('1k+商品')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '设置价格区间1000以上' }));
 
-    await waitFor(() => {
-      expect(screen.queryByText('低价商品')).not.toBeInTheDocument();
-      expect(screen.queryByText('中价商品')).not.toBeInTheDocument();
-      expect(screen.queryByText('高价商品')).not.toBeInTheDocument();
-      expect(screen.getByText('1k+商品')).toBeInTheDocument();
-    });
+    await waitForPriceResults(1);
+    expect(screen.queryByText('低价商品')).not.toBeInTheDocument();
+    expect(screen.queryByText('中价商品')).not.toBeInTheDocument();
+    expect(screen.queryByText('高价商品')).not.toBeInTheDocument();
+    expect(screen.getByText('1k+商品')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(apiMocks.productApi.getList).toHaveBeenLastCalledWith(
@@ -246,7 +260,7 @@ describe('Marketplace', () => {
     });
   });
 
-  it('renders all categories in publish order and wraps them into two rows without a scroll bar', async () => {
+  it('renders all categories in publish order without clipping the mobile list', async () => {
     apiMocks.productApi.getCategories.mockResolvedValue({
       success: true,
       data: [
@@ -260,7 +274,7 @@ describe('Marketplace', () => {
       ],
     });
 
-    render(<Marketplace />);
+    mountCatalog();
 
     await screen.findByRole('button', { name: '数码产品' });
 
@@ -277,7 +291,9 @@ describe('Marketplace', () => {
     expect(categoryBar.className).not.toContain('overflow-x-auto');
     expect(categoryBar.className).not.toContain('overflow-y-hidden');
     expect(categoryList.className).toContain('flex-wrap');
-    expect(categoryList.className).toContain('max-h-24');
+    expect(categoryList.className).toContain('grid-cols-4');
+    expect(categoryList.className).not.toContain('max-h-24');
+    expect(categoryList.className).not.toContain('max-h-20');
     expect(categoryButtons).toEqual(publishCategoryOrder);
   });
 
@@ -306,7 +322,7 @@ describe('Marketplace', () => {
         },
       });
 
-    render(<Marketplace />);
+    mountCatalog();
 
     expect(await screen.findByText('低价商品')).toBeInTheDocument();
     const loadMoreBtn = await screen.findByRole('button', { name: '加载更多商品' });
@@ -320,5 +336,43 @@ describe('Marketplace', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '加载更多商品' })).not.toBeInTheDocument();
     });
+  });
+
+  it('保留搜索关键词和校区，切换视图时不重新请求商品', async () => {
+    const user = userEvent.setup();
+    mountCatalog('/search?q=教材&location=下沙校区&sort=priceDesc');
+    await screen.findByText('中价商品');
+    expect(apiMocks.productApi.getList).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        keyword: '教材',
+        location: '下沙校区',
+        sort: 'priceDesc',
+        page: 0,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: '列表视图' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '列表视图' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+    expect(apiMocks.productApi.getList).toHaveBeenCalledTimes(1);
+  });
+  it('分类失效时说明原因，清除分类后再加载集市', async () => {
+    const user = userEvent.setup();
+    mountCatalog('/market?category=已撤销分类');
+    expect(await screen.findByText('这个分类已不可用')).toBeVisible();
+    expect(apiMocks.productApi.getList).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '查看全部分类' }));
+    expect(await screen.findByText('低价商品')).toBeVisible();
+  });
+  it('空搜索和颠倒的价格区间不会请求全部商品', async () => {
+    const first = mountCatalog('/search?q=%20');
+    expect(await screen.findByText('想找点什么？')).toBeVisible();
+    first.unmount();
+    mountCatalog('/market?min=500&max=200');
+    expect(await screen.findByText('请检查价格区间')).toBeVisible();
+    expect(apiMocks.productApi.getList).not.toHaveBeenCalled();
   });
 });

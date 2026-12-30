@@ -34,7 +34,7 @@ describe('GlobalNotifyHost', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('确认删除商品')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '确认删除' }));
+    await act(async () => user.click(screen.getByRole('button', { name: '确认删除' })));
     expect(confirmed).toBe(true);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
@@ -49,7 +49,7 @@ describe('GlobalNotifyHost', () => {
       });
     });
 
-    await user.click(await screen.findByRole('button', { name: '再想想' }));
+    await act(async () => user.click(screen.getByRole('button', { name: '再想想' })));
     expect(cancelled).toBe(false);
   });
 });

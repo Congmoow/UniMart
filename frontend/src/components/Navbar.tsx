@@ -1,689 +1,403 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Search,
-  Bell,
-  Plus,
-  User,
-  ShoppingBag,
-  Menu,
-  X,
-  LogOut,
-  Heart,
-  Package,
-  ChevronRight,
-  Shield,
-  MessageCircle,
-} from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { cn } from '@/lib/utils';
-import AuthModal from './AuthModal';
-import BrandLogo from './BrandLogo';
+import {
+  Bell,
+  ChevronDown,
+  ChevronRight,
+  CircleUserRound,
+  Heart,
+  Home,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Package,
+  Plus,
+  ReceiptText,
+  Search,
+  Shield,
+  Store,
+  X,
+} from 'lucide-react';
+import type { ChatSessionWithDetails } from '@unimart/shared';
 import { chatApi } from '../api';
 import { logout, useAuthSession } from '../lib/auth';
-import { getUserDisplayName } from '../lib/user-display';
-import type { ChatSessionWithDetails } from '@unimart/shared';
+import { getDisplayAvatar, getUserDisplayName } from '../lib/user-display';
+import { handleAvatarError } from '../lib/image-fallback';
+import { relativeTime } from '../lib/product-display';
+import { notify } from '../lib/notify';
+import AuthModal from './AuthModal';
+import BrandLogo from './BrandLogo';
 
-interface UserData {
-  id: number;
-  username?: string;
-  studentId?: string;
-  name?: string;
-  avatarUrl?: string;
-  campus?: string;
-  role?: string;
-}
-
-interface Notification {
-  id: number;
-  sessionId: number;
-  fromName: string;
-  avatarUrl: string;
-  preview: string;
-  time: string;
-  unreadCount: number;
-}
-
-const formatNotificationTime = (isoStr: string | Date | undefined): string => {
-  if (!isoStr) return '';
-  const d = new Date(isoStr);
-  const now = new Date();
-  const isToday = d.toDateString() === now.toDateString();
-  if (isToday) {
-    return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-  }
-  return d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
-};
-
-const Navbar: React.FC = () => {
-  const { status, user } = useAuthSession();
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [searchKeyword, setSearchKeyword] = useState('');
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const unreadCount = notifications.reduce((sum, n) => sum + (n.unreadCount || 0), 0);
-  const [showMobileNotifications, setShowMobileNotifications] = useState(false);
-  const [showAuthModal, setShowAuthModal] = useState(false);
+type Panel = 'mobile' | 'account' | 'messages' | 'search' | null;
+export default function Navbar() {
+  const { user, status } = useAuthSession();
+  const authed = status === 'authenticated' && !!user;
+  const { pathname } = useLocation();
   const navigate = useNavigate();
-  const location = useLocation();
-  const isLoggedIn = status === 'authenticated';
-  const currentUser: UserData | null = user
-    ? {
-        id: user.id,
-        studentId: user.studentId,
-        name: getUserDisplayName(user, user.studentId),
-        avatarUrl: user.avatar || user.profile?.avatarUrl,
-        campus: user.profile?.campus,
-        role: user.role,
-      }
-    : null;
+  const [panel, setPanel] = useState<Panel>(null);
+  const [login, setLogin] = useState(false);
+  const [sessions, setSessions] = useState<ChatSessionWithDetails[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  const nav = useRef<HTMLElement>(null);
+  const home = pathname === '/';
+  const market = pathname === '/market' || pathname === '/search';
+  const mobileNav = home || market || pathname.startsWith('/my-') || pathname.startsWith('/user/');
+  const total = sessions.reduce((n, s) => n + (s.unreadCount || 0), 0);
+  const mine = user ? '/user/' + user.id : '/login';
+  const display = getUserDisplayName(user, '个人主页');
+  const avatar = getDisplayAvatar(user, user?.id);
+  const account = [
+    { to: mine, name: '个人主页', icon: CircleUserRound },
+    { to: '/my-products', name: '我的发布', icon: Package },
+    { to: '/my-favorites', name: '我的收藏', icon: Heart },
+    { to: '/my-orders', name: '我的订单', icon: ReceiptText },
+    { to: '/chat', name: '消息中心', icon: MessageCircle },
+    ...(user?.role === 'ADMIN' ? [{ to: '/admin', name: '管理后台', icon: Shield }] : []),
+  ];
 
-  const markAllNotificationsRead = async () => {
-    const unreadSessions = notifications.filter((n) => n.unreadCount > 0);
-    setNotifications((prev) => prev.map((n) => ({ ...n, unreadCount: 0 })));
+  useEffect(() => {
+    let stale = false;
+    setSessions([]);
+    setFailed(false);
+    if (authed)
+      void chatApi
+        .getList()
+        .then((res) => {
+          if (stale) return;
+          if (res.success) setSessions(res.data ?? []);
+          else setFailed(true);
+        })
+        .catch(() => {
+          if (!stale) setFailed(true);
+        });
+    return () => {
+      stale = true;
+    };
+  }, [authed, user?.id, reload]);
+  useEffect(() => {
+    if (!panel) return;
+    const dismiss = (e: PointerEvent) => {
+      if (!nav.current?.contains(e.target as Node)) setPanel(null);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPanel(null);
+        nav.current?.querySelector<HTMLElement>('[aria-expanded=true]')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [panel]);
+  useEffect(() => {
+    setPanel(null);
+  }, [pathname]);
+  const needLogin = () => {
+    setPanel(null);
+    setLogin(true);
+  };
+  const readAll = async () => {
     try {
-      await Promise.all(unreadSessions.map((n) => chatApi.markAsRead(n.sessionId)));
+      const replies = await Promise.all(
+        sessions.filter((x) => x.unreadCount).map((x) => chatApi.markAsRead(x.id)),
+      );
+      if (replies.some((r) => !r.success)) throw Error();
+      setSessions((old) => old.map((x) => ({ ...x, unreadCount: 0 })));
     } catch {
-      // ignore notification sync failures
+      notify.error('部分消息未能标为已读');
+      setReload((x) => x + 1);
     }
   };
-
-  useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 12);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  useEffect(() => {
-    const loadNotifications = async () => {
-      if (!isLoggedIn) {
-        setNotifications([]);
-        return;
-      }
-      try {
-        const res = await chatApi.getList();
-        if (res.success) {
-          const list = res.data || [];
-          const mapped: Notification[] = list.map((s: ChatSessionWithDetails) => {
-            const name = s.partnerName || '同学';
-            const seed = s.partnerId || name;
-            const avatar =
-              s.partnerAvatar ||
-              `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(seed)}`;
-            const preview =
-              s.lastMessage?.type === 'IMAGE' ? '[图片]' : s.lastMessage?.content || '暂无聊天记录';
-            return {
-              id: s.id,
-              sessionId: s.id,
-              fromName: name,
-              avatarUrl: avatar,
-              preview,
-              time: formatNotificationTime(s.lastTime),
-              unreadCount: s.unreadCount || 0,
-            };
-          });
-          setNotifications(mapped);
-        }
-      } catch {
-        setNotifications([]);
-      }
-    };
-
-    void loadNotifications();
-  }, [isLoggedIn]);
-
-  const handleSearchSubmit = () => {
-    const q = searchKeyword.trim();
-    if (!q) return;
-    navigate(`/search?q=${encodeURIComponent(q)}`);
-  };
-
-  const handleLoginSuccess = () => {
-    setShowAuthModal(false);
-  };
-
-  const handleLogout = async () => {
-    setIsMobileMenuOpen(false);
-    await logout();
-    navigate('/');
-  };
-
-  const currentUserDisplayName = getUserDisplayName(currentUser, '个人主页');
-  const avatarUrl =
-    currentUser?.avatarUrl ||
-    `https://api.dicebear.com/7.x/avataaars/svg?seed=${
-      currentUser?.id || currentUser?.studentId || currentUser?.username || 'guest'
-    }`;
-
-  const isHome = location.pathname === '/';
-  const isMarket = location.pathname === '/market';
-
+  const search = (
+    <form
+      role="search"
+      className="nav-search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const value = String(new FormData(e.currentTarget).get('q') ?? '').trim();
+        if (!value) return;
+        setPanel(null);
+        navigate('/search?q=' + encodeURIComponent(value));
+      }}
+    >
+      <Search size={18} aria-hidden />
+      <input
+        name="q"
+        type="search"
+        defaultValue=""
+        placeholder="搜索教材、数码、生活好物..."
+        aria-label="搜索商品"
+      />
+    </form>
+  );
+  const hasLocalSearch = home || pathname === '/search';
   return (
     <>
+      <a className="skip-main" href="#page-body">
+        跳至主要内容
+      </a>
       <nav
-        className={cn(
-          'fixed top-0 left-0 right-0 z-50 transition-all duration-300',
-          isScrolled
-            ? 'bg-canvas/90 backdrop-blur-md border-b border-line py-3 shadow-[0_1px_12px_-6px_rgba(28,25,23,0.12)]'
-            : 'bg-canvas/75 backdrop-blur-sm border-b border-line/60 py-3.5',
-        )}
+        ref={nav}
+        aria-label="主导航"
+        className="site-nav"
+        onBlur={(e) => {
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setPanel(null);
+        }}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-4">
-            {/* Brand + primary links */}
-            <div className="flex items-center gap-7">
-              <Link to="/" className="flex items-center gap-2.5 group shrink-0">
-                <div className="rounded-xl shadow-sm shadow-accent-500/25 group-hover:shadow-md group-hover:scale-[1.03] transition-all duration-300">
-                  <BrandLogo size={36} />
-                </div>
-                <span className="text-xl font-bold tracking-tight text-ink">
-                  Uni<span className="text-accent-500">Mart</span>
-                </span>
-              </Link>
-
-              <div className="hidden md:flex items-center gap-1">
-                <Link
-                  to="/"
-                  className={cn(
-                    'px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors',
-                    isHome
-                      ? 'bg-accent-50 text-accent-600'
-                      : 'text-ink-secondary hover:text-ink hover:bg-sand/80',
-                  )}
-                >
-                  首页
-                </Link>
-                <Link
-                  to="/market"
-                  className={cn(
-                    'px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors',
-                    isMarket
-                      ? 'bg-accent-50 text-accent-600'
-                      : 'text-ink-secondary hover:text-ink hover:bg-sand/80',
-                  )}
-                >
-                  逛集市
-                </Link>
-              </div>
-            </div>
-
-            {/* Search bar */}
-            <div className="hidden md:flex items-center flex-1 max-w-md relative group">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-ink-muted group-focus-within:text-ink transition-colors">
-                <Search size={16} />
-              </div>
-              <input
-                type="text"
-                placeholder="搜索教材、数码、生活好物..."
-                value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleSearchSubmit();
-                  }
-                }}
-                className="block w-full pl-10 pr-4 py-2 rounded-full bg-surface border border-line focus:border-ink focus:ring-4 focus:ring-ink/5 outline-none transition-all duration-200 text-sm text-ink placeholder:text-ink-faint"
-              />
-            </div>
-
-            {/* Desktop actions */}
-            <div className="hidden md:flex items-center gap-2.5 shrink-0">
-              {/* Notifications */}
-              <div
-                className="relative group"
-                onMouseEnter={() => {
-                  if (unreadCount > 0) {
-                    void markAllNotificationsRead();
-                  }
-                }}
-              >
-                <button
-                  type="button"
-                  aria-label="消息通知"
-                  onClick={() => {
-                    if (isLoggedIn) {
-                      navigate('/chat');
-                    } else {
-                      setShowAuthModal(true);
-                    }
-                  }}
-                  className="w-10 h-10 flex items-center justify-center text-ink-secondary hover:text-ink bg-surface hover:bg-sand border border-line rounded-full transition-colors relative"
-                >
-                  <Bell size={18} />
-                  {isLoggedIn && unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-accent-500 text-white text-[10px] font-semibold leading-[18px] rounded-full border-2 border-canvas flex items-center justify-center tabular-nums">
-                      {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
-                  )}
-                </button>
-
-                {isLoggedIn && (
-                  <div className="absolute right-0 top-full pt-2.5 w-80 opacity-0 translate-y-1.5 invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:visible transition-all duration-200 ease-out z-50">
-                    <div className="bg-surface rounded-2xl shadow-popover border border-line overflow-hidden">
-                      <div className="px-4 py-3 flex items-center justify-between border-b border-line bg-canvas/60">
-                        <span className="text-sm font-semibold text-ink">消息通知</span>
-                        {unreadCount > 0 && (
-                          <span className="text-xs font-medium text-accent-600 bg-accent-50 px-2 py-0.5 rounded-full tabular-nums">
-                            {unreadCount} 条未读
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="max-h-80 overflow-y-auto divide-y divide-line/60">
-                        {notifications.length === 0 ? (
-                          <div className="px-4 py-8 text-xs text-ink-muted text-center">
-                            暂无新消息
-                          </div>
-                        ) : (
-                          notifications.map((n) => (
-                            <button
-                              key={n.id}
-                              type="button"
-                              onClick={() => navigate(`/chat?sessionId=${n.sessionId}`)}
-                              className="w-full px-4 py-3 flex items-start gap-3 hover:bg-canvas transition-colors text-left"
-                            >
-                              <div className="w-9 h-9 rounded-full bg-sand border border-line overflow-hidden flex items-center justify-center text-xs font-medium text-ink-secondary shrink-0">
-                                {n.avatarUrl ? (
-                                  <img
-                                    src={n.avatarUrl}
-                                    alt={n.fromName}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  n.fromName?.[0] || '聊'
-                                )}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between mb-0.5">
-                                  <span className="text-sm font-medium text-ink truncate">
-                                    {n.fromName}
-                                  </span>
-                                  <span className="text-[11px] text-ink-muted ml-2 whitespace-nowrap tabular-nums">
-                                    {n.time}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-ink-secondary truncate">{n.preview}</p>
-                              </div>
-                              {n.unreadCount > 0 && (
-                                <span className="mt-1.5 w-2 h-2 rounded-full bg-accent-500 shrink-0" />
-                              )}
-                            </button>
-                          ))
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        className="w-full px-4 py-2.5 border-t border-line text-xs font-medium text-ink hover:bg-canvas transition-colors text-center"
-                        onClick={() => navigate('/chat')}
-                      >
-                        查看全部消息
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* User menu / Login */}
-              {isLoggedIn ? (
-                <div className="relative group">
-                  <Link
-                    to={`/user/${currentUser?.id}`}
-                    className="block w-10 h-10 rounded-full overflow-hidden border border-line hover:border-ink transition-colors bg-sand"
-                  >
-                    <img src={avatarUrl} alt="User" className="w-full h-full object-cover" />
-                  </Link>
-
-                  <div className="absolute right-0 top-full pt-2.5 w-72 opacity-0 translate-y-1.5 invisible group-hover:opacity-100 group-hover:translate-y-0 group-hover:visible transition-all duration-200 ease-out z-50">
-                    <div className="bg-surface rounded-2xl shadow-popover border border-line p-2 overflow-hidden">
-                      <Link
-                        to={`/user/${currentUser?.id}`}
-                        className="flex items-center gap-3.5 px-3 py-3 hover:bg-canvas rounded-xl transition-colors"
-                      >
-                        <div className="w-12 h-12 rounded-full bg-sand border border-line overflow-hidden shrink-0">
-                          <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-sm text-ink truncate">
-                            {currentUserDisplayName}
-                          </p>
-                          <p className="text-xs text-ink-muted mt-0.5 truncate">
-                            {currentUser?.campus || '下沙校区'}
-                          </p>
-                        </div>
-                        <ChevronRight size={16} className="text-ink-faint shrink-0" />
-                      </Link>
-
-                      <div className="h-px bg-line my-1.5 mx-2" />
-
-                      <Link
-                        to="/my-products"
-                        className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-canvas rounded-xl"
-                      >
-                        <Package size={17} />
-                        <span className="flex-1">我的发布</span>
-                        <ChevronRight size={15} className="text-ink-faint" />
-                      </Link>
-                      <Link
-                        to="/my-orders"
-                        className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-canvas rounded-xl"
-                      >
-                        <ShoppingBag size={17} />
-                        <span className="flex-1">我的订单</span>
-                        <ChevronRight size={15} className="text-ink-faint" />
-                      </Link>
-                      <Link
-                        to="/my-favorites"
-                        className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-canvas rounded-xl"
-                      >
-                        <Heart size={17} />
-                        <span className="flex-1">我的收藏</span>
-                        <ChevronRight size={15} className="text-ink-faint" />
-                      </Link>
-                      <Link
-                        to="/chat"
-                        className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink-secondary hover:text-ink hover:bg-canvas rounded-xl"
-                      >
-                        <MessageCircle size={17} />
-                        <span className="flex-1">聊天消息</span>
-                        <ChevronRight size={15} className="text-ink-faint" />
-                      </Link>
-
-                      {currentUser?.role === 'ADMIN' && (
-                        <>
-                          <div className="h-px bg-line my-1.5 mx-2" />
-                          <Link
-                            to="/admin"
-                            className="menu-item-float flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-campus-600 hover:bg-campus-50 rounded-xl"
-                          >
-                            <Shield size={17} />
-                            <span className="flex-1">管理后台</span>
-                            <ChevronRight size={15} className="text-campus-500/50" />
-                          </Link>
-                        </>
-                      )}
-
-                      <div className="h-px bg-line my-1.5 mx-2" />
-
-                      <button
-                        type="button"
-                        onClick={handleLogout}
-                        className="menu-item-float w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-rose-600 hover:bg-rose-50 rounded-xl"
-                      >
-                        <LogOut size={17} />
-                        退出登录
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowAuthModal(true)}
-                  className="h-10 px-4 rounded-full bg-surface hover:bg-sand border border-line flex items-center gap-2 text-sm font-medium text-ink transition-colors"
-                >
-                  <User size={16} />
-                  <span>登录</span>
-                </button>
-              )}
-
-              {/* Primary Publish CTA */}
-              <Link to="/publish">
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="h-10 flex items-center gap-1.5 bg-accent-500 hover:bg-accent-600 text-white px-5 rounded-full text-sm font-semibold shadow-sm transition-colors"
-                >
-                  <Plus size={16} strokeWidth={2.5} />
-                  <span>发布闲置</span>
-                </motion.button>
-              </Link>
-            </div>
-
-            {/* Mobile right icons */}
-            <div className="flex items-center gap-2 md:hidden">
-              <div className="relative">
-                <button
-                  type="button"
-                  aria-label="消息通知"
-                  className="w-9 h-9 flex items-center justify-center text-ink-secondary hover:bg-sand rounded-full transition-colors relative"
-                  onClick={() => {
-                    const next = !showMobileNotifications;
-                    setShowMobileNotifications(next);
-                    if (next && unreadCount > 0) {
-                      void markAllNotificationsRead();
-                    }
-                  }}
-                >
-                  <Bell size={19} />
-                  {isLoggedIn && unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 bg-accent-500 text-white text-[10px] leading-[16px] rounded-full border-2 border-canvas flex items-center justify-center">
-                      {unreadCount > 99 ? '99+' : unreadCount}
-                    </span>
-                  )}
-                </button>
-
-                {isLoggedIn && showMobileNotifications && (
-                  <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-surface rounded-2xl shadow-popover border border-line overflow-hidden z-50">
-                    <div className="px-4 py-3 flex items-center justify-between border-b border-line bg-canvas/60">
-                      <span className="text-sm font-semibold text-ink">消息通知</span>
-                      {unreadCount > 0 && (
-                        <span className="text-xs text-accent-600 bg-accent-50 px-2 py-0.5 rounded-full">
-                          {unreadCount} 条未读
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="max-h-80 overflow-y-auto divide-y divide-line/60">
-                      {notifications.length === 0 ? (
-                        <div className="px-4 py-6 text-xs text-ink-muted text-center">
-                          暂无新消息
-                        </div>
-                      ) : (
-                        notifications.map((n) => (
-                          <button
-                            key={n.id}
-                            type="button"
-                            onClick={() => {
-                              navigate(`/chat?sessionId=${n.sessionId}`);
-                              setShowMobileNotifications(false);
-                            }}
-                            className="w-full px-4 py-3 flex items-start gap-3 hover:bg-canvas text-left"
-                          >
-                            <div className="w-9 h-9 rounded-full bg-sand overflow-hidden flex items-center justify-center text-xs font-medium text-ink-secondary shrink-0">
-                              {n.avatarUrl ? (
-                                <img
-                                  src={n.avatarUrl}
-                                  alt={n.fromName}
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                n.fromName?.[0] || '聊'
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between mb-0.5">
-                                <span className="text-sm font-medium text-ink truncate">
-                                  {n.fromName}
-                                </span>
-                                <span className="text-[11px] text-ink-muted ml-2 whitespace-nowrap">
-                                  {n.time}
-                                </span>
-                              </div>
-                              <p className="text-xs text-ink-secondary truncate">{n.preview}</p>
-                            </div>
-                            {n.unreadCount > 0 && (
-                              <span className="mt-1.5 w-2 h-2 rounded-full bg-accent-500" />
-                            )}
-                          </button>
-                        ))
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      className="w-full px-4 py-2.5 border-t border-line text-xs font-medium text-ink hover:bg-canvas text-center"
-                      onClick={() => {
-                        navigate('/chat');
-                        setShowMobileNotifications(false);
-                      }}
-                    >
-                      查看全部消息
-                    </button>
-                  </div>
-                )}
-              </div>
-
+        <div className="nav-row">
+          <Link className="wordmark" to="/" aria-label="UniMart">
+            <BrandLogo size={38} />
+            <span>
+              Uni<b>Mart</b>
+            </span>
+          </Link>
+          <div className="nav-tabs">
+            <Link to="/" aria-current={home ? 'page' : undefined}>
+              首页
+            </Link>
+            <Link to="/market" aria-current={market ? 'page' : undefined}>
+              逛集市
+            </Link>
+          </div>
+          {!hasLocalSearch && <div className="nav-desktop-search">{search}</div>}
+          <div className="nav-actions">
+            {!hasLocalSearch && (
               <button
                 type="button"
-                aria-label="打开菜单"
-                onClick={() => {
-                  setIsMobileMenuOpen(!isMobileMenuOpen);
-                  setShowMobileNotifications(false);
-                }}
-                className="w-9 h-9 flex items-center justify-center text-ink rounded-full hover:bg-sand transition-colors"
+                className="nav-compact round-action"
+                aria-label="搜索"
+                aria-expanded={panel === 'search'}
+                onClick={() => setPanel(panel === 'search' ? null : 'search')}
               >
-                {isMobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+                <Search size={20} />
               </button>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      <AuthModal
-        isOpen={showAuthModal}
-        onClose={() => setShowAuthModal(false)}
-        onLoginSuccess={handleLoginSuccess}
-      />
-
-      <AnimatePresence>
-        {isMobileMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            className="fixed inset-0 top-[64px] z-40 bg-canvas/95 backdrop-blur-xl md:hidden p-5 overflow-y-auto border-t border-line"
-          >
-            <div className="flex flex-col gap-4 max-w-md mx-auto">
-              <div className="relative">
-                <Search
-                  size={16}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
-                />
-                <input
-                  type="text"
-                  placeholder="搜索教材、数码、生活好物..."
-                  value={searchKeyword}
-                  onChange={(e) => setSearchKeyword(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      handleSearchSubmit();
-                      setIsMobileMenuOpen(false);
-                    }
-                  }}
-                  className="w-full pl-10 pr-4 py-3 rounded-2xl bg-surface border border-line focus:border-ink outline-none text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <Link
-                  to="/market"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="py-3 text-center rounded-2xl bg-surface border border-line text-sm font-medium text-ink"
+            )}
+            <button
+              type="button"
+              aria-label="消息通知"
+              aria-expanded={panel === 'messages'}
+              className="round-action relative"
+              onClick={() =>
+                authed ? setPanel(panel === 'messages' ? null : 'messages') : needLogin()
+              }
+            >
+              <Bell size={20} />
+              {total > 0 && <span className="count-dot">{total > 99 ? '99+' : total}</span>}
+            </button>
+            <div
+              className="nav-user"
+              onMouseEnter={() => {
+                if (authed && window.matchMedia?.('(hover:hover)').matches) setPanel('account');
+              }}
+              onMouseLeave={() => {
+                if (window.matchMedia?.('(hover:hover)').matches)
+                  setPanel((v) => (v === 'account' ? null : v));
+              }}
+            >
+              {authed ? (
+                <button
+                  className="nav-avatar"
+                  aria-label="账户菜单"
+                  aria-expanded={panel === 'account'}
+                  type="button"
+                  onClick={() => setPanel('account')}
                 >
-                  逛集市
-                </Link>
-                <Link
-                  to="/publish"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="py-3 text-center rounded-2xl bg-accent-500 text-white text-sm font-semibold"
-                >
-                  发布闲置
-                </Link>
-              </div>
-
-              <div className="bg-surface border border-line rounded-2xl p-2 flex flex-col gap-1">
-                {isLoggedIn ? (
-                  <>
-                    <Link
-                      to={`/user/${currentUser?.id}`}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm font-semibold text-ink"
-                    >
-                      <div className="w-8 h-8 rounded-full bg-sand overflow-hidden border border-line">
-                        <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                  <img src={avatar} alt="" onError={handleAvatarError} />
+                  <ChevronDown size={15} />
+                </button>
+              ) : (
+                <button className="action nav-signin" onClick={needLogin} type="button">
+                  登录
+                </button>
+              )}
+              {authed && (
+                <div className="account-flyout" hidden={panel !== 'account'}>
+                  <div className="nav-pop">
+                    <div className="flex items-center gap-3 border-b border-line p-3 mb-1">
+                      <img
+                        src={avatar}
+                        onError={handleAvatarError}
+                        alt=""
+                        className="size-11 rounded-full object-cover"
+                      />
+                      <div className="min-w-0">
+                        <strong className="block truncate">{display}</strong>
+                        <span className="text-xs text-ink-muted">
+                          {user.profile?.campus || '校园集市'}
+                        </span>
                       </div>
-                      {currentUserDisplayName}
-                    </Link>
-                    <Link
-                      to="/my-products"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm text-ink-secondary"
-                    >
-                      <Package size={18} /> 我的发布
-                    </Link>
-                    <Link
-                      to="/my-orders"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm text-ink-secondary"
-                    >
-                      <ShoppingBag size={18} /> 我的订单
-                    </Link>
-                    <Link
-                      to="/my-favorites"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm text-ink-secondary"
-                    >
-                      <Heart size={18} /> 我的收藏
-                    </Link>
-                    {currentUser?.role === 'ADMIN' && (
-                      <Link
-                        to="/admin"
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="p-3 hover:bg-campus-50 rounded-xl flex items-center gap-3 text-sm text-campus-600 font-medium"
-                      >
-                        <Shield size={18} /> 管理后台
+                    </div>
+                    {account.map(({ to, name, icon: Icon }) => (
+                      <Link key={to} to={to} onClick={() => setPanel(null)}>
+                        <Icon size={17} />
+                        {name}
+                        <ChevronRight size={14} className="ml-auto" />
                       </Link>
-                    )}
+                    ))}
                     <button
                       type="button"
-                      onClick={handleLogout}
-                      className="p-3 hover:bg-rose-50 text-rose-600 rounded-xl flex items-center gap-3 text-sm text-left font-medium"
+                      className="logout"
+                      onClick={async () => {
+                        setPanel(null);
+                        await logout();
+                        navigate('/');
+                      }}
                     >
-                      <LogOut size={18} /> 退出登录
+                      <LogOut size={17} />
+                      退出登录
                     </button>
-                  </>
-                ) : (
+                  </div>
+                </div>
+              )}
+            </div>
+            <Link to="/publish" className="action primary nav-post">
+              <Plus size={18} strokeWidth={2.5} />
+              发布闲置
+            </Link>
+            <button
+              className="nav-compact round-action"
+              aria-label={panel === 'mobile' ? '收起菜单' : '打开菜单'}
+              type="button"
+              aria-expanded={panel === 'mobile'}
+              onClick={() => setPanel(panel === 'mobile' ? null : 'mobile')}
+            >
+              {panel === 'mobile' ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
+          {panel === 'search' && <div className="mobile-finder">{search}</div>}
+          {panel === 'mobile' && (
+            <div className="nav-pop mobile-menu">
+              <Link to="/" onClick={() => setPanel(null)}>
+                <Home size={17} />
+                首页
+              </Link>
+              <Link to="/market">
+                <Store size={17} />
+                逛集市
+              </Link>
+              <Link to="/publish">
+                <Plus size={17} />
+                发布闲置
+              </Link>
+              {authed ? (
+                <>
+                  {account.map(({ to, name, icon: Icon }) => (
+                    <Link key={to} to={to} onClick={() => setPanel(null)}>
+                      <Icon size={17} />
+                      {name}
+                    </Link>
+                  ))}
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowAuthModal(true);
-                      setIsMobileMenuOpen(false);
+                    className="logout"
+                    onClick={async () => {
+                      setPanel(null);
+                      await logout();
+                      navigate('/');
                     }}
-                    className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm font-medium text-ink text-left"
                   >
-                    <User size={18} /> 登录 / 注册
+                    <LogOut size={17} />
+                    退出登录
+                  </button>
+                </>
+              ) : (
+                <button onClick={needLogin}>
+                  <CircleUserRound size={18} />
+                  登录 / 注册
+                </button>
+              )}
+            </div>
+          )}
+          {panel === 'messages' && (
+            <div className="nav-pop messages-pop">
+              <div className="flex items-center justify-between px-3 py-2">
+                <strong>消息通知</strong>
+                {total > 0 && (
+                  <button className="text-action" onClick={readAll}>
+                    全部已读
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    navigate('/chat');
-                  }}
-                  className="p-3 hover:bg-canvas rounded-xl flex items-center gap-3 text-sm text-ink-secondary text-left"
-                >
-                  <Bell size={18} /> 消息通知
-                </button>
               </div>
+              {failed ? (
+                <button type="button" onClick={() => setReload((x) => x + 1)}>
+                  消息加载失败，点此重试
+                </button>
+              ) : sessions.length === 0 ? (
+                <p className="py-7 text-center text-sm text-ink-muted">暂时没有消息</p>
+              ) : (
+                sessions.slice(0, 5).map((s) => (
+                  <Link to={`/chat?sessionId=${s.id}`} key={s.id} onClick={() => setPanel(null)}>
+                    <img
+                      src={getDisplayAvatar({ avatar: s.partnerAvatar }, s.partnerId)}
+                      onError={handleAvatarError}
+                      alt=""
+                      className="size-10 rounded-full object-cover"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <b className="block truncate">{s.partnerName || '同学'}</b>
+                      <span className="block truncate text-xs text-ink-muted">
+                        {s.lastMessage?.type === 'SYSTEM'
+                          ? '订单动态'
+                          : s.lastMessage?.type === 'IMAGE'
+                            ? '[图片]'
+                            : s.lastMessage?.content || s.productTitle || '暂无聊天记录'}
+                      </span>
+                    </span>
+                    <span className="text-xs text-ink-muted">
+                      {relativeTime(s.lastTime)}
+                      {s.unreadCount ? (
+                        <b className="ml-1 text-accent-600">{s.unreadCount}</b>
+                      ) : null}
+                    </span>
+                  </Link>
+                ))
+              )}
+              <Link
+                to="/chat"
+                className="justify-center text-accent-600"
+                onClick={() => setPanel(null)}
+              >
+                查看全部消息
+                <ChevronRight size={16} />
+              </Link>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          )}
+        </div>
+      </nav>
+      <div id="page-body" tabIndex={-1} className="outline-none" />
+      {mobileNav && (
+        <nav className="mobile-dock" aria-label="常用入口">
+          <Link to="/" aria-current={home ? 'page' : undefined}>
+            <Home />
+            首页
+          </Link>
+          <Link to="/market" aria-current={market ? 'page' : undefined}>
+            <Store />
+            集市
+          </Link>
+          <Link to="/publish">
+            <Plus className="dock-plus" />
+            发布
+          </Link>
+          <Link to="/chat">
+            <MessageCircle />
+            消息
+          </Link>
+          <Link to={mine} aria-current={!home && !market ? 'page' : undefined}>
+            <CircleUserRound />
+            我的
+          </Link>
+        </nav>
+      )}
+      <AuthModal
+        isOpen={login}
+        onClose={() => setLogin(false)}
+        onLoginSuccess={() => setLogin(false)}
+      />
     </>
   );
-};
-
-export default Navbar;
+}

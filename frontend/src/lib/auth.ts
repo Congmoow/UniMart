@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AccessTokenResponse, ApiResponse, User } from '@unimart/shared';
 import request, { configureHttpClientAuth } from './http';
+import { clearPrivateQueryCache } from './queryClient';
 
 export const AUTH_CHANGE_EVENT = 'auth:changed';
 
@@ -21,6 +22,7 @@ const sessionListeners = new Set<SessionListener>();
 
 let accessToken: string | null = null;
 let restoreSessionPromise: Promise<User | null> | null = null;
+let authMutationVersion = 0;
 let authSessionState: AuthSessionState =
   typeof window === 'undefined'
     ? { status: 'unauthenticated', user: null }
@@ -37,6 +39,10 @@ function setSessionState(nextState: AuthSessionState): void {
 
 export function getAccessToken(): string | null {
   return accessToken;
+}
+
+export function getAuthMutationVersion(): number {
+  return authMutationVersion;
 }
 
 function clearLegacyStoredAuthData(): void {
@@ -60,7 +66,7 @@ function setAccessToken(token: string | null): void {
   }
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+async function refreshAccessToken(expectedVersion = authMutationVersion): Promise<string | null> {
   try {
     const payload = await request.post<ApiResponse<AccessTokenResponse>>(
       AUTH_REFRESH_ENDPOINT,
@@ -72,6 +78,10 @@ async function refreshAccessToken(): Promise<string | null> {
       },
     );
 
+    if (expectedVersion !== authMutationVersion) {
+      return getAccessToken();
+    }
+
     if (!payload.success || !payload.data?.token) {
       setAccessToken(null);
       return null;
@@ -80,6 +90,9 @@ async function refreshAccessToken(): Promise<string | null> {
     setAccessToken(payload.data.token);
     return payload.data.token;
   } catch {
+    if (expectedVersion !== authMutationVersion) {
+      return getAccessToken();
+    }
     setAccessToken(null);
     return null;
   }
@@ -129,11 +142,15 @@ export async function restoreAuthSession(): Promise<User | null> {
     return restoreSessionPromise;
   }
 
+  const restoreVersion = authMutationVersion;
   setSessionState({ status: 'loading', user: null });
 
   restoreSessionPromise = (async () => {
     if (!getAccessToken()) {
-      const refreshedAccessToken = await refreshAccessToken();
+      const refreshedAccessToken = await refreshAccessToken(restoreVersion);
+      if (restoreVersion !== authMutationVersion) {
+        return getAuthSessionState().user;
+      }
       if (!refreshedAccessToken) {
         clearAuthState('invalid-session');
         return null;
@@ -141,6 +158,9 @@ export async function restoreAuthSession(): Promise<User | null> {
     }
 
     const user = await fetchCurrentSessionUser().catch(() => null);
+    if (restoreVersion !== authMutationVersion) {
+      return getAuthSessionState().user;
+    }
     if (!user) {
       clearAuthState('invalid-session');
       return null;
@@ -156,12 +176,16 @@ export async function restoreAuthSession(): Promise<User | null> {
 }
 
 export function clearAuthState(reason = 'logout'): void {
+  authMutationVersion += 1;
+  clearPrivateQueryCache();
   setAccessToken(null);
   setSessionState({ status: 'unauthenticated', user: null });
   dispatchAuthChanged(reason);
 }
 
 export function setAuthSession(token: string, user: User): void {
+  authMutationVersion += 1;
+  clearPrivateQueryCache();
   setAccessToken(token);
   setSessionState({
     status: 'authenticated',
@@ -217,6 +241,7 @@ export async function logout(): Promise<void> {
 
 configureHttpClientAuth({
   getAccessToken,
+  getAuthVersion: getAuthMutationVersion,
   refreshAccessToken,
   onUnauthorized: () => {
     clearAuthState('unauthorized');

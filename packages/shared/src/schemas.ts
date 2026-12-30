@@ -57,12 +57,7 @@ export const updateProductSchema = z.object({
 });
 
 export const updateProductStatusSchema = z.object({
-  status: z.enum([
-    ProductStatus.ON_SALE,
-    ProductStatus.RESERVED,
-    ProductStatus.SOLD,
-    ProductStatus.DELETED,
-  ]),
+  status: z.enum([ProductStatus.ON_SALE, ProductStatus.SOLD]),
 });
 
 export const createOrderSchema = z.object({
@@ -76,6 +71,8 @@ export const createOrderSchema = z.object({
 export const myOrdersQuerySchema = z.object({
   role: z.enum(['BUY', 'SELL']).optional(),
   status: z.enum(['ALL', 'PENDING', 'SHIPPED', 'COMPLETED', 'CANCELLED']).optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
 });
 
 export const userIdParamSchema = z.object({
@@ -84,6 +81,8 @@ export const userIdParamSchema = z.object({
 
 export const userProductsQuerySchema = z.object({
   status: z.enum(['ALL', 'ON_SALE', 'SOLD']).optional(),
+  limit: z.coerce.number().int().positive().max(200).optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
 });
 
 export const updateProfileSchema = z.object({

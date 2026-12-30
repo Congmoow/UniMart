@@ -2,26 +2,31 @@ import axios, { AxiosError, AxiosRequestConfig, InternalAxiosRequestConfig } fro
 
 type UnauthorizedHandler = (error: AxiosError) => void | Promise<void>;
 type AccessTokenGetter = () => string | null;
-type AccessTokenRefresher = () => Promise<string | null>;
+type AuthVersionGetter = () => number;
+type AccessTokenRefresher = (requestVersion?: number) => Promise<string | null>;
 
 export interface HttpRequestConfig<D = unknown> extends AxiosRequestConfig<D> {
   skipAuthFailureHandler?: boolean;
   skipAuthToken?: boolean;
   skipAuthRefresh?: boolean;
   _retry?: boolean;
+  _authVersion?: number;
 }
 
 interface HttpClientAuthBridge {
   getAccessToken: AccessTokenGetter;
+  getAuthVersion: AuthVersionGetter;
   refreshAccessToken: AccessTokenRefresher;
   onUnauthorized: UnauthorizedHandler;
 }
 
 const defaultAccessTokenGetter: AccessTokenGetter = () => null;
+const defaultAuthVersionGetter: AuthVersionGetter = () => 0;
 
-let refreshAccessTokenPromise: Promise<string | null> | null = null;
+const refreshAccessTokenPromises = new Map<number, Promise<string | null>>();
 let httpClientAuthBridge: HttpClientAuthBridge = {
   getAccessToken: defaultAccessTokenGetter,
+  getAuthVersion: defaultAuthVersionGetter,
   refreshAccessToken: async () => null,
   onUnauthorized: async () => undefined,
 };
@@ -61,19 +66,23 @@ function resolveAccessToken(): string | null {
   return httpClientAuthBridge.getAccessToken();
 }
 
-async function refreshAccessTokenOnce(): Promise<string | null> {
-  if (refreshAccessTokenPromise) {
-    return refreshAccessTokenPromise;
+async function refreshAccessTokenOnce(requestVersion: number): Promise<string | null> {
+  const inFlight = refreshAccessTokenPromises.get(requestVersion);
+  if (inFlight) {
+    return inFlight;
   }
 
-  refreshAccessTokenPromise = httpClientAuthBridge
-    .refreshAccessToken()
+  const refreshPromise = httpClientAuthBridge
+    .refreshAccessToken(requestVersion)
     .catch(() => null)
     .finally(() => {
-      refreshAccessTokenPromise = null;
+      if (refreshAccessTokenPromises.get(requestVersion) === refreshPromise) {
+        refreshAccessTokenPromises.delete(requestVersion);
+      }
     });
 
-  return refreshAccessTokenPromise;
+  refreshAccessTokenPromises.set(requestVersion, refreshPromise);
+  return refreshPromise;
 }
 
 async function retryRequest<T = unknown>(config: HttpRequestConfig): Promise<T> {
@@ -84,6 +93,7 @@ instance.interceptors.request.use(
   (config: InternalHttpRequestConfig) => {
     config.withCredentials = config.withCredentials ?? true;
     config.headers = config.headers ?? {};
+    config._authVersion = config._authVersion ?? httpClientAuthBridge.getAuthVersion();
     const headers = config.headers as Record<string, string> & {
       get?: (name: string) => string | undefined;
     };
@@ -128,13 +138,21 @@ instance.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    const requestVersion = config._authVersion ?? httpClientAuthBridge.getAuthVersion();
+    if (requestVersion !== httpClientAuthBridge.getAuthVersion()) {
+      return Promise.reject(error);
+    }
+
     if (config._retry) {
       await httpClientAuthBridge.onUnauthorized(error);
       return Promise.reject(error);
     }
 
     if (!config.skipAuthRefresh && !isRefreshRequest(config)) {
-      const refreshedAccessToken = await refreshAccessTokenOnce();
+      const refreshedAccessToken = await refreshAccessTokenOnce(requestVersion);
+      if (requestVersion !== httpClientAuthBridge.getAuthVersion()) {
+        return Promise.reject(error);
+      }
       if (refreshedAccessToken) {
         const retryConfig: HttpRequestConfig = {
           ...config,
@@ -182,6 +200,7 @@ export function configureHttpClientAuth(
 ): void {
   httpClientAuthBridge = {
     getAccessToken: bridge.getAccessToken,
+    getAuthVersion: bridge.getAuthVersion ?? httpClientAuthBridge.getAuthVersion,
     refreshAccessToken: bridge.refreshAccessToken,
     onUnauthorized: bridge.onUnauthorized ?? httpClientAuthBridge.onUnauthorized,
   };

@@ -145,6 +145,41 @@ describe('http client auth handling', () => {
     expect(requestSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('rejects a 401 from the previous auth generation without retrying as the new user', async () => {
+    let authVersion = 1;
+    let resolveRefresh: ((value: string | null) => void) | null = null;
+    const refreshAccessToken = vi.fn().mockImplementation(
+      () =>
+        new Promise<string | null>((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    const onUnauthorized = vi.fn();
+    const { configureHttpClientAuth, default: request } = await import('../http');
+
+    configureHttpClientAuth({
+      getAccessToken: () => 'new-token',
+      getAuthVersion: () => authVersion,
+      refreshAccessToken,
+      onUnauthorized,
+    });
+
+    const requestSpy = vi.spyOn(request, 'request').mockResolvedValue({ success: true });
+    const responseRejected = (request.interceptors.response as any).handlers[0].rejected;
+    const pending = responseRejected({
+      response: { status: 401 },
+      config: { url: '/orders/me', headers: {}, _authVersion: 1 },
+      message: 'old session unauthorized',
+    });
+
+    authVersion = 2;
+    resolveRefresh!('new-token');
+
+    await expect(pending).rejects.toMatchObject({ response: { status: 401 } });
+    expect(requestSpy).not.toHaveBeenCalled();
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('returns the response payload instead of the raw AxiosResponse object', async () => {
     const payload = {
       success: true,

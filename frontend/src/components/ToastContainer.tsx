@@ -16,7 +16,7 @@ interface ToastContainerProps {
 
 const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onRemove }) => {
   return (
-    <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-3">
+    <div className="fixed top-4 right-4 z-[9999] flex flex-col items-end gap-3 w-[min(360px,calc(100vw-2rem))] empty:hidden">
       <AnimatePresence>
         {toasts.map((toast) => (
           <Toast

@@ -22,7 +22,7 @@
 </p>
 
 <p>
-  <a href="#-product--observability-showcase">Showcase</a> ·
+  <a href="#-product-gallery">Showcase</a> ·
   <a href="#-system-architecture">Architecture</a> ·
   <a href="#-core-engineering-flows">Key Flows</a> ·
   <a href="#-engineering-highlights">Highlights</a> ·
@@ -33,7 +33,9 @@
 
 <br />
 
-<img src="docs/images/HomePage.png" alt="UniMart Home Page" width="100%" />
+<a href="docs/images/HomePage.webp"><img src="docs/images/HomePage.webp" alt="Campus Corner search, six illustrated categories and the latest listings" width="100%" /></a>
+
+<p>Screenshots feature fictional accounts, sample listings and generated product photos. <a href="design-qa.md">View the design checks</a></p>
 
 </div>
 
@@ -52,105 +54,231 @@
 
 ---
 
-## 📸 Product & Observability Showcase
+<a name="-product--observability-showcase"></a>
 
-### 1. Account & Discovery
+## 📸 Product gallery
 
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/LoginPage.png" alt="UniMart Login & Register" />
-      <p align="center"><strong>Login &amp; Register</strong> — Split-screen campus auth with runtime Zod validation, Storyset illustration, and dual-token refresh (in-memory JWT + <code>httpOnly</code> cookie)</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/ProductList.png" alt="UniMart Marketplace" />
-      <p align="center"><strong>Faceted Marketplace</strong> — Flush-illustrated filter bar, category &amp; price-range controls, pagination, and AVIF/WebP image content negotiation</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/SearchResultsPage.png" alt="UniMart Search Results" />
-      <p align="center"><strong>Meilisearch Results &amp; Facets</strong> — Typo-tolerant search, instant suggestions, and dynamic category/campus facet counts</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/ProductDetailPage.png" alt="UniMart Product Detail" />
-      <p align="center"><strong>Product Detail</strong> — Interactive thumbnail gallery &amp; link sharing, TanStack Query detail cache, view tracking, favorites, seller card, and direct checkout / chat</p>
-    </td>
-  </tr>
-</table>
+[Mobile](#mobile) · [Browse](#browsing-and-favorites) · [Sell](#selling) · [Trade](#chat-and-orders) · [Account](#account-and-profile) · [Admin](#admin-console) · [Monitoring](#service-monitoring)
 
-### 2. Publish, Realtime Chat & Checkout
+Select a screenshot to open it at full size. Expand each group for more screens.
 
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/PublishPage.png" alt="UniMart Publish Flow" />
-      <p align="center"><strong>Publish Listing</strong> — Quick-sell title prefill, runtime Zod validation, presigned MinIO direct PUT, magic-byte inspection, and async compression</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/ChatPage.png" alt="UniMart Realtime Chat" />
-      <p align="center"><strong>Realtime WebSocket Chat</strong> — Single-use Redis WS ticket, responsive thread/chat pane, live connection indicator, recall window, and order status notices</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/CheckoutPage.png" alt="UniMart Checkout" />
-      <p align="center"><strong>Order Confirmation</strong> — Pickup/delivery options, Zod contact validation, safety prompt, and row-locked order creation</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/OrderSuccessPage.png" alt="UniMart Order Success" />
-      <p align="center"><strong>Order Placed</strong> — Instant order summary with direct jump to seller chat or order tracking</p>
-    </td>
-  </tr>
-</table>
+### Mobile
 
-### 3. Order Tracking & Personal Center
-
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/OrderDetailPage.png" alt="UniMart Order Detail" />
-      <p align="center"><strong>Order Detail &amp; Progress</strong> — Visual state machine stepper (<code>PENDING → SHIPPED → COMPLETED</code>), status Lottie cues, receipt confirmation &amp; dispute feedback</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/MyOrdersPage.png" alt="UniMart My Orders" />
-      <p align="center"><strong>My Orders (Buy / Sell)</strong> — Role &amp; status filtering with pre-hydrated SQL queries (zero N+1) and TanStack Query cache sync</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/MyFavoritesPage.png" alt="UniMart My Favorites" />
-      <p align="center"><strong>My Favorites</strong> — Saved listings grid with optimistic removal and cross-page cache invalidation</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/MyProductsPage.png" alt="UniMart My Products" />
-      <p align="center"><strong>My Listings</strong> — Seller inventory dashboard with inline Zod edit modal, status toggle, sold watermark, and custom confirm dialog</p>
-    </td>
-  </tr>
-</table>
-
-### 4. Public Profile & Admin Console
-
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/UserProfilePage.png" alt="UniMart User Profile" />
-      <p align="center"><strong>Public User Profile</strong> — Campus/major/grade profile, credit score, on-sale vs. sold tabs, stable own-profile editing, and one-click seller contact</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/BackgroundManagement.png" alt="UniMart Admin Console" />
-      <p align="center"><strong>Modular Admin Console</strong> — Clean light workspace with role-guarded Recharts analytics, user ban revocation, and product/order/category tabs</p>
-    </td>
-  </tr>
-</table>
-
-### 5. Live 12-Panel Observability Dashboard (Prometheus + Grafana + Tempo + Loki)
+Home, marketplace, orders and chat.
 
 <p align="center">
-  <img src="docs/images/GrafanaObservability.png" alt="UniMart 12-Panel Grafana Observability Dashboard" />
+  <a href="docs/images/campus/mobile-home.webp"><picture><source media="(max-width: 640px)" srcset="docs/images/campus/mobile-home.webp" width="48%" /><img src="docs/images/campus/mobile-home.webp" alt="Mobile home with search and categories" width="23%" /></picture></a>
+  <a href="docs/images/campus/mobile-market.webp"><picture><source media="(max-width: 640px)" srcset="docs/images/campus/mobile-market.webp" width="48%" /><img src="docs/images/campus/mobile-market.webp" alt="Two-column mobile marketplace with filters" width="23%" /></picture></a>
+  <a href="docs/images/campus/mobile-orders.webp"><picture><source media="(max-width: 640px)" srcset="docs/images/campus/mobile-orders.webp" width="48%" /><img src="docs/images/campus/mobile-orders.webp" alt="Mobile order list with handoff actions" width="23%" /></picture></a>
+  <a href="docs/images/campus/mobile-chat.webp"><picture><source media="(max-width: 640px)" srcset="docs/images/campus/mobile-chat.webp" width="48%" /><img src="docs/images/campus/mobile-chat.webp" alt="Mobile chat with listing details and an order update" width="23%" /></picture></a>
 </p>
 
-> Provisioned automatically via `observability/grafana/provisioning/` scraping **4 live targets** (`unimart-api:8080`, `unimart-realtime:8081`, `unimart-image-worker:8082`, `unimart-search-sync:8083`): HTTP QPS, 5xx ratio, P50/P95/P99 latency histograms with low-cardinality chi route labels, PostgreSQL `pgxpool` connection stats, WebSocket security/revocation counters, worker PEL recovery & bytes saved, incremental search-sync runs, and Go runtime goroutines.
+### Browsing and favorites
+
+Filter by campus and price, then check photos, condition and seller details. Saved items show when a listing has sold.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Marketplace</strong><br />
+      <a href="docs/images/ProductList.webp"><img src="docs/images/ProductList.webp" alt="Browse listings by category, campus and price" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Listing details</strong><br />
+      <a href="docs/images/ProductDetailPage.webp"><img src="docs/images/ProductDetailPage.webp" alt="Camera photo, asking price, seller and buying options" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>View search results and saved items</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Search results</strong><br />
+      <a href="docs/images/SearchResultsPage.png"><img src="docs/images/SearchResultsPage.png" alt="Four listings returned for a graduation sale search" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Saved items</strong><br />
+      <a href="docs/images/MyFavoritesPage.png"><img src="docs/images/MyFavoritesPage.png" alt="Saved listings filtered by availability, with sold items marked" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+### Selling
+
+Preview a listing while adding photos and setting a price. After publishing, filter by status, edit the listing or put it back on sale.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Listing preview</strong><br />
+      <a href="docs/images/PublishPage.png"><img src="docs/images/PublishPage.png" alt="A textbook listing with cover photo, description, price and live preview" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>My listings</strong><br />
+      <a href="docs/images/MyProductsPage.png"><img src="docs/images/MyProductsPage.png" alt="Manage available, reserved and sold listings" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>View the listing editor and seller profile</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Edit a listing</strong><br />
+      <a href="docs/images/campus/edit-product.webp"><img src="docs/images/campus/edit-product.webp" alt="Update a listing’s photos, title and price" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Seller profile</strong><br />
+      <a href="docs/images/campus/seller.webp"><img src="docs/images/campus/seller.webp" alt="Seller bio, active listings and contact button" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+### Chat and orders
+
+Agree on a meeting time and place in chat. Each order shows the next action for the buyer or seller.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Conversations</strong><br />
+      <a href="docs/images/ChatPage.png"><img src="docs/images/ChatPage.png" alt="Agree on a handoff in chat with the listing and order notice in view" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>My orders</strong><br />
+      <a href="docs/images/MyOrdersPage.png"><img src="docs/images/MyOrdersPage.png" alt="Buyer and seller views, order status and receipt confirmation" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>Follow an order from checkout to receipt confirmation</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Checkout</strong><br />
+      <a href="docs/images/CheckoutPage.png"><img src="docs/images/CheckoutPage.png" alt="Contact details, handoff method and amount due in person" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Order receipt</strong><br />
+      <a href="docs/images/OrderSuccessPage.png"><img src="docs/images/OrderSuccessPage.png" alt="Check the order number, item and amount before contacting the seller" width="100%" /></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Order details</strong><br />
+      <a href="docs/images/OrderDetailPage.png"><img src="docs/images/OrderDetailPage.png" alt="Order progress, meeting point and issue reporting" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Confirm receipt</strong><br />
+      <a href="docs/images/campus/receive.webp"><img src="docs/images/campus/receive.webp" alt="Review the item and price before confirming receipt" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+### Account and profile
+
+Sign in with a student ID or phone number. The profile links to listings, orders, saved items and conversations.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Sign in</strong><br />
+      <a href="docs/images/LoginPage.png"><img src="docs/images/LoginPage.png" alt="Sign in with a student ID or phone number" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>My profile</strong><br />
+      <a href="docs/images/UserProfilePage.png"><img src="docs/images/UserProfilePage.png" alt="Personal profile with campus, listings, orders, favorites and chat" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>View registration and profile editing</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Create an account</strong><br />
+      <a href="docs/images/campus/register.webp"><img src="docs/images/campus/register.webp" alt="Registration form with student ID and password" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Edit profile</strong><br />
+      <a href="docs/images/campus/edit-profile.webp"><img src="docs/images/campus/edit-profile.webp" alt="Edit the profile picture, bio and campus" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+### Admin console
+
+The dashboard tracks accounts, listings and orders. Search by order number to find both the transaction and its reports.
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Dashboard</strong><br />
+      <a href="docs/images/BackgroundManagement.png"><img src="docs/images/BackgroundManagement.png" alt="Accounts, listings, orders and seven-day order value" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Orders</strong><br />
+      <a href="docs/images/campus/admin-orders.webp"><img src="docs/images/campus/admin-orders.webp" alt="Find orders and reports by order number" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>View users, listings, categories and order reports</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Users</strong><br />
+      <a href="docs/images/campus/admin-users.webp"><img src="docs/images/campus/admin-users.webp" alt="Search by student ID with phone numbers masked by default" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Listings</strong><br />
+      <a href="docs/images/campus/admin-products.webp"><img src="docs/images/campus/admin-products.webp" alt="Review listing images and trading status" width="100%" /></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>Categories</strong><br />
+      <a href="docs/images/campus/admin-categories.webp"><img src="docs/images/campus/admin-categories.webp" alt="Manage categories and review the item count for each" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>Order reports</strong><br />
+      <a href="docs/images/campus/feedback.webp"><img src="docs/images/campus/feedback.webp" alt="Review the reporter, time and issue for a specific order" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+[Mobile dialogs, empty views and retries](docs/images/campus/states.webp) · [Page not found](docs/images/campus/not-found.webp)
+
+### Service monitoring
+
+Twelve Grafana panels cover the API, realtime messaging, image processing and search synchronization services.
+
+<p align="center">
+  <a href="docs/images/GrafanaObservability.png"><img src="docs/images/GrafanaObservability.png" alt="Grafana dashboard for UniMart services" width="100%" /></a>
+</p>
+
+The [Grafana provisioning files](observability/grafana/provisioning/) configure panels for HTTP traffic, errors and P50/P95/P99 latency, the PostgreSQL pool, WebSocket authentication, the image queue and search sync.
 
 ---
 
@@ -331,7 +459,7 @@ sequenceDiagram
       Worker->>MinIO: Upload optimized + .avif + .webp
       Worker->>Redis: XACK
     else Exceeds max retries (3)
-      Worker->>Redis: XADD dead-letter stream + XACK
+      Worker->>Redis: Write dead-letter record, then XACK
     end
   end
 ```
@@ -340,14 +468,14 @@ sequenceDiagram
 
 ## 💡 Engineering Highlights
 
-| Area                                 | Problem Addressed                                                                                                         | Implemented Solution & Outcome                                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Shared Go `pkg/` + `go.work`**     | Telemetry, JWT auth, and MinIO clients duplicated across 3 Go services                                                    | Extracted shared `pkg/` module (`auth`, `metrics`, `objectstore`, `telemetry`) via `go.work` and local `replace` directives; removed 11 duplicate files while keeping isolated Docker builds (`GOWORK=off`)                                                                                                                                                              |
-| **Domain Store & Service Split**     | 48-method `store.Store` God interface and cross-domain logic in HTTP handlers                                             | Split `store.Store` into 7 focused domain interfaces (`AuthStore`, `ProductStore`, `OrderStore`, etc.), extracted `service.OrderService`, and replaced all 58 hand-built `map[string]interface{}` responses with generated `contract.*` structs                                                                                                                          |
-| **Query & Sync Optimization**        | Order list N+1 queries, unbounded list endpoints, full-table search scans                                                 | Batch pre-hydration (`hydrateOrders`) + SQL status filter & bounded pagination (`limit`/`offset`/`beforeId`); `search-sync` upgraded to `updated_at` watermark incremental sync + periodic full reconcile                                                                                                                                                                |
-| **Upload & Auth Hardening**          | Disguised uploads, spoofed proxy IPs, WS token leakage, banned user sessions                                              | Magic-byte sniffing & object purge on failure, 1 MB JSON body guard, trusted-proxy rate limiting, immediate Redis user-ban revocation, single-use 30 s WS tickets with exponential backoff reconnect                                                                                                                                                                     |
-| **Resilient Stream Worker**          | Crashed workers leaving orphaned PEL jobs and unbounded goroutines                                                        | Bounded concurrency pool (`IMAGE_WORKER_CONCURRENCY=4`), periodic `XAUTOCLAIM` recovery, `XPendingExt` retry tracking (`MAX_RETRIES=3`) to DLQ, graceful channel drain, `/health` & `/metrics`                                                                                                                                                                           |
-| **Modern React SPA & Design System** | Raw `useEffect` fetch boilerplate, 39 blocking `alert`/`confirm` calls, inconsistent page styling, 1,172-line `Admin.tsx` | Unified **Campus Blue** token system (`BrandLogo`, shared `Footer`, Storyset/Lottie visual cues, inline SVG image fallbacks, interactive Home Quick-Sell), **TanStack Query v5** (`queryKeys` + cache invalidation), global `ErrorBoundary` + `notify`/`confirmAction` bus (`0` native alerts), light-workspace 5-tab `Admin`, and `@unimart/shared` runtime Zod schemas |
+| Area                                 | Problem Addressed                                                                                                         | Implemented Solution & Outcome                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Shared Go `pkg/` + `go.work`**     | Telemetry, JWT auth, and MinIO clients duplicated across 3 Go services                                                    | Extracted shared `pkg/` module (`auth`, `metrics`, `objectstore`, `telemetry`) via `go.work` and local `replace` directives; removed 11 duplicate files while keeping isolated Docker builds (`GOWORK=off`)                                                                                                                                                                       |
+| **Domain Store & Service Split**     | 48-method `store.Store` God interface and cross-domain logic in HTTP handlers                                             | Split `store.Store` into 7 focused domain interfaces (`AuthStore`, `ProductStore`, `OrderStore`, etc.), extracted `service.OrderService`, and replaced all 58 hand-built `map[string]interface{}` responses with generated `contract.*` structs                                                                                                                                   |
+| **Query & Sync Optimization**        | Order list N+1 queries, unbounded list endpoints, full-table search scans                                                 | Batch pre-hydration (`hydrateOrders`) + SQL status filter & bounded pagination (`limit`/`offset`/`beforeId`); `search-sync` upgraded to `updated_at` watermark incremental sync + periodic full reconcile                                                                                                                                                                         |
+| **Upload & Auth Hardening**          | Disguised uploads, spoofed proxy IPs, WS token leakage, banned user sessions                                              | Magic-byte sniffing & object purge on failure, 1 MB JSON body guard, trusted-proxy rate limiting, immediate Redis user-ban revocation, single-use 30 s WS tickets with exponential backoff reconnect                                                                                                                                                                              |
+| **Resilient Stream Worker**          | Crashed workers leaving orphaned PEL jobs and unbounded goroutines                                                        | Bounded concurrency pool (`IMAGE_WORKER_CONCURRENCY=4`), periodic `XAUTOCLAIM` recovery, pending-aware atomic dead-letter write plus `XACK`, retry tracking (`MAX_RETRIES=3`), derivative upload retries, graceful channel drain, `/health` & `/metrics`                                                                                                                          |
+| **Modern React SPA & Design System** | Raw `useEffect` fetch boilerplate, 39 blocking `alert`/`confirm` calls, inconsistent page styling, 1,172-line `Admin.tsx` | Unified **Campus Blue** token system (`BrandLogo`, shared `Footer`, local WebP illustrations and avatars, inline SVG image fallbacks, interactive Home Quick-Sell), **TanStack Query v5** (`queryKeys` + cache invalidation), global `ErrorBoundary` + `notify`/`confirmAction` bus (`0` native alerts), light-workspace 5-tab `Admin`, and `@unimart/shared` runtime Zod schemas |
 
 ---
 
@@ -367,14 +495,14 @@ Executed against the live Docker Compose stack through nginx (`BASE_URL=http://f
 
 ### Multi-Layer Automated Quality Gate
 
-| Layer                     | Tooling                                             | Verified Scope                                                                                                                                                |
-| ------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Go Modules (×4)**       | `gofmt` + `go vet` + `go test -race`                | `pkg`, `api` (with live PostgreSQL 16 `pgx` & migration integration tests), `realtime`, `worker`                                                              |
-| **Rust Codec Sidecar**    | `cargo test --locked`                               | AVIF (`ravif`) & WebP (`webp`) encoding pipeline and malformed-input handling                                                                                 |
-| **Frontend SPA**          | ESLint + `tsc` + Vitest + Testing Library           | **18 test files / 85 passing tests** (auth, HTTP refresh, `useChatSocket`, `ErrorBoundary`, `GlobalNotifyHost`, `UserProfile`, `Marketplace`, `Admin`, forms) |
-| **API & Event Contracts** | `openapi-typescript` + `node --test` + Ajv          | **21 / 21 contract tests** enforcing zero drift between OpenAPI, JSON Schema, generated Go/TS types, and Zod                                                  |
-| **Full-Stack Regression** | Docker Compose + Acceptance + Playwright + k6       | **52 / 52 acceptance checks** + **3 / 3 Playwright E2E specs** (two-browser WS ticket chat/recall) + k6 smoke & mixed race                                    |
-| **Security Pipeline**     | GitHub CodeQL + `npm audit` + `govulncheck` + Trivy | Static analysis (Go & TS), zero high prod npm advisories, Go vulnerability check across all 4 modules, filesystem scan                                        |
+| Layer                     | Tooling                                             | Verified Scope                                                                                                                                                                                                                                        |
+| ------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Go Modules (×4)**       | `gofmt` + `go vet` + `go test -race`                | `pkg`, `api` (with live PostgreSQL 16 `pgx` & migration integration tests), `realtime`, `worker`                                                                                                                                                      |
+| **Rust Codec Sidecar**    | `cargo test --locked`                               | AVIF (`ravif`) & WebP (`webp`) encoding pipeline and malformed-input handling                                                                                                                                                                         |
+| **Frontend SPA**          | ESLint + `tsc` + Vitest + Testing Library           | `npm --workspace unimart-frontend run test:ci` covers auth, HTTP refresh, query-cache isolation, pagination, chat, order interactions, admin and forms. Coverage includes all `src/**/*.ts(x)` with the original grouped gate retained for core files |
+| **API & Event Contracts** | `openapi-typescript` + `node --test` + Ajv          | Contract tests cover order contact snapshots, exact order chat sessions, reports, pagination and generated Go/TS/Zod parity. Run `npm run test:contract` for the current count                                                                        |
+| **Full-Stack Regression** | Docker Compose + Acceptance + Playwright + k6       | Acceptance covers migration, order protection, contact/report persistence and restart behavior. Playwright covers account switching, exact order chat participants, reports and realtime chat. Run the commands for the current count                 |
+| **Security Pipeline**     | GitHub CodeQL + `npm audit` + `govulncheck` + Trivy | Static analysis (Go & TS), zero high prod npm advisories, Go vulnerability check across all 4 modules, filesystem scan                                                                                                                                |
 
 ---
 
@@ -385,7 +513,7 @@ Executed against the live Docker Compose stack through nginx (`BASE_URL=http://f
 | **Frontend**      | React 18, TypeScript 5, Vite 5, TanStack Query v5, React Router v7, Tailwind CSS 3, Framer Motion, Recharts, Axios     |
 | **Backend (Go)**  | Go 1.26 (`go.work`), `chi` v5, `pgx` v5, `golang-jwt/jwt/v5`, `go-redis` v9, `minio-go` v7, `prometheus/client_golang` |
 | **Media Codec**   | Rust (`ravif`, `webp`) standalone sidecar binary invoked by `image-worker`                                             |
-| **Data & Search** | PostgreSQL 16 (versioned SQL migrations `0001`–`0002`), Redis 7, Meilisearch 1.13, MinIO (S3)                          |
+| **Data & Search** | PostgreSQL 16 (versioned SQL migrations `0001`–`0004`), Redis 7, Meilisearch 1.13, MinIO (S3)                          |
 | **Contracts**     | OpenAPI 3.0.3, JSON Schema 2020-12, `packages/shared` (Zod 4 + generated TS DTOs), Go `contract`                       |
 | **Observability** | Prometheus, Grafana 11 (12-panel provisioned dashboard), OpenTelemetry Collector, Tempo, Loki                          |
 | **DevOps & QA**   | Docker Compose, nginx, GitHub Actions (7 CI jobs + Security workflow), Vitest, Playwright, k6, Husky                   |
@@ -408,7 +536,7 @@ UniMart/
 ├── observability/              # Prometheus (4 targets), Grafana 12-panel dashboard, Tempo, Loki, OTel
 ├── perf/                       # k6 smoke & mixed workload / concurrent oversell scripts
 ├── e2e/                        # Playwright cross-browser & WebSocket smoke specs
-├── scripts/                    # Contract codegen, 52-check Docker acceptance runner, CI helpers
+├── scripts/                    # Contract codegen, Docker acceptance runner, CI helpers
 ├── docs/                       # Deployment guide, acceptance testing guide, screenshots
 └── .github/workflows/          # CI (7 jobs) & Security (CodeQL, npm audit, govulncheck, Trivy)
 ```
@@ -462,10 +590,12 @@ npm run dev
 ```bash
 npm run test:ci            # Lint + typecheck + contract drift check + contract/frontend tests + build
 npm run test:go            # Run go test across pkg, api, realtime, and worker
-npm run test:acceptance    # 52-check full-stack Docker API & persistence regression
+npm run test:acceptance    # Full-stack Docker API, migration and persistence regression
 npm run test:e2e           # Playwright browser & realtime WebSocket suite
 npm run perf:mixed         # k6 browse/search + concurrent order-race benchmark
 ```
+
+For browser, Docker and k6 acceptance, use the isolated Compose overlay and explicit endpoint variables documented in [docs/testing-acceptance.md](./docs/testing-acceptance.md). This keeps the test traffic away from any existing local stack.
 
 ---
 
@@ -475,6 +605,10 @@ Managed by `api/cmd/migrate` with checksum verification (`schema_migrations`):
 
 - **`0001_baseline.sql`**: Core relational tables (`user`, `user_profile`, `category`, `product`, `product_image`, `orders`, `chat_session`, `chat_message`, `favorite`, `refresh_session`) with composite indexes on listing/sorting paths (`status + created_at`, `seller_id + created_at`, `status + price`).
 - **`0002_integrity_constraints.sql`**: Soft-delete / `ON DELETE RESTRICT` & `SET NULL` referential integrity hardening, positive-price and status check constraints, and idempotent upgrade safety for existing volumes.
+- **`0003_order_integrity_and_contact_snapshot.sql`**: Contact and remark snapshots on orders plus a partial unique index that permits at most one `PENDING` or `SHIPPED` order per product. The migration aborts and rolls back when legacy duplicate active orders exist. Resolve those orders through business review before retrying.
+- **`0004_order_reports.sql`**: Durable order reports with order/user foreign keys, length checks and administrator paging indexes.
+
+Orders, the `RESERVED` product transition and the initial `SYSTEM` chat message are committed in one PostgreSQL transaction. If the message insert fails, the order and reservation roll back together. Public search also rechecks PostgreSQL when Meilisearch returns a stale product document.
 
 ---
 

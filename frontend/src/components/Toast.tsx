@@ -50,7 +50,8 @@ const Toast: React.FC<ToastProps> = ({ message, type = 'info', duration = 3000, 
       initial={{ opacity: 0, y: -14, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -14, scale: 0.96 }}
-      className={`bg-surface ${border} border rounded-2xl shadow-popover px-4 py-3 flex items-center gap-3 min-w-[300px] max-w-md`}
+      role={type === 'error' ? 'alert' : 'status'}
+      className={`bg-surface ${border} border rounded-xl shadow-popover px-4 py-3 flex items-center gap-3 w-full max-w-sm`}
     >
       <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${badge}`}>
         <Icon size={16} />

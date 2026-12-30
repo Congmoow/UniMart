@@ -261,7 +261,7 @@ components:
       properties:
         status:
           type: string
-          enum: [ON_SALE, RESERVED, SOLD, DELETED]
+          enum: [ON_SALE, SOLD]
     CreateOrderRequest:
       type: object
       required: [productId, meetLocation, contactPhone, contactName]
@@ -691,6 +691,12 @@ components:
           type: string
           enum: [PENDING, SHIPPED, COMPLETED, CANCELLED]
         meetLocation:
+          type: string
+          nullable: true
+        contactName:
+          type: string
+          nullable: true
+        contactPhone:
           type: string
           nullable: true
         meetTime:
@@ -1286,6 +1292,63 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/FavoriteCheckData'
+    OrderReport:
+      type: object
+      required: [id, orderId, orderNo, reporterId, reason, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        orderId:
+          type: integer
+          format: int64
+        orderNo:
+          type: string
+        reporterId:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    OrderReportList:
+      type: object
+      required: [reports, total, page, pageSize, totalPages]
+      properties:
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderReport'
+        total:
+          type: integer
+          format: int64
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalPages:
+          type: integer
+    OrderReportEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OrderReport'
+    OrderReportListEnvelope:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/OrderReportList'
     UploadEnvelope:
       type: object
       required: [success, data]
@@ -1733,6 +1796,19 @@ paths:
           schema:
             type: string
             enum: [ALL, ON_SALE, SOLD]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
           description: Current user products
@@ -1813,6 +1889,19 @@ paths:
           schema:
             type: string
             enum: [ALL, PENDING, SHIPPED, COMPLETED, CANCELLED]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
           description: Current user orders
@@ -1832,6 +1921,19 @@ paths:
           schema:
             type: string
             enum: [ALL, PENDING, SHIPPED, COMPLETED, CANCELLED]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
           description: Buyer order list
@@ -1851,6 +1953,19 @@ paths:
           schema:
             type: string
             enum: [ALL, PENDING, SHIPPED, COMPLETED, CANCELLED]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
           description: Seller order list
@@ -1873,6 +1988,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrderDetailEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders/{id}/chat:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+    post:
+      summary: Start or reuse the chat session belonging to an order
+      tags: [orders, chat]
+      responses:
+        '200':
+          description: Order chat session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSessionEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders/{id}/reports:
+    parameters:
+      - $ref: '#/components/parameters/NumericId'
+    post:
+      summary: Submit an order report
+      tags: [orders]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Created order report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderReportEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -1954,6 +2117,20 @@ paths:
     get:
       summary: List current user chat sessions
       tags: [chat]
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
           description: Chat sessions
@@ -1961,12 +2138,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatSessionListEnvelope'
+  /chat/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionIdParam'
+    get:
+      summary: Get one chat session for the current user
+      tags: [chat]
+      responses:
+        '200':
+          description: Chat session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSessionEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /chat/sessions/{sessionId}/messages:
     parameters:
       - $ref: '#/components/parameters/SessionIdParam'
     get:
       summary: List messages in a chat session
       tags: [chat]
+      parameters:
+        - name: beforeId
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 200
       responses:
         '200':
           description: Chat messages
@@ -2053,6 +2261,20 @@ paths:
     get:
       summary: List current user favorites
       tags: [favorites]
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
       responses:
         '200':
           description: Favorite items
@@ -2300,6 +2522,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AdminOrderListEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /admin/order-reports:
+    get:
+      summary: List order reports
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/AdminPageQuery'
+        - $ref: '#/components/parameters/AdminPageSizeQuery'
+        - $ref: '#/components/parameters/KeywordQuery'
+      responses:
+        '200':
+          description: Paginated order report list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderReportListEnvelope'
         '403':
           $ref: '#/components/responses/Forbidden'
   /admin/categories:

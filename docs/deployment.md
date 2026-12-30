@@ -108,15 +108,14 @@ docker compose logs -f minio
 docker compose logs -f redis
 docker compose logs -f postgres
 
-# Stop all services (data preserved)
+# 停止当前项目的服务并保留数据卷
 docker compose down
-
-# Stop and remove all volumes (WARNING: database data will be lost)
-docker compose down -v
 
 # Restart a single service
 docker compose restart api
 ```
+
+Before removing disposable test volumes, verify the Compose project name and the list of volumes. The [isolated acceptance guide](testing-acceptance.md#local-full-acceptance-flow) keeps these separate from development data.
 
 ---
 
@@ -139,9 +138,25 @@ After the schema is current, `api`, `realtime` and `search-sync` start and nginx
 docker compose run --rm --entrypoint /app/migrate migrate
 ```
 
+### Preflight for existing databases
+
+`0003_order_integrity_and_contact_snapshot.sql` adds the contact snapshot columns and a partial unique index for one active order per product. Before applying it to an adopted or long-lived database, inspect active duplicates and stop for business review if any are found.
+
+```sql
+SELECT product_id, COUNT(*) AS active_orders
+FROM orders
+WHERE status IN ('PENDING', 'SHIPPED')
+GROUP BY product_id
+HAVING COUNT(*) > 1;
+```
+
+Resolve the returned orders through the normal business process and take a backup before retrying the migration. The migration fails and rolls back when duplicates remain. It does not cancel orders or choose a surviving row automatically. Never edit an already-recorded migration file. Add a new migration for a later schema change so the checksum history remains valid.
+
+The following `0004_order_reports.sql` migration creates the durable `order_report` table with order/user foreign keys and administrator paging indexes. Existing reports are preserved by normal backups and restart flows.
+
 ### Adding a migration
 
-1. Add `api/migrations/0002_<description>.sql` (next lexical version).
+1. Add the next lexical migration under `api/migrations/` (for example, `0005_<description>.sql`).
 2. The file is embedded into the binary with `go:embed`, so only a rebuild is required — no extra volume or shell step.
 3. Never edit a migration that has already been applied; checksums are verified on the next startup.
 
@@ -171,9 +186,9 @@ nginx (port 80)
 - The frontend container only serves static assets and proxies API calls — it does **not** run the Vite dev server in production
 - Uploads go to MinIO through presigned PUT URLs (`/api/upload/presign`); the API keeps a local `UPLOAD_DIR` fallback and serves `/uploads/*` from MinIO when object storage is configured
 - The `minio` service runs the maintained community fork `pgsty/minio`: upstream MinIO archived the project, removed its Docker Hub repository and stopped serving anonymous quay.io pulls. The fork keeps the same env vars, `server` command, `/data` layout and web console, so the API and worker talk to it unchanged
-- On successful upload the API adds a job (`version`, `path`, `kind`, `filename`) to the Redis Stream; the Go worker resizes JPEG/PNG wider than `IMAGE_MAX_WIDTH`, re-encodes via the Rust codec when available, and atomically replaces the object only when it gets smaller. Failed jobs are copied to `unimart:image:optimize:dead` and acked so one bad file cannot block the queue
+- The API submits image optimization jobs to Redis Streams. The worker resizes oversized JPEG and PNG images and uses the Rust codec for alternative formats. For permanent or exhausted failures, it writes to `unimart:image:optimize:dead` before acknowledging the source message. A failed write leaves the job pending for recovery and increments `unimart_worker_dead_letter_failures_total`.
 - GIF/WebP uploads are passed through untouched (animation-safe); Redis or MinIO failures never fail an upload
-- `search-sync` periodically snapshots non-deleted products into Meilisearch; keyword queries fall back to PostgreSQL `contains` when Meilisearch is unavailable
+- `search-sync` uses an `updated_at` watermark and deduplicates product versions in a two-second overlap. Full reconciliation indexes non-deleted products. Public search and suggestions verify hits against PostgreSQL and repeat the query against the database if a hit is missing or no longer on sale.
 - PostgreSQL port `5432` is mapped to the host for local inspection; restrict or remove this mapping in production
 - Redis is **not published to the host** in `docker-compose.yml`; it only serves the Compose network
 - The API keys rate limits on `X-Forwarded-For`; nginx sets the header, so limiters track the real client IP

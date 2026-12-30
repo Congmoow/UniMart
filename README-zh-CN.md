@@ -22,7 +22,7 @@
 </p>
 
 <p>
-  <a href="#-产品界面与可观测性展示">效果展示</a> ·
+  <a href="#-界面与监控">效果展示</a> ·
   <a href="#-系统架构">系统架构</a> ·
   <a href="#-核心链路设计">核心链路</a> ·
   <a href="#-工程亮点与架构演进">工程亮点</a> ·
@@ -33,7 +33,9 @@
 
 <br />
 
-<img src="docs/images/HomePage.png" alt="UniMart 首页主视觉" width="100%" />
+<a href="docs/images/HomePage.webp"><img src="docs/images/HomePage.webp" alt="校园街角搜索框、六类商品与最新发布" width="100%" /></a>
+
+<p>截图使用虚构账号和演示商品，商品图片由 AI 生成。<a href="design-qa.md">查看界面验收记录</a></p>
 
 </div>
 
@@ -52,105 +54,231 @@
 
 ---
 
-## 📸 产品界面与可观测性展示
+<a name="-产品界面与可观测性展示"></a>
 
-### 1. 账号认证与商品发现
+## 📸 界面与监控
 
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/LoginPage.png" alt="UniMart 登录与注册" />
-      <p align="center"><strong>登录与注册</strong> — 分栏校园认证界面、Storyset 插画、运行时 Zod 校验与双 Token 无感刷新（内存 JWT + <code>httpOnly</code> Cookie）</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/ProductList.png" alt="UniMart 商品集市" />
-      <p align="center"><strong>商品集市</strong> — 左侧贴边插画筛选卡、分类与价格区间筛选、分页加载以及 AVIF/WebP 图片内容协商</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/SearchResultsPage.png" alt="UniMart 搜索结果" />
-      <p align="center"><strong>分面搜索结果</strong> — 基于 Meilisearch 的拼写容错检索、搜索联想与分类/校区分面统计</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/ProductDetailPage.png" alt="UniMart 商品详情" />
-      <p align="center"><strong>商品详情页</strong> — 多图缩略图切换与分享复制、TanStack Query 详情缓存、浏览量统计、收藏切换、卖家名片与一键沟通/下单</p>
-    </td>
-  </tr>
-</table>
+[手机](#手机端)·[选购](#选购与收藏)·[发布](#发布与管理)·[交易](#消息与订单)·[账号](#账号与个人主页)·[后台](#管理后台)·[监控](#服务监控)
 
-### 2. 商品发布、实时沟通与下单
+点击放大截图，展开各组查看其他页面。
 
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/PublishPage.png" alt="UniMart 发布闲置" />
-      <p align="center"><strong>发布闲置</strong> — 支持首页快捷预填标题、运行时 Zod 表单校验、MinIO 预签名直传、魔数检测与异步转码压缩</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/ChatPage.png" alt="UniMart 实时聊天" />
-      <p align="center"><strong>站内实时聊天</strong> — 单次 Redis WS Ticket 建连、响应式会话列表、实时连接状态灯、2 分钟消息撤回与订单事件通知</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/CheckoutPage.png" alt="UniMart 确认订单" />
-      <p align="center"><strong>确认订单</strong> — 线下自提/送货上门选择、Zod 联系信息校验、安全交易提示与行锁下单防超卖</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/OrderSuccessPage.png" alt="UniMart 下单成功" />
-      <p align="center"><strong>下单成功</strong> — 即时展示订单摘要，支持一键联系卖家或跳转追踪订单进度</p>
-    </td>
-  </tr>
-</table>
+### 手机端
 
-### 3. 订单追踪与个人中心
-
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/OrderDetailPage.png" alt="UniMart 订单详情" />
-      <p align="center"><strong>订单详情与状态流转</strong> — 可视化进度条（<code>待交易 → 交易中 → 已完成</code>）、状态 Lottie 动效、发货/确认收货与异常反馈</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/MyOrdersPage.png" alt="UniMart 我的订单" />
-      <p align="center"><strong>我的订单（买到 / 卖出）</strong> — 角色与状态筛选、后端批量预加载（零 N+1）及 TanStack Query 缓存同步</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/MyFavoritesPage.png" alt="UniMart 我的收藏" />
-      <p align="center"><strong>我的收藏</strong> — 收藏商品网格展示、一键取消收藏并联动刷新跨页收藏态缓存</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/MyProductsPage.png" alt="UniMart 我的发布" />
-      <p align="center"><strong>我的发布</strong> — 卖家商品管理、弹窗编辑（Zod 校验）、上下架状态切换、已售印章与全局确认弹窗</p>
-    </td>
-  </tr>
-</table>
-
-### 4. 个人主页与管理后台
-
-<table>
-  <tr>
-    <td width="50%">
-      <img src="docs/images/UserProfilePage.png" alt="UniMart 个人主页" />
-      <p align="center"><strong>个人主页</strong> — 院系/年级/校区资料、信用分展示、在售与已卖出 Tab 切换、本人资料稳定编辑及联系卖家入口</p>
-    </td>
-    <td width="50%">
-      <img src="docs/images/BackgroundManagement.png" alt="UniMart 管理后台" />
-      <p align="center"><strong>模块化管理后台</strong> — 浅色极简工作台、管理员鉴权、Recharts 趋势看板、用户封禁实时踢线及商品/订单/分类独立 Tab</p>
-    </td>
-  </tr>
-</table>
-
-### 5. 实时 12 面板可观测性看板（Prometheus + Grafana + Tempo + Loki）
+首页、集市、我的订单和消息会话。
 
 <p align="center">
-  <img src="docs/images/GrafanaObservability.png" alt="UniMart 12 面板 Grafana 可观测性看板" />
+  <a href="docs/images/campus/mobile-home.webp"><picture><source media="(max-width: 640px)" srcset="docs/images/campus/mobile-home.webp" width="48%" /><img src="docs/images/campus/mobile-home.webp" alt="手机首页的搜索和分类" width="23%" /></picture></a>
+  <a href="docs/images/campus/mobile-market.webp"><picture><source media="(max-width: 640px)" srcset="docs/images/campus/mobile-market.webp" width="48%" /><img src="docs/images/campus/mobile-market.webp" alt="手机集市中的双列商品和筛选入口" width="23%" /></picture></a>
+  <a href="docs/images/campus/mobile-orders.webp"><picture><source media="(max-width: 640px)" srcset="docs/images/campus/mobile-orders.webp" width="48%" /><img src="docs/images/campus/mobile-orders.webp" alt="手机订单列表和交接操作" width="23%" /></picture></a>
+  <a href="docs/images/campus/mobile-chat.webp"><picture><source media="(max-width: 640px)" srcset="docs/images/campus/mobile-chat.webp" width="48%" /><img src="docs/images/campus/mobile-chat.webp" alt="手机聊天页的商品摘要和订单通知" width="23%" /></picture></a>
 </p>
 
-> 通过 `observability/grafana/provisioning/` 自动预置，实时采集 **4 个核心服务目标**（`unimart-api:8080`、`unimart-realtime:8081`、`unimart-image-worker:8082`、`unimart-search-sync:8083`）：覆盖 HTTP QPS、5xx 比率、低基数 chi 路由维度 P50/P95/P99 延迟直方图、PostgreSQL `pgxpool` 连接池水位、WebSocket 鉴权拒接与封禁踢线计数、图片 Worker PEL 恢复与节省字节数、增量搜索同步频率及 Go 运行时协程数。
+### 选购与收藏
+
+用校区和价格缩小范围，点开商品查看照片、描述和卖家。收藏夹会标出已售商品。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>逛集市</strong><br />
+      <a href="docs/images/ProductList.webp"><img src="docs/images/ProductList.webp" alt="按分类、校区和价格筛选闲置" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>商品详情</strong><br />
+      <a href="docs/images/ProductDetailPage.webp"><img src="docs/images/ProductDetailPage.webp" alt="相机大图、标价、卖家和购买入口" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>展开查看搜索结果与我的收藏</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>搜索结果</strong><br />
+      <a href="docs/images/SearchResultsPage.png"><img src="docs/images/SearchResultsPage.png" alt="“毕业”关键词下的四件在售商品" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>我的收藏</strong><br />
+      <a href="docs/images/MyFavoritesPage.png"><img src="docs/images/MyFavoritesPage.png" alt="按可购状态整理收藏，标出已售商品" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+### 发布与管理
+
+添加封面、填写价格时可以同步预览。发布后按状态查找商品、编辑信息或重新上架。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>发布预览</strong><br />
+      <a href="docs/images/PublishPage.png"><img src="docs/images/PublishPage.png" alt="填写二手教材的封面、描述、价格和校区，右侧同步预览" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>我的发布</strong><br />
+      <a href="docs/images/MyProductsPage.png"><img src="docs/images/MyProductsPage.png" alt="按名称和在售、已预订、已售出状态管理商品" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>展开查看商品编辑和卖家主页</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>编辑商品</strong><br />
+      <a href="docs/images/campus/edit-product.webp"><img src="docs/images/campus/edit-product.webp" alt="编辑商品照片、标题和售价" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>卖家主页</strong><br />
+      <a href="docs/images/campus/seller.webp"><img src="docs/images/campus/seller.webp" alt="卖家简介、在售商品和联系入口" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+### 消息与订单
+
+在会话里约好时间地点，再到订单页核对交接进度。买家和卖家看到各自要做的下一步。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>消息会话</strong><br />
+      <a href="docs/images/ChatPage.png"><img src="docs/images/ChatPage.png" alt="在会话中核对商品、约定交接并查看订单通知" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>我的订单</strong><br />
+      <a href="docs/images/MyOrdersPage.png"><img src="docs/images/MyOrdersPage.png" alt="买卖角色、订单状态和确认收货入口" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>展开查看下单、交接与收货</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>确认订单</strong><br />
+      <a href="docs/images/CheckoutPage.png"><img src="docs/images/CheckoutPage.png" alt="联系人、交接方式与当面应付金额" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>下单回执</strong><br />
+      <a href="docs/images/OrderSuccessPage.png"><img src="docs/images/OrderSuccessPage.png" alt="核对订单号、商品和金额，联系卖家" width="100%" /></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>交接进度</strong><br />
+      <a href="docs/images/OrderDetailPage.png"><img src="docs/images/OrderDetailPage.png" alt="订单进度、交接地点和反馈入口" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>确认收货</strong><br />
+      <a href="docs/images/campus/receive.webp"><img src="docs/images/campus/receive.webp" alt="核对商品和价格，确认已经收到商品" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+### 账号与个人主页
+
+使用学号或手机号登录，从个人主页进入发布、订单、收藏和消息。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>登录</strong><br />
+      <a href="docs/images/LoginPage.png"><img src="docs/images/LoginPage.png" alt="通过学号或手机号登录" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>个人主页</strong><br />
+      <a href="docs/images/UserProfilePage.png"><img src="docs/images/UserProfilePage.png" alt="个人简介、校区与发布、订单、收藏和消息入口" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>展开查看注册账号与编辑资料</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>注册账号</strong><br />
+      <a href="docs/images/campus/register.webp"><img src="docs/images/campus/register.webp" alt="填写学号和密码创建账号" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>编辑资料</strong><br />
+      <a href="docs/images/campus/edit-profile.webp"><img src="docs/images/campus/edit-profile.webp" alt="修改头像、个人简介和校区" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+### 管理后台
+
+概览展示账号、商品与订单趋势。输入订单编号可以同时查找交易记录和相关反馈。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>数据概览</strong><br />
+      <a href="docs/images/BackgroundManagement.png"><img src="docs/images/BackgroundManagement.png" alt="注册、商品、订单和近七天下单金额" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>订单管理</strong><br />
+      <a href="docs/images/campus/admin-orders.webp"><img src="docs/images/campus/admin-orders.webp" alt="按订单编号同时查找订单和反馈" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>展开查看用户、商品、分类和订单反馈</summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>用户管理</strong><br />
+      <a href="docs/images/campus/admin-users.webp"><img src="docs/images/campus/admin-users.webp" alt="按学号查找账号，手机号默认遮挡" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>商品管理</strong><br />
+      <a href="docs/images/campus/admin-products.webp"><img src="docs/images/campus/admin-products.webp" alt="核对商品图片和交易状态后管理商品" width="100%" /></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <strong>分类管理</strong><br />
+      <a href="docs/images/campus/admin-categories.webp"><img src="docs/images/campus/admin-categories.webp" alt="管理分类并查看每类商品数量" width="100%" /></a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <strong>订单反馈</strong><br />
+      <a href="docs/images/campus/feedback.webp"><img src="docs/images/campus/feedback.webp" alt="查看指定订单的反馈人、时间和原因" width="100%" /></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+[手机弹窗、空页面与错误恢复](docs/images/campus/states.webp) · [404 页面](docs/images/campus/not-found.webp)
+
+### 服务监控
+
+Grafana 的 12 个面板覆盖 API、实时消息、图片处理和搜索同步四个服务。
+
+<p align="center">
+  <a href="docs/images/GrafanaObservability.png"><img src="docs/images/GrafanaObservability.png" alt="Grafana 服务监控面板" width="100%" /></a>
+</p>
+
+配置位于 [Grafana 自动配置目录](observability/grafana/provisioning/)。可查看 HTTP 请求量、错误率、P50/P95/P99 延迟、PostgreSQL 连接池、WebSocket 鉴权、图片任务积压和搜索同步情况。
 
 ---
 
@@ -331,7 +459,7 @@ sequenceDiagram
       Worker->>MinIO: 上传优化图与 .avif / .webp
       Worker->>Redis: XACK
     else 超过最大重试次数 (3)
-      Worker->>Redis: 投递死信流 (DLQ) + XACK
+      Worker->>Redis: 写入死信成功后再 XACK
     end
   end
 ```
@@ -340,14 +468,14 @@ sequenceDiagram
 
 ## 💡 工程亮点与架构演进
 
-| 工程领域                     | 解决的真实痛点                                                                          | 落地实现与可验证收益                                                                                                                                                                                                                                                                             |
-| ---------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **共享 `pkg/` 与 `go.work`** | 遥测、JWT 认证、MinIO 客户端在 3 个 Go 服务间重复维护                                   | 抽离统一 `pkg/` 模块（`auth`、`metrics`、`objectstore`、`telemetry`），移除 11 份重复源码；通过本地 `replace` 保持 Docker/CI 独立构建（`GOWORK=off`）                                                                                                                                            |
-| **领域分层与强类型契约**     | 48 方法 God Interface、跨领域逻辑耦合在 Handler、手写 Map 响应                          | 将 `store.Store` 拆分为 7 个领域接口，提炼 `service.OrderService`，将全部 58 处 `map[string]interface{}` 响应重构为 OpenAPI 生成的 `contract.*` 结构体                                                                                                                                           |
-| **性能治理与增量同步**       | 订单列表 N+1 查询、无界列表分页、全表周期扫描同步 Meilisearch                           | `hydrateOrders` 批量预加载 + SQL 状态过滤与有界分页（`limit`/`offset`/`beforeId`）；`search-sync` 升级为 `updated_at` 增量水位线同步 + 定期全量对账                                                                                                                                              |
-| **纵深安全加固**             | 伪装图片上传、伪造代理 IP 绕过限流、WS Token 泄露、封禁延迟生效                         | 上传魔数校验与脏文件自动清理、1 MB JSON 体积护栏、可信代理感知限流、封禁即时写入 Redis 吊销并踢出 WS、30s 单次 WS Ticket + 指数退避重连                                                                                                                                                          |
-| **高可靠异步 Worker**        | 进程崩溃导致 Redis Stream PEL 悬挂消息、无界并发打满 CPU                                | 有界并发池（`IMAGE_WORKER_CONCURRENCY=4`）、定时 `XAUTOCLAIM` 恢复、`XPendingExt` 计数重试（`MAX_RETRIES=3`）后入 DLQ、优雅关闭排空与 `/health`/`/metrics`                                                                                                                                       |
-| **前端架构与视觉体系重构**   | 手写 `useEffect` 缓存缺失、39 处阻塞 `alert`/`confirm`、各页视觉不统一、千行 Admin 文件 | 建立统一**校园蓝设计 Token 体系**（自定义 `BrandLogo`/SVG Favicon、共享 `Footer`、Storyset/Lottie 视觉语言、内联 SVG 断图兜底、首页互动速卖卡片），接入 **TanStack Query v5**、全局 `ErrorBoundary` + 通知/确认总线（原生弹窗归零）、浅色极简 5 Tab `Admin` 与 `@unimart/shared` 运行时 Zod 校验 |
+| 工程领域                     | 解决的真实痛点                                                                          | 落地实现与可验证收益                                                                                                                                                                                                                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **共享 `pkg/` 与 `go.work`** | 遥测、JWT 认证、MinIO 客户端在 3 个 Go 服务间重复维护                                   | 抽离统一 `pkg/` 模块（`auth`、`metrics`、`objectstore`、`telemetry`），移除 11 份重复源码；通过本地 `replace` 保持 Docker/CI 独立构建（`GOWORK=off`）                                                                                                                                                |
+| **领域分层与强类型契约**     | 48 方法 God Interface、跨领域逻辑耦合在 Handler、手写 Map 响应                          | 将 `store.Store` 拆分为 7 个领域接口，提炼 `service.OrderService`，将全部 58 处 `map[string]interface{}` 响应重构为 OpenAPI 生成的 `contract.*` 结构体                                                                                                                                               |
+| **性能治理与增量同步**       | 订单列表 N+1 查询、无界列表分页、全表周期扫描同步 Meilisearch                           | `hydrateOrders` 批量预加载 + SQL 状态过滤与有界分页（`limit`/`offset`/`beforeId`）；`search-sync` 升级为 `updated_at` 增量水位线同步 + 定期全量对账                                                                                                                                                  |
+| **纵深安全加固**             | 伪装图片上传、伪造代理 IP 绕过限流、WS Token 泄露、封禁延迟生效                         | 上传魔数校验与脏文件自动清理、1 MB JSON 体积护栏、可信代理感知限流、封禁即时写入 Redis 吊销并踢出 WS、30s 单次 WS Ticket + 指数退避重连                                                                                                                                                              |
+| **高可靠异步 Worker**        | 进程崩溃导致 Redis Stream PEL 悬挂消息、无界并发打满 CPU                                | 有界并发池（`IMAGE_WORKER_CONCURRENCY=4`）、定时 `XAUTOCLAIM` 恢复、只有死信写入成功才确认源消息、衍生图失败自动重试、`MAX_RETRIES=3`、优雅关闭排空与 `/health`/`metrics`                                                                                                                            |
+| **前端架构与视觉体系重构**   | 手写 `useEffect` 缓存缺失、39 处阻塞 `alert`/`confirm`、各页视觉不统一、千行 Admin 文件 | 建立统一**校园蓝设计 Token 体系**（自定义 `BrandLogo`/SVG Favicon、共享 `Footer`、本地 WebP 校园插画与默认头像、内联 SVG 断图兜底、首页互动速卖卡片），接入 **TanStack Query v5**、全局 `ErrorBoundary` + 通知/确认总线（原生弹窗归零）、浅色极简 5 Tab `Admin` 与 `@unimart/shared` 运行时 Zod 校验 |
 
 ---
 
@@ -367,13 +495,13 @@ sequenceDiagram
 
 ### 五层自动化质量与安全门禁
 
-| 门禁层级               | 工具链                                                      | 验证覆盖面                                                                                                                                |
-| ---------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **Go 多模块（×4）**    | `gofmt` + `go vet` + `go test -race`                        | `pkg`、`api`（含 PostgreSQL 16 实库事务防超卖与迁移集成测试）、`realtime`、`worker`                                                       |
-| **Rust 编解码侧车**    | `cargo test --locked`                                       | AVIF（`ravif`）与 WebP（`webp`）编码管线及异常输入安全防护                                                                                |
-| **前端单测与构建**     | ESLint + `tsc` + Vitest + Testing Library                   | **18 个测试文件 / 85 项用例**（鉴权刷新、`useChatSocket`、`ErrorBoundary`、`GlobalNotifyHost`、`UserProfile`、`Marketplace`、后台与表单） |
-| **跨语言契约校验**     | `openapi-typescript` + `node --test` + Ajv                  | **21 / 21 契约测试**，确保 OpenAPI、JSON Schema、Go/TS 生成类型与 Zod 零漂移                                                              |
-| **整栈回归与安全扫描** | Docker Compose + Playwright + k6 + CodeQL/govulncheck/Trivy | **52 / 52 项 Docker 验收** + **3 / 3 Playwright E2E**（双端 WS Ticket 实时收发/撤回）+ 零高危依赖漏洞                                     |
+| 门禁层级               | 工具链                                                      | 验证覆盖面                                                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Go 多模块（×4）**    | `gofmt` + `go vet` + `go test -race`                        | `pkg`、`api`（含 PostgreSQL 16 实库事务防超卖与迁移集成测试）、`realtime`、`worker`                                                                                |
+| **Rust 编解码侧车**    | `cargo test --locked`                                       | AVIF（`ravif`）与 WebP（`webp`）编码管线及异常输入安全防护                                                                                                         |
+| **前端单测与构建**     | ESLint + `tsc` + Vitest + Testing Library                   | `npm --workspace unimart-frontend run test:ci` 覆盖鉴权刷新、缓存隔离、分页、聊天、订单交互、后台与表单；覆盖率统计包含全部 `src/**/*.ts(x)`，核心文件仍保留原门槛 |
+| **跨语言契约校验**     | `openapi-typescript` + `node --test` + Ajv                  | `npm run test:contract` 覆盖联系人快照、精确订单会话、反馈、分页、状态约束及 OpenAPI/JSON Schema/Go/TS/Zod 一致性                                                  |
+| **整栈回归与安全扫描** | Docker Compose + Playwright + k6 + CodeQL/govulncheck/Trivy | Docker 验收覆盖迁移、活动订单保护、反馈与重启持久化；Playwright 覆盖换号隔离、订单会话、投诉和实时聊天；当前数量以报告为准                                         |
 
 ---
 
@@ -384,7 +512,7 @@ sequenceDiagram
 | **前端**      | React 18、TypeScript 5、Vite 5、TanStack Query v5、React Router v7、Tailwind CSS 3、Framer Motion、Recharts、Axios      |
 | **Go 后端**   | Go 1.26（`go.work`）、`chi` v5、`pgx` v5、`golang-jwt/jwt/v5`、`go-redis` v9、`minio-go` v7、`prometheus/client_golang` |
 | **媒体编码**  | Rust（`ravif`、`webp`）独立侧车二进制，由 `image-worker` 调度                                                           |
-| **存储检索**  | PostgreSQL 16（版本化 SQL 迁移 `0001`–`0002`）、Redis 7、Meilisearch 1.13、MinIO（S3 兼容）                             |
+| **存储检索**  | PostgreSQL 16（版本化 SQL 迁移 `0001`–`0004`）、Redis 7、Meilisearch 1.13、MinIO（S3 兼容）                             |
 | **契约体系**  | OpenAPI 3.0.3、JSON Schema 2020-12、`packages/shared`（Zod 4 + 生成 TS DTO）、Go `contract`                             |
 | **可观测性**  | Prometheus、Grafana 11（预置 12 面板看板）、OpenTelemetry Collector、Tempo、Loki                                        |
 | **工程与 CI** | Docker Compose、nginx、GitHub Actions（7 CI Job + Security 流水线）、Vitest、Playwright、k6、Husky                      |
@@ -407,7 +535,7 @@ UniMart/
 ├── observability/              # Prometheus（4 目标）、Grafana 12 面板配置、Tempo、Loki、OTel
 ├── perf/                       # k6 冒烟与混合负载 / 并发防超卖压测脚本
 ├── e2e/                        # Playwright 浏览器与实时 WebSocket 端到端用例
-├── scripts/                    # 契约代码生成、52 项 Docker 验收脚本、CI 辅助脚本
+├── scripts/                    # 契约代码生成、Docker 验收脚本、CI 辅助脚本
 ├── docs/                       # 部署文档、验收测试说明、界面与监控截图
 └── .github/workflows/          # CI（7 Jobs）与 Security（CodeQL、npm audit、govulncheck、Trivy）
 ```
@@ -461,10 +589,12 @@ npm run dev
 ```bash
 npm run test:ci            # Lint + TypeScript 检查 + 契约漂移检测 + 契约/前端单测 + 构建
 npm run test:go            # 运行 pkg、api、realtime、worker 四个 Go 模块测试
-npm run test:acceptance    # 52 项整栈 Docker API 与重启持久化验收
+npm run test:acceptance    # 整栈 Docker API、迁移保护与重启持久化验收
 npm run test:e2e           # Playwright 浏览器与双端实时 WebSocket 测试
 npm run perf:mixed         # k6 混合浏览搜索 + 并发抢购防超卖压测
 ```
+
+浏览器、Docker 与 k6 验收请按照[验收测试说明](./docs/testing-acceptance.md)使用独立 Compose overlay，并显式设置验收入口地址，避免测试流量误连已有本地服务。
 
 ---
 
@@ -474,6 +604,10 @@ npm run perf:mixed         # k6 混合浏览搜索 + 并发抢购防超卖压测
 
 - **`0001_baseline.sql`**：核心业务表（`user`、`user_profile`、`category`、`product`、`product_image`、`orders`、`chat_session`、`chat_message`、`favorite`、`refresh_session`）与针对列表筛选/排序路径设计的复合索引（`status + created_at`、`seller_id + created_at`、`status + price`）。
 - **`0002_integrity_constraints.sql`**：软删除与 `ON DELETE RESTRICT` / `SET NULL` 外键完整性约束、正价格/状态合法性检查约束，兼容存量数据卷幂等升级。
+- **`0003_order_integrity_and_contact_snapshot.sql`**：保存联系人、电话和备注快照，并为每个商品建立最多一笔 `PENDING` 或 `SHIPPED` 活动订单的部分唯一索引。发现存量重复活动订单时迁移会回滚，不会自动取消或选择订单，须先人工核对后重试。
+- **`0004_order_reports.sql`**：新增订单反馈持久化表、订单和用户外键、长度约束及管理员分页索引。
+
+下单时，订单、商品的 `RESERVED` 状态和首条 `SYSTEM` 聊天消息在同一个 PostgreSQL 事务中提交。消息写入失败会整体回滚。搜索索引返回旧商品时，公开搜索和联想会回查 PostgreSQL，避免已删除、已预订或已售商品继续展示。
 
 ---
 

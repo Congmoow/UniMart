@@ -56,7 +56,8 @@ export function subscribeConfirmAction(listener: ConfirmListener): () => void {
 
 export function confirmAction(options: Omit<ConfirmRequest, 'resolve'>): Promise<boolean> {
   if (confirmListeners.size === 0) {
-    return Promise.resolve(true);
+    // 确认窗口未挂载时，不能视作用户已经同意。
+    return Promise.resolve(false);
   }
   return new Promise<boolean>((resolve) => {
     const request: ConfirmRequest = { ...options, resolve };
