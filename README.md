@@ -387,9 +387,9 @@ sequenceDiagram
   end
 
   API->>PG: BEGIN + SELECT status FROM product WHERE id=42 FOR UPDATE
-  Note over PG: Buyer A acquires row lock;<br/>Buyer B blocks until commit
+  Note over PG: Buyer A acquires row lock.<br/>Buyer B blocks until commit
   API->>PG: UPDATE product SET status='RESERVED' + INSERT orders (price_snapshot)
-  PG-->>API: COMMIT (Order #101)
+  PG-->>API: COMMIT (Order 101)
   API-->>B1: 200 OK (typed contract.Order)
   API--)MS: Async sync (remove reserved item from on-sale index)
 

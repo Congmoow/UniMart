@@ -389,7 +389,7 @@ sequenceDiagram
   API->>PG: BEGIN + SELECT status FROM product WHERE id=42 FOR UPDATE
   Note over PG: 买家 A 获取行锁；<br/>买家 B 阻塞等待事务提交
   API->>PG: UPDATE product SET status='RESERVED' + INSERT orders (价格快照)
-  PG-->>API: COMMIT (订单 #101)
+  PG-->>API: COMMIT (订单 101)
   API-->>B1: 200 OK (强类型 contract.Order)
   API--)MS: 异步触发搜索同步（下架已预订商品）
 
