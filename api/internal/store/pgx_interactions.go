@@ -125,7 +125,7 @@ func (s *PgxStore) ListOrderReports(ctx context.Context, keyword string, page, s
 		return nil, 0, err
 	}
 	defer rows.Close()
-	reports := make([]OrderReport, 0, size)
+	reports := make([]OrderReport, 0)
 	for rows.Next() {
 		var report OrderReport
 		if err = rows.Scan(&report.ID, &report.OrderID, &report.OrderNo, &report.ReporterID, &report.Reason, &report.CreatedAt); err != nil {

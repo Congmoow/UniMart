@@ -60,4 +60,8 @@ func TestPgxOrderInteractionsPersistAndAuthorize(t *testing.T) {
 	if err != nil || total != 1 || len(reports) != 1 || reports[0].ID != report.ID {
 		t.Fatalf("反馈查询错误: total=%d reports=%+v err=%v", total, reports, err)
 	}
+	empty, total, err := s.ListOrderReports(ctx, order.OrderNo, 2, 100)
+	if err != nil || total != 1 || empty == nil || len(empty) != 0 {
+		t.Fatalf("反馈空页应保留总数并返回空数组: total=%d reports=%#v err=%v", total, empty, err)
+	}
 }
