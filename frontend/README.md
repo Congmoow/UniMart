@@ -29,13 +29,13 @@ Back to root: [README.md](../README.md)
 | Build     | Vite 5, TypeScript 5                                        |
 | Styling   | Tailwind CSS 3, tailwind-merge, clsx                        |
 | HTTP      | Axios                                                       |
-| Animation | Framer Motion, Lottie React                                 |
+| Animation | Framer Motion and CSS for the paper plane                   |
 | Charts    | Recharts                                                    |
 | Icons     | Lucide React, Icon Park React                               |
 | Emoji     | emoji-mart                                                  |
 | Slider    | rc-slider                                                   |
 | Testing   | Vitest, @testing-library/react, @testing-library/user-event |
-| Shared    | `@unimart/shared` (Zod schemas + DTO types)           |
+| Shared    | `@unimart/shared` (Zod schemas + DTO types)                 |
 
 ---
 
@@ -50,6 +50,8 @@ frontend/
 │  ├─ hooks/             # Custom React hooks
 │  ├─ lib/               # Utility functions and helpers
 │  ├─ pages/             # Route page components
+│  ├─ styles/            # Navigation, forms, products, orders, accounts and chat
+│  ├─ market.css         # Shared style entry point
 │  ├─ test/              # Test helpers (setup, etc.)
 │  ├─ App.tsx            # Root router component
 │  ├─ main.tsx           # Application entry point
@@ -177,16 +179,28 @@ npm run preview
 
 ## Pages & Features
 
-| Route          | Description                                   |
-| -------------- | --------------------------------------------- |
-| `/`            | Home (product list, category filters, search) |
-| `/login`       | User login                                    |
-| `/register`    | User registration                             |
-| `/product/:id` | Product detail                                |
-| `/publish`     | Publish a product (requires login)            |
-| `/orders`      | My orders                                     |
-| `/profile`     | User profile                                  |
-| `/admin`       | Admin panel (requires `ADMIN` role)           |
+[Browse the gallery](../README.md#-product-gallery) · [View the design checks](../design-qa.md)
+
+Publishing, favorites, orders and messaging require sign-in. Sign-in returns the user to the requested path with its query parameters.
+
+| Route                      | Screens and features                                                                                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`                        | [Home](../docs/images/HomePage.webp)<br />Campus Corner with search, categories, campus selection and a listing shortcut                                                                         |
+| `/market`                  | [Marketplace](../docs/images/ProductList.webp)<br />Grid and list views with category, price, campus and sort controls                                                                           |
+| `/search?q=…`              | [Search results](../docs/images/SearchResultsPage.png)<br />Search suggestions, result counts and pagination                                                                                     |
+| `/product/:id`             | [Listing details](../docs/images/ProductDetailPage.webp)<br />Gallery, seller details, favorites, chat and purchase                                                                              |
+| `/login`                   | [Sign in](../docs/images/LoginPage.png) · [Create an account](../docs/images/campus/register.webp)<br />Sign-in, registration and recovery guidance shared with the login dialog                 |
+| `/user/:id`                | [My profile](../docs/images/UserProfilePage.png) · [Seller profile](../docs/images/campus/seller.webp)<br />Available and sold items, profile editing for owners and item selection for visitors |
+| `/publish`                 | [Listing preview](../docs/images/PublishPage.png) · [Edit a listing](../docs/images/campus/edit-product.webp)<br />Signed-in listing form with tab-scoped drafts, upload retry and cover preview |
+| `/my-products`             | [My listings](../docs/images/MyProductsPage.png)<br />Manage and search loaded listings, edit details and change availability                                                                    |
+| `/my-favorites`            | [Saved items](../docs/images/MyFavoritesPage.png)<br />Filter saved items by availability and undo a removal                                                                                     |
+| `/my-orders`               | [My orders](../docs/images/MyOrdersPage.png)<br />Buyer and seller histories with status filters                                                                                                 |
+| `/checkout/:id`            | [Checkout](../docs/images/CheckoutPage.png)<br />Review contact details, handoff method and in-person amount due                                                                                 |
+| `/order-success?orderId=…` | [Order receipt](../docs/images/OrderSuccessPage.png)<br />Check the receipt, contact the seller or review order details                                                                          |
+| `/order/:id`               | [Order details](../docs/images/OrderDetailPage.png) · [Confirm receipt](../docs/images/campus/receive.webp)<br />Order progress, handoff confirmation and feedback                               |
+| `/chat?sessionId=…`        | [Conversations](../docs/images/ChatPage.png)<br />Session selection, realtime messages, images and emoji                                                                                         |
+| `/admin`                   | [Dashboard](../docs/images/BackgroundManagement.png) · [Orders](../docs/images/campus/admin-orders.webp)<br />Administrator-only overview, users, listings, orders and categories                |
+| `*`                        | [Page not found](../docs/images/campus/not-found.webp)<br />Recovery links for unmatched URLs                                                                                                    |
 
 ---
 

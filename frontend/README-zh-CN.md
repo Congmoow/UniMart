@@ -29,13 +29,13 @@
 | 构建   | Vite 5、TypeScript 5                                        |
 | 样式   | Tailwind CSS 3、tailwind-merge、clsx                        |
 | HTTP   | Axios                                                       |
-| 动画   | Framer Motion、Lottie React                                 |
+| 动画   | Framer Motion、CSS 纸飞机动效                               |
 | 图表   | Recharts                                                    |
 | 图标   | Lucide React、Icon Park React                               |
 | 表情   | emoji-mart                                                  |
 | 滑块   | rc-slider                                                   |
 | 测试   | Vitest、@testing-library/react、@testing-library/user-event |
-| 共享层 | `@unimart/shared`（Zod Schema + DTO 类型）            |
+| 共享层 | `@unimart/shared`（Zod Schema + DTO 类型）                  |
 
 ---
 
@@ -50,6 +50,8 @@ frontend/
 │  ├─ hooks/             # 自定义 React Hooks
 │  ├─ lib/               # 工具函数与辅助逻辑
 │  ├─ pages/             # 路由页面组件
+│  ├─ styles/            # 导航、表单、商品、交易、账号和聊天样式
+│  ├─ market.css         # 共享样式入口
 │  ├─ test/              # 测试辅助（setup 等）
 │  ├─ App.tsx            # 路由根组件
 │  ├─ main.tsx           # 应用入口
@@ -177,16 +179,28 @@ npm run preview
 
 ## 页面与功能概览
 
-| 路由           | 说明                             |
-| -------------- | -------------------------------- |
-| `/`            | 首页（商品列表、分类筛选、搜索） |
-| `/login`       | 用户登录                         |
-| `/register`    | 用户注册                         |
-| `/product/:id` | 商品详情                         |
-| `/publish`     | 发布商品（需登录）               |
-| `/orders`      | 我的订单                         |
-| `/profile`     | 个人中心                         |
-| `/admin`       | 后台管理（需 ADMIN 角色）        |
+[浏览全站图集](../README-zh-CN.md#-界面与监控) · [查看界面验收记录](../design-qa.md)
+
+发布、收藏、订单和聊天需要登录。登录后返回原页面并保留查询参数。
+
+| 路由                       | 界面与功能                                                                                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`                        | [首页](../docs/images/HomePage.webp)<br />校园街角首页，搜索、分类、校区筛选和快捷发布                                                                      |
+| `/market`                  | [逛集市](../docs/images/ProductList.webp)<br />图文和列表视图，分类、价格、校区与排序                                                                       |
+| `/search?q=…`              | [搜索结果](../docs/images/SearchResultsPage.png)<br />搜索联想、结果统计及分页                                                                              |
+| `/product/:id`             | [商品详情](../docs/images/ProductDetailPage.webp)<br />商品相册、卖家、收藏、咨询及购买                                                                     |
+| `/login`                   | [登录](../docs/images/LoginPage.png) · [注册账号](../docs/images/campus/register.webp)<br />登录、注册与找回密码说明，和登录弹窗共用表单                    |
+| `/user/:id`                | [个人主页](../docs/images/UserProfilePage.png) · [卖家主页](../docs/images/campus/seller.webp)<br />在售及已售商品，本人可编辑资料，访客可选商品咨询        |
+| `/publish`                 | [发布预览](../docs/images/PublishPage.png) · [编辑商品](../docs/images/campus/edit-product.webp)<br />登录后发布，支持标签页草稿、上传重试和封面预览        |
+| `/my-products`             | [我的发布](../docs/images/MyProductsPage.png)<br />管理本人发布，查找已载入的商品并编辑                                                                     |
+| `/my-favorites`            | [我的收藏](../docs/images/MyFavoritesPage.png)<br />区分可购买和暂不可买，支持撤销取消收藏                                                                  |
+| `/my-orders`               | [我的订单](../docs/images/MyOrdersPage.png)<br />买入、卖出和订单状态筛选                                                                                   |
+| `/checkout/:id`            | [确认订单](../docs/images/CheckoutPage.png)<br />核对商品、联系方式、交接和当面付款金额                                                                     |
+| `/order-success?orderId=…` | [下单回执](../docs/images/OrderSuccessPage.png)<br />核对订单回执，联系卖家或查看详情                                                                       |
+| `/order/:id`               | [交接进度](../docs/images/OrderDetailPage.png) · [确认收货](../docs/images/campus/receive.webp)<br />交易进度、交接确认和订单反馈                           |
+| `/chat?sessionId=…`        | [消息会话](../docs/images/ChatPage.png)<br />会话选择、实时消息、图片和表情                                                                                 |
+| `/admin`                   | [数据概览](../docs/images/BackgroundManagement.png) · [订单管理](../docs/images/campus/admin-orders.webp)<br />管理员专用的数据概览、用户、商品、订单与分类 |
+| `*`                        | [页面不存在](../docs/images/campus/not-found.webp)<br />未匹配地址的返回入口                                                                                |
 
 ---
 
