@@ -38,7 +38,7 @@ export const appQueryClient = createAppQueryClient();
 export function clearPrivateQueryCache(): void {
   const isPrivateQuery = (query: { queryKey: readonly unknown[] }) => {
     const root = query.queryKey[0];
-    return root === 'favorites' || root === 'orders';
+    return root === 'favorites' || root === 'orders' || root === 'admin';
   };
   void appQueryClient.cancelQueries({ predicate: isPrivateQuery });
   appQueryClient.removeQueries({ predicate: isPrivateQuery });

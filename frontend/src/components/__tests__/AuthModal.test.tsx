@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AuthModal from '../AuthModal';
@@ -9,14 +9,6 @@ vi.mock('../../api', () => ({
     register: vi.fn(),
     resetPassword: vi.fn(),
   },
-}));
-
-vi.mock('../../lib/user-display', () => ({
-  getUserDisplayName: vi.fn(() => 'Test User'),
-}));
-
-vi.mock('../../assets/storyset-happy-student.svg', () => ({
-  default: 'student.svg',
 }));
 
 vi.mock('framer-motion', () => ({
@@ -34,39 +26,33 @@ vi.mock('framer-motion', () => ({
   AnimatePresence: ({ children }: any) => <>{children}</>,
 }));
 
-describe('AuthModal forgot-password flow', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+// jsdom 尚未实现原生对话框的打开和关闭。
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
+});
 
-  it('does not call the authenticated reset-password API from the forgot-password form', async () => {
-    const { authApi } = await import('../../api');
-    const user = userEvent.setup();
+afterAll(() => {
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+});
 
-    render(
-      <AuthModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onLoginSuccess={vi.fn()}
-      />
-    );
+it('未登录找回密码只显示帮助，不收集密码或发送重置请求', async () => {
+  const { authApi } = await import('../../api');
+  const user = userEvent.setup();
+  render(<AuthModal isOpen onClose={vi.fn()} onLoginSuccess={vi.fn()} />);
 
-    await act(async () => {
-      await user.click(screen.getByRole('button', { name: /\u5fd8\u8bb0\u5bc6\u7801/i }));
-    });
-    await act(async () => {
-      await user.click(await screen.findByRole('button', { name: /\u91cd\u7f6e\u5bc6\u7801/i }));
-    });
-
-    await waitFor(() => {
-      expect(authApi.resetPassword).not.toHaveBeenCalled();
-      expect(
-        screen.getByText(
-          /\u6682\u4e0d\u652f\u6301\u672a\u767b\u5f55\u76f4\u63a5\u91cd\u7f6e\u5bc6\u7801/i
-        )
-      ).toBeInTheDocument();
-    });
-  });
+  await act(async () => user.click(screen.getByRole('button', { name: '忘记密码？' })));
+  expect(screen.getByRole('dialog', { name: '账号登录与注册' })).toBeVisible();
+  expect(screen.getByText(/暂不支持未登录直接重置密码/)).toBeVisible();
+  expect(document.querySelector('input[type="password"]')).toBeNull();
+  expect(authApi.resetPassword).not.toHaveBeenCalled();
+  await act(async () => user.click(screen.getByRole('button', { name: '返回登录' })));
+  expect(screen.getByLabelText('密码')).toHaveAttribute('type', 'password');
 });
 
 describe('AuthModal register validation', () => {
@@ -78,20 +64,16 @@ describe('AuthModal register validation', () => {
     const { authApi } = await import('../../api');
     const user = userEvent.setup();
 
-    render(
-      <AuthModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onLoginSuccess={vi.fn()}
-      />
-    );
+    render(<AuthModal isOpen={true} onClose={vi.fn()} onLoginSuccess={vi.fn()} />);
 
     await act(async () => {
       await user.click(screen.getByRole('button', { name: '去注册' }));
     });
 
-    await user.type(screen.getByPlaceholderText('如：2023b46037'), '2023b46037');
-    await user.type(screen.getByPlaceholderText('请输入密码'), '123');
+    await act(async () => {
+      await user.type(screen.getByLabelText('学号'), '2023b46037');
+      await user.type(screen.getByLabelText('密码'), '123');
+    });
 
     await act(async () => {
       await user.click(screen.getByRole('button', { name: '立即注册' }));

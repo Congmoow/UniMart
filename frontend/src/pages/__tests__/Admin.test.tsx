@@ -2,6 +2,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Admin from '../Admin';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createAppQueryClient } from '../../lib/queryClient';
+const renderAdmin = () =>
+  render(
+    <QueryClientProvider client={createAppQueryClient()}>
+      <Admin />
+    </QueryClientProvider>,
+  );
 
 const mockNavigate = vi.hoisted(() => vi.fn());
 const mockIsAdmin = vi.hoisted(() => vi.fn());
@@ -87,6 +95,7 @@ describe('Admin page', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation((message, ...args) => {
       if (typeof message === 'string' && message.includes('not wrapped in act')) {
         return;
@@ -154,7 +163,7 @@ describe('Admin page', () => {
   it('redirects non-admin users away from the admin page', async () => {
     mockIsAdmin.mockReturnValue(false);
 
-    render(<Admin />);
+    renderAdmin();
 
     await waitFor(() => {
       expect(toastState.error).toHaveBeenCalledWith('您没有管理员权限');
@@ -165,7 +174,7 @@ describe('Admin page', () => {
   it('renders clean dashboard text and switches to typed user management data', async () => {
     const user = userEvent.setup();
 
-    render(<Admin />);
+    renderAdmin();
 
     expect(await screen.findByRole('heading', { name: '管理后台' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '数据概览' })).toBeInTheDocument();
@@ -177,5 +186,38 @@ describe('Admin page', () => {
 
     expect(await screen.findByText('20230001')).toBeInTheDocument();
     expect(screen.getByText('共 1 位用户')).toBeInTheDocument();
+  });
+
+  it('概览标注实际统计口径，区分已启用账号和订单金额', async () => {
+    renderAdmin();
+    expect(await screen.findByText('已启用账号')).toBeVisible();
+    expect(screen.getByText('近 7 天下单金额')).toBeVisible();
+    expect(screen.getByText(/已排除取消订单/)).toBeVisible();
+  });
+  it('默认隐藏联系方式，取消停用时不提交变更', async () => {
+    const user = userEvent.setup();
+    renderAdmin();
+    await user.click(screen.getByRole('button', { name: '用户管理' }));
+    expect(await screen.findByText('138••••8000')).toBeVisible();
+    expect(screen.queryByText('13800138000')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '查看手机号' }));
+    expect(await screen.findByText('13800138000')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: '停用账号' }));
+    expect(await screen.findByRole('dialog', { name: '停用账号' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    expect(adminApiMocks.toggleUserStatus).not.toHaveBeenCalled();
+  });
+  it('新增分类时提示重名，删除前说明商品仍会保留', async () => {
+    const user = userEvent.setup();
+    renderAdmin();
+    await user.click(screen.getByRole('button', { name: '分类管理' }));
+    await screen.findByText('共 2 个分类');
+    await user.click(screen.getByRole('button', { name: '新增分类' }));
+    await user.type(screen.getByLabelText('分类名称'), ' 数码产品 ');
+    expect(screen.getByRole('button', { name: '创建分类' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    await user.click(screen.getAllByRole('button', { name: '删除' })[0]);
+    expect(await screen.findByText(/3 件商品将保留/)).toBeVisible();
+    expect(adminApiMocks.deleteCategory).not.toHaveBeenCalled();
   });
 });

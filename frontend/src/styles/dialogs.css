@@ -1,0 +1,57 @@
+/* 通用弹窗，长内容只在正文区滚动。 */
+.um-dialog {
+  max-width: min(92vw, 460px);
+  max-height: none;
+  width: 100%;
+  padding: 0;
+  margin: auto;
+  border: 0;
+  border-radius: 22px;
+  color: rgb(var(--ink-primary));
+  box-shadow: 0 24px 70px #06173338;
+}
+.um-dialog.wide {
+  max-width: min(94vw, 740px);
+}
+.um-dialog::backdrop {
+  background: #0b1d3a66;
+  backdrop-filter: blur(4px);
+}
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+}
+.dialog-body > header,
+.dialog-body > footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 24px;
+  flex-shrink: 0;
+}
+.dialog-body > header {
+  justify-content: space-between;
+  border-bottom: 1px solid rgb(var(--border-subtle));
+}
+.dialog-body > footer {
+  justify-content: flex-end;
+  border-top: 1px solid rgb(var(--border-subtle));
+}
+.dialog-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 24px;
+}
+@media (max-width: 560px) {
+  .dialog-content {
+    padding: 18px;
+  }
+  .dialog-body > footer,
+  .dialog-body > header {
+    padding: 13px 18px;
+  }
+  .dialog-body > footer .action {
+    flex: 1;
+  }
+}

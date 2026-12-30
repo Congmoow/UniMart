@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { restoreAuthSession, useAuthSession } from './lib/auth';
 import { appQueryClient } from './lib/queryClient';
 import ErrorBoundary from './components/ErrorBoundary';
+import RouteScroll from './components/RouteScroll';
 import GlobalNotifyHost from './components/GlobalNotifyHost';
 
 const Home = lazy(() => import('./pages/Home'));
@@ -30,21 +31,6 @@ const AppFallback = () => (
   </div>
 );
 
-// Scroll to top component
-const ScrollToTop = () => {
-  const { pathname } = useLocation();
-
-  useEffect(() => {
-    if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) {
-      return;
-    }
-
-    window.scrollTo(0, 0);
-  }, [pathname]);
-
-  return null;
-};
-
 const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
   const { status } = useAuthSession();
@@ -54,7 +40,13 @@ const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   }
 
   if (status === 'unauthenticated') {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location.pathname + location.search + location.hash }}
+      />
+    );
   }
 
   return <>{children}</>;
@@ -69,7 +61,13 @@ const AdminRoute = ({ children }: { children: ReactNode }) => {
   }
 
   if (status === 'unauthenticated') {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location.pathname + location.search + location.hash }}
+      />
+    );
   }
 
   if (user?.role !== 'ADMIN') {
@@ -90,7 +88,7 @@ function App() {
         <GlobalNotifyHost />
         <Router>
           <Suspense fallback={<AppFallback />}>
-            <ScrollToTop />
+            <RouteScroll />
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/login" element={<Login />} />

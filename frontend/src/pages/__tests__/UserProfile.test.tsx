@@ -29,7 +29,8 @@ vi.mock('../../components/ProductCard', () => ({
 }));
 
 vi.mock('../../components/EditProfileModal', () => ({
-  default: () => null,
+  default: ({ isOpen }: { isOpen: boolean }) =>
+    isOpen ? <div role="dialog" aria-label="编辑资料" /> : null,
 }));
 
 const authState = vi.hoisted(() => ({
@@ -143,7 +144,7 @@ describe('UserProfile', () => {
 
     await waitFor(() => {
       expect(apiMocks.userApi.getUserProducts).toHaveBeenCalledWith(2, 'ON_SALE', {
-        limit: 1,
+        limit: 100,
         offset: 0,
       });
       expect(apiMocks.chatApi.startChat).toHaveBeenCalledWith(101);
@@ -161,7 +162,7 @@ describe('UserProfile', () => {
     );
 
     render(<UserProfile />);
-    const soldTab = screen.getByText(/已卖出/).closest('div') as HTMLDivElement;
+    const soldTab = screen.getByRole('button', { name: /已卖出/ });
     await user.click(soldTab);
     await screen.findByText('Sold Product');
     await user.click((await screen.findByText('联系 Ta')).closest('button') as HTMLButtonElement);
@@ -250,7 +251,7 @@ describe('UserProfile', () => {
     });
     await screen.findByText('Seller Product');
 
-    const soldTab = screen.getByText(/已卖出/).closest('div') as HTMLDivElement;
+    const soldTab = screen.getByRole('button', { name: /已卖出/ });
     await user.click(soldTab);
     await act(async () => {
       await flushAsync();
@@ -320,5 +321,53 @@ describe('UserProfile', () => {
 
     expect(apiMocks.userApi.getProfile).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('heading', { name: '演示同学' })).toBeInTheDocument();
+  });
+
+  it('同一卖家有多件在售商品时，明确选择后才发起会话', async () => {
+    const user = userEvent.setup();
+    apiMocks.userApi.getUserProducts.mockResolvedValue({
+      success: true,
+      data: [101, 102].map((id) => ({
+        id,
+        status: 'ON_SALE',
+        title: '器材 ' + id,
+        price: 100,
+        createdAt: new Date().toISOString(),
+        sellerId: 2,
+        images: [],
+      })),
+    });
+    render(<UserProfile />);
+    await user.click(await screen.findByRole('button', { name: '联系 Ta' }));
+    expect(await screen.findByRole('dialog', { name: '想咨询哪件商品？' })).toBeVisible();
+    expect(apiMocks.chatApi.startChat).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /器材 102/ }));
+    await waitFor(() => expect(apiMocks.chatApi.startChat).toHaveBeenCalledWith(102));
+    expect(mockNavigate).toHaveBeenCalledWith('/chat?sessionId=999');
+  });
+
+  it('公开资料先加载时，仍在本人登录恢复后打开编辑弹窗', async () => {
+    const previous = window.location.href;
+    try {
+      window.history.replaceState({}, '', '/user/2?edit=1');
+      authState.useAuthSession.mockReturnValue({ status: 'loading', user: null });
+      const page = render(<UserProfile />);
+      await screen.findByRole('heading', { name: 'Seller' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      authState.useAuthSession.mockReturnValue({
+        status: 'authenticated',
+        user: { id: 1, role: 'USER' },
+      });
+      page.rerender(<UserProfile />);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      authState.useAuthSession.mockReturnValue({
+        status: 'authenticated',
+        user: { id: 2, role: 'USER' },
+      });
+      page.rerender(<UserProfile />);
+      expect(await screen.findByRole('dialog', { name: '编辑资料' })).toBeVisible();
+    } finally {
+      window.history.replaceState({}, '', previous);
+    }
   });
 });

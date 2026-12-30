@@ -40,7 +40,6 @@ vi.mock('../../hooks/useChatSocket', () => ({
   useChatSocket: () => 'disconnected',
 }));
 vi.mock('../../components/Navbar', () => ({ default: () => <div>Navbar</div> }));
-vi.mock('../../components/LazyLottie', () => ({ default: () => null }));
 vi.mock('../../lib/notify', () => ({
   notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }));
@@ -120,6 +119,29 @@ describe('订单交互组件回归', () => {
     interactionMocks.getSession.mockResolvedValue({ success: true, data: session });
     orderMocks.getDetail.mockResolvedValue({ success: true, data: order });
     interactionMocks.startChat.mockResolvedValue({ success: true, data: { id: 1 } });
+  });
+
+  it.each([
+    ['PENDING', '待交接', 'pending'],
+    ['SHIPPED', '待确认', 'handoff'],
+    ['COMPLETED', '已完成', 'completed'],
+    ['CANCELLED', '已取消', null],
+  ])('订单 %s 的交接文案与插画相符', async (status, title, image) => {
+    orderMocks.getDetail.mockResolvedValue({ success: true, data: { ...order, status } });
+    const { container } = render(
+      <MemoryRouter initialEntries={['/order/9']}>
+        <Routes>
+          <Route path="/order/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { name: title });
+    const artwork = container.querySelector('img[src*="/campus/"][alt=""]');
+    if (image) {
+      expect(artwork).toHaveAttribute('src', expect.stringContaining(image + '.webp'));
+    } else {
+      expect(artwork).toBeNull();
+    }
   });
 
   it('keeps the scroll anchor when loading older messages', async () => {
@@ -275,5 +297,72 @@ describe('订单交互组件回归', () => {
     );
     resolveSend?.({ success: true, data: message(999) });
     expect(screen.queryByText('消息 999')).not.toBeInTheDocument();
+  });
+
+  it.each(['', '0', '-1', '9e0', '1.5', '9007199254740993'])(
+    '无效回执编号 %s 不请求或展示订单',
+    async (value) => {
+      render(
+        <MemoryRouter initialEntries={['/order-success?orderId=' + value]}>
+          <OrderSuccess />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText('暂时无法确认订单')).toBeVisible();
+      expect(orderMocks.getDetail).not.toHaveBeenCalled();
+      expect(screen.queryByText('下单成功')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '重新加载' })).not.toBeInTheDocument();
+    },
+  );
+  it('订单编号与回执不一致时不展示商品或联系卖家的入口', async () => {
+    render(
+      <MemoryRouter initialEntries={['/order-success?orderId=10']}>
+        <OrderSuccess />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('暂时无法确认订单')).toBeVisible();
+    expect(screen.queryByText('测试商品')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '联系卖家' })).not.toBeInTheDocument();
+  });
+  it('收货需要二次确认，取消对话框不会更新交易', async () => {
+    orderMocks.getDetail.mockResolvedValue({
+      success: true,
+      data: { ...order, status: 'SHIPPED' },
+    });
+    render(
+      <MemoryRouter initialEntries={['/order/9']}>
+        <Routes>
+          <Route path="/order/:id" element={<OrderDetail />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '确认收货' }));
+    expect(await screen.findByRole('dialog', { name: '确认已经收到商品？' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '再想想' }));
+    expect(orderMocks.complete).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+  it('消息发送完成后保留等待期间输入的下一条内容', async () => {
+    let finish!: (v: unknown) => void;
+    chatMocks.getMessages.mockResolvedValue({ success: true, data: [] });
+    chatMocks.sendMessage.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/chat']}>
+        <Chat />
+      </MemoryRouter>,
+    );
+    const input = await screen.findByLabelText('输入消息');
+    fireEvent.change(input, { target: { value: '第一条' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送消息' }));
+    fireEvent.change(input, { target: { value: '下一条' } });
+    finish({ success: true, data: { ...message(33), senderId: 1, content: '第一条' } });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '发送消息' })).not.toBeDisabled(),
+    );
+    expect(input).toHaveValue('下一条');
   });
 });

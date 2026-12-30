@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import { Heart, MapPin, Clock } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { productState } from '../lib/product-display';
 import { favoriteApi } from '../api';
 import { getAuthMutationVersion, isAuthenticated } from '../lib/auth';
 import { appQueryClient, queryKeys } from '../lib/queryClient';
@@ -18,12 +18,16 @@ interface ProductCardProps {
     title: string;
     description: string;
     price: number;
+    originalPrice?: number | null;
+    status?: string;
     location: string;
     image: string;
     seller: ProductSeller;
     timeAgo: string;
   };
   isSold?: boolean;
+  compact?: boolean;
+  favoriteAction?: React.ReactNode;
   onNeedLogin?: () => void;
 }
 
@@ -92,7 +96,16 @@ export const invalidateFavoriteIdsCache = () => {
   favoriteIdsCacheVersion = getFavoriteCacheVersion();
 };
 
-const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNeedLogin }) => {
+const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  isSold = false,
+  onNeedLogin,
+  compact,
+  favoriteAction,
+}) => {
+  const location = useLocation();
+  const state = isSold ? 'SOLD' : product.status;
+  const [saving, setSaving] = useState(false);
   const [isFavorite, setIsFavorite] = useState(false);
   const [favoriteTip, setFavoriteTip] = useState('');
   const [authVersion, setAuthVersion] = useState(0);
@@ -133,7 +146,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNe
 
   useEffect(() => {
     let mounted = true;
-    if (!product?.id) return;
+    if (!product?.id || favoriteAction) return;
     if (!isAuthenticated()) {
       setIsFavorite(false);
       return;
@@ -146,7 +159,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNe
     return () => {
       mounted = false;
     };
-  }, [product?.id, authVersion]);
+  }, [product?.id, authVersion, favoriteAction]);
 
   const handleToggleFavorite = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -158,16 +171,20 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNe
 
     if (!product?.id) return;
 
+    if (saving) return;
+    setSaving(true);
     const next = !isFavorite;
     const requestAuthVersion = getAuthMutationVersion();
     setIsFavorite(next);
     try {
       if (next) {
-        await favoriteApi.add(product.id);
+        const response = await favoriteApi.add(product.id);
+        if (!response.success) throw new Error(response.message);
         if (!mountedRef.current || requestAuthVersion !== getAuthMutationVersion()) return;
         if (favoriteIdsCache) favoriteIdsCache.add(product.id);
       } else {
-        await favoriteApi.remove(product.id);
+        const response = await favoriteApi.remove(product.id);
+        if (!response.success) throw new Error(response.message);
         if (!mountedRef.current || requestAuthVersion !== getAuthMutationVersion()) return;
         if (favoriteIdsCache) favoriteIdsCache.delete(product.id);
       }
@@ -178,93 +195,74 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, isSold = false, onNe
       // 接口失败时回滚本地状态，避免与实际不一致
       setIsFavorite(!next);
       showFavoriteTip('收藏操作失败，请稍后重试', 2000);
+    } finally {
+      if (mountedRef.current) setSaving(false);
     }
   };
 
   return (
-    <Link to={`/product/${product.id}`} className="block h-full">
-      <motion.div
-        whileHover={{ y: -4 }}
-        className="group bg-surface rounded-[22px] overflow-hidden border border-line/80 shadow-card hover:-translate-y-1 hover:shadow-card-hover hover:border-accent-200 transition-all duration-300 h-full flex flex-col focus-within:ring-4 focus-within:ring-accent-500/10"
+    <article className={compact ? 'goods-card horizontal' : 'goods-card'}>
+      <Link
+        className="goods-link"
+        to={'/product/' + product.id}
+        state={{ from: location.pathname + location.search, listing: true }}
+        aria-label={product.title}
       >
-        <div className="relative aspect-[4/3] overflow-hidden bg-sand">
+        <div className="goods-photo">
           <img
+            loading="lazy"
             src={product.image}
             alt={product.title}
             onError={handleProductImageError}
-            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-ink/20 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-          {isSold && (
-            <div className="absolute inset-0 pointer-events-none bg-ink/35 backdrop-blur-[1px]">
-              <img
-                src="/images/sold-out.jpg"
-                alt="已售出"
-                className="w-full h-full object-cover opacity-80 mix-blend-luminosity"
-              />
-            </div>
+          {state && state !== 'ON_SALE' && (
+            <span className="status-overlay">{productState(state)}</span>
           )}
-          <div className="absolute top-3 right-3 flex flex-col items-end gap-1.5">
-            <button
-              type="button"
-              aria-label={isFavorite ? '取消收藏' : '加入收藏'}
-              className={`w-10 h-10 flex items-center justify-center bg-surface/90 backdrop-blur-md rounded-full border border-line/80 hover:bg-surface transition-all shadow-sm active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent-500/20 ${
-                isFavorite ? 'text-rose-500' : 'text-ink-secondary hover:text-rose-500'
-              }`}
-              onClick={handleToggleFavorite}
-            >
-              <Heart size={16} className={isFavorite ? 'fill-rose-500' : ''} />
-            </button>
-            {favoriteTip && (
-              <div className="px-3 py-1 rounded-full bg-ink text-white text-xs font-medium shadow-popover whitespace-nowrap">
-                {favoriteTip}
-              </div>
+        </div>
+        <div className="goods-info">
+          <h3>{product.title}</h3>
+          <div className="goods-price">
+            <span className="price">¥{product.price}</span>
+            {product.originalPrice != null && product.originalPrice > product.price && (
+              <del>¥{product.originalPrice}</del>
             )}
           </div>
-
-          <div className="absolute bottom-3 left-3">
-            <span className="bg-white/95 backdrop-blur-md px-2 py-1 rounded-lg text-[10px] font-semibold text-ink shadow-md border border-line/90 inline-flex items-center gap-1">
-              <MapPin size={11} className="text-accent-500" />
+          {product.description && <p className="goods-description">{product.description}</p>}
+          <div className="goods-meta">
+            <span>
+              <MapPin size={14} />
               {product.location}
             </span>
-          </div>
-        </div>
-
-        <div className="p-3 sm:p-5 flex flex-col flex-1">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 mb-1.5">
-            <h3 className="font-semibold text-[14px] sm:text-[15px] text-ink line-clamp-2 group-hover:text-accent-600 transition-colors leading-snug min-w-0">
-              {product.title}
-            </h3>
-            <span className="font-bold text-lg text-accent-600 tabular-nums shrink-0 leading-snug tracking-tight sm:self-start">
-              ¥{product.price}
+            <span>
+              <Clock size={13} />
+              {product.timeAgo}
             </span>
           </div>
-
-          <p className="hidden sm:line-clamp-2 text-ink-secondary text-xs leading-relaxed mb-4 flex-1">
-            {product.description}
-          </p>
-
-          <div className="flex items-center justify-between pt-3 border-t border-line/80 text-xs text-ink-muted">
-            <div className="flex items-center gap-2 min-w-0">
-              <img
-                src={product.seller.avatar}
-                alt={product.seller.name}
-                onError={handleAvatarError}
-                className="w-5 h-5 rounded-full object-cover border border-line shrink-0"
-              />
-              <span className="truncate max-w-[96px] text-ink-secondary">
-                {product.seller.name}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0 tabular-nums">
-              <Clock size={11} />
-              <span>{product.timeAgo}</span>
-            </div>
+          <div className="goods-owner">
+            <img
+              src={product.seller.avatar}
+              alt={product.seller.name}
+              onError={handleAvatarError}
+            />
+            <span>{product.seller.name}</span>
           </div>
         </div>
-      </motion.div>
-    </Link>
+      </Link>
+      <div className="goods-save">
+        {favoriteAction ?? (
+          <button
+            type="button"
+            aria-pressed={isFavorite}
+            disabled={saving}
+            aria-label={isFavorite ? '取消收藏' : '加入收藏'}
+            onClick={handleToggleFavorite}
+          >
+            <Heart size={19} fill={isFavorite ? 'currentColor' : 'none'} />
+          </button>
+        )}
+        {favoriteTip && <div role="status">{favoriteTip}</div>}
+      </div>
+    </article>
   );
 };
-
 export default ProductCard;

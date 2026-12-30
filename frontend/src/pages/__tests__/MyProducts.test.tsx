@@ -1,18 +1,18 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import MyProducts from '../MyProducts';
+import { confirmAction } from '../../lib/notify';
 
 const apiMocks = vi.hoisted(() => ({
   userApi: { getMyProducts: vi.fn() },
-  productApi: { getCategories: vi.fn() },
+  productApi: { getCategories: vi.fn(), updateStatus: vi.fn() },
 }));
 
 vi.mock('../../api', () => apiMocks);
 vi.mock('../../components/Navbar', () => ({ default: () => <div>Navbar</div> }));
 vi.mock('../../components/Footer', () => ({ default: () => <div>Footer</div> }));
-vi.mock('../../components/LazyLottie', () => ({ default: () => null }));
 vi.mock('../../components/EditProductModal', () => ({ default: () => null }));
-vi.mock('../../assets/Loader-cat.json', () => ({ default: {} }));
 vi.mock('../../lib/notify', () => ({
   confirmAction: vi.fn().mockResolvedValue(false),
   notify: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
@@ -70,10 +70,16 @@ describe('MyProducts asynchronous filtering', () => {
           }),
       );
 
-    render(<MyProducts />);
+    render(
+      <MemoryRouter>
+        <MyProducts />
+      </MemoryRouter>,
+    );
     await screen.findByRole('button', { name: '已售出' });
     await act(async () => {
       await screen.getByRole('button', { name: '已售出' }).click();
+    });
+    await act(async () => {
       await screen.getByRole('button', { name: '全部' }).click();
     });
 
@@ -89,5 +95,32 @@ describe('MyProducts asynchronous filtering', () => {
     expect(screen.getByText('ON_SALE-3')).toBeInTheDocument();
     expect(screen.queryByText('SOLD-2')).not.toBeInTheDocument();
     expect(screen.queryByText('ON_SALE-1')).not.toBeInTheDocument();
+  });
+
+  it('在售商品跨页时，标记已售后从第一页重新加载，不漏掉原第 101 件', async () => {
+    const initial = Array.from({ length: 101 }, (_, i) => product(i + 1, 'ON_SALE'));
+    initial[0].title = '边界商品甲';
+    initial[100].title = '边界商品乙';
+    apiMocks.productApi.getCategories.mockResolvedValue({ success: true, data: [] });
+    apiMocks.userApi.getMyProducts
+      .mockResolvedValueOnce({ success: true, data: initial.slice(0, 100) })
+      .mockResolvedValueOnce({ success: true, data: initial.slice(1) });
+    vi.mocked(confirmAction).mockResolvedValueOnce(true);
+    apiMocks.productApi.updateStatus.mockResolvedValueOnce({ success: true });
+    render(
+      <MemoryRouter initialEntries={['/my-products?status=ON_SALE&q=边界']}>
+        <MyProducts />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('边界商品甲')).toBeVisible();
+    expect(screen.queryByText('边界商品乙')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '标记已售' }));
+    expect(await screen.findByText('边界商品乙')).toBeVisible();
+    expect(screen.queryByText('边界商品甲')).toBeNull();
+    expect(apiMocks.productApi.updateStatus).toHaveBeenCalledWith(1, 'SOLD');
+    expect(apiMocks.userApi.getMyProducts).toHaveBeenLastCalledWith('ON_SALE', {
+      limit: 100,
+      offset: 0,
+    });
   });
 });

@@ -86,14 +86,14 @@ describe('ProductCard Component', () => {
   it('should show sold out overlay when isSold is true', () => {
     renderWithRouter(<ProductCard product={mockProduct} isSold={true} />);
 
-    const soldOutImage = screen.getByAltText('已售出') as HTMLImageElement;
+    const soldOutImage = screen.getByText('已售出');
     expect(soldOutImage).toBeInTheDocument();
   });
 
   it('should not show sold out overlay when isSold is false', () => {
     renderWithRouter(<ProductCard product={mockProduct} isSold={false} />);
 
-    const soldOutImage = screen.queryByAltText('已售出');
+    const soldOutImage = screen.queryByText('已售出');
     expect(soldOutImage).not.toBeInTheDocument();
   });
 
@@ -292,7 +292,7 @@ describe('ProductCard Component', () => {
     );
     renderWithRouter(<ProductCard product={mockProduct} />);
 
-    await user.click(screen.getByRole('button'));
+    await act(async () => user.click(screen.getByRole('button')));
     (getAuthMutationVersion as any).mockReturnValue(1);
     await act(async () => {
       resolveAdd({ success: true, data: { id: 1 } });

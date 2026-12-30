@@ -187,25 +187,25 @@ test('private pages clear cached data when the browser switches accounts', async
 
   await page.goto('/', { waitUntil: 'networkidle' });
   await login(`2088${suffix}2`);
-  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('button', { name: '账户菜单', exact: true }).click();
   await page.getByRole('link', { name: '我的订单', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: '我的订单' })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
-  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('button', { name: '账户菜单', exact: true }).click();
   await page.getByRole('link', { name: '我的收藏', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: '我的收藏' })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
 
-  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('button', { name: '账户菜单', exact: true }).click();
   await page.getByRole('button', { name: '退出登录', exact: true }).first().click();
   await expect(page.getByRole('button', { name: /登录/ }).first()).toBeVisible();
 
   await login(`2088${suffix}3`);
-  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('button', { name: '账户菜单', exact: true }).click();
   await page.getByRole('link', { name: '我的订单', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: '我的订单' })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toHaveCount(0);
-  await page.getByRole('img', { name: 'User', exact: true }).first().hover();
+  await page.getByRole('button', { name: '账户菜单', exact: true }).click();
   await page.getByRole('link', { name: '我的收藏', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: '我的收藏' })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toHaveCount(0);

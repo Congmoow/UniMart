@@ -1,190 +1,196 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import type { AdminCategoryListItem, OrderStatus, ProductStatus } from '@unimart/shared';
+import { useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import type { ApiResponse } from '@unimart/shared';
+import { Modal, Notice } from '../Surface';
 import type { useToast } from '../../hooks/useToast';
+import { queryKeys } from '../../lib/queryClient';
 
 export type AdminToast = ReturnType<typeof useToast>;
-
-export type CategoryChartItem = {
-  name: string;
-  value: number;
-  color: string;
-};
-
-// Restrained Enterprise Data Palette
-export const CATEGORY_COLORS = [
-  '#2563EB', // Royal Blue
-  '#0EA5E9', // Sky
-  '#6366F1', // Indigo
-  '#10B981', // Emerald
-  '#F59E0B', // Amber
-  '#EC4899', // Rose
-  '#94A3B8', // Slate
-];
-
-const PRODUCT_STATUS_LABELS: Record<string, string> = {
-  ON_SALE: '在售',
-  RESERVED: '已预订',
-  SOLD: '已售出',
-  DELETED: '已下架',
-};
-
-const PRODUCT_STATUS_DOTS: Record<string, { dot: string; text: string }> = {
-  ON_SALE: { dot: 'bg-emerald-500', text: 'text-emerald-700' },
-  RESERVED: { dot: 'bg-amber-500', text: 'text-amber-700' },
-  SOLD: { dot: 'bg-slate-400', text: 'text-slate-600' },
-  DELETED: { dot: 'bg-rose-500', text: 'text-rose-700' },
-};
-
-const ORDER_STATUS_LABELS: Record<string, string> = {
-  PENDING: '待发货',
-  SHIPPED: '运输中',
-  COMPLETED: '已完成',
-  CANCELLED: '已取消',
-};
-
-const ORDER_STATUS_DOTS: Record<string, { dot: string; text: string }> = {
-  PENDING: { dot: 'bg-amber-500', text: 'text-amber-700' },
-  SHIPPED: { dot: 'bg-blue-500', text: 'text-blue-700' },
-  COMPLETED: { dot: 'bg-emerald-500', text: 'text-emerald-700' },
-  CANCELLED: { dot: 'bg-slate-400', text: 'text-slate-500' },
-};
-
-export const getErrorMessage = (error: unknown, fallback: string): string => {
-  if (
-    error &&
-    typeof error === 'object' &&
-    'response' in error &&
-    error.response &&
-    typeof error.response === 'object' &&
-    'data' in error.response &&
-    error.response.data &&
-    typeof error.response.data === 'object' &&
-    'message' in error.response.data &&
-    typeof error.response.data.message === 'string'
-  ) {
-    return error.response.data.message;
-  }
-
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-
-  return fallback;
-};
-
-export const buildCategoryChartData = (categories: AdminCategoryListItem[]): CategoryChartItem[] =>
-  categories.map((category, index) => ({
-    name: category.name,
-    value: category.productCount,
-    color: CATEGORY_COLORS[index % CATEGORY_COLORS.length],
-  }));
-
-export const formatCurrency = (value: number): string => `¥${value.toLocaleString('zh-CN')}`;
-export const formatDate = (value: string | Date): string =>
-  new Date(value).toLocaleDateString('zh-CN');
-export const formatDateTime = (value: string | Date): string =>
-  new Date(value).toLocaleString('zh-CN');
-
-export const getProductStatusLabel = (status: ProductStatus | string) =>
-  PRODUCT_STATUS_LABELS[status] ?? status;
-export const getOrderStatusLabel = (status: OrderStatus | string) =>
-  ORDER_STATUS_LABELS[status] ?? status;
-export const getProductStatusTone = (status: ProductStatus | string) =>
-  PRODUCT_STATUS_DOTS[status] ?? { dot: 'bg-slate-400', text: 'text-slate-600' };
-export const getOrderStatusTone = (status: OrderStatus | string) =>
-  ORDER_STATUS_DOTS[status] ?? { dot: 'bg-slate-400', text: 'text-slate-600' };
-
-export const PaginationControls: React.FC<{
-  page: number;
-  total: number;
-  pageSize: number;
-  onPageChange: React.Dispatch<React.SetStateAction<number>>;
-}> = ({ page, total, pageSize, onPageChange }) => {
-  if (total <= pageSize) {
-    return null;
-  }
-
-  const totalPages = Math.ceil(total / pageSize);
-
+export const colors = ['#255ad9', '#26a18a', '#e88943', '#8b79d3', '#e25c78', '#4b98c3', '#65748c'];
+export const formatCurrency = (value: number) =>
+  '¥' + value.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+export const date = (value: string | Date) => new Date(value).toLocaleDateString('zh-CN');
+export const time = (value: string | Date) =>
+  new Date(value).toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+function message(error: unknown) {
+  const response = (error as { response?: { data?: { message?: string } } })?.response;
   return (
-    <div className="flex items-center justify-between pt-2 text-xs text-slate-500">
-      <span className="tabular-nums">
-        第 <span className="font-semibold text-slate-900">{page}</span> / {totalPages} 页
-      </span>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onPageChange((current) => Math.max(1, current - 1))}
-          disabled={page === 1}
-          className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-        >
+    response?.data?.message || (error instanceof Error && error.message) || '请求失败，请稍后重试'
+  );
+}
+
+export async function unwrap<T>(request: Promise<ApiResponse<T>>) {
+  const res = await request;
+  if (!res.success) throw new Error(res.message || '请求未成功，请稍后重试');
+  return res.data;
+}
+
+// 管理数据按标签、检索词和页码隔离，离开当前视图即不再保留。
+export function useAdminQuery<T>(
+  key: readonly unknown[],
+  fetchData: () => Promise<ApiResponse<T>>,
+) {
+  return useQuery({
+    queryKey: ['admin', ...key],
+    queryFn: () => unwrap(fetchData()),
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+  });
+}
+
+const pageSize = 20;
+export function useAdminPage<T extends { total: number }>(
+  key: string,
+  keyword: string,
+  fetchData: (params: {
+    keyword: string;
+    page: number;
+    pageSize: number;
+  }) => Promise<ApiResponse<T>>,
+) {
+  const [page, setPage] = useState(1);
+  const query = useAdminQuery([key, keyword, page], () => fetchData({ page, pageSize, keyword }));
+  const last = Math.ceil((query.data?.total ?? 0) / pageSize);
+  const pagination =
+    last > 1 || page > 1 ? (
+      <div className="admin-pagination">
+        <span>
+          第 {page} / {Math.max(last, page)} 页
+        </span>
+        <button className="action small" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <ChevronLeft size={15} />
           上一页
         </button>
-        <button
-          type="button"
-          onClick={() => onPageChange((current) => Math.min(totalPages, current + 1))}
-          disabled={page >= totalPages}
-          className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-        >
+        <button className="action small" disabled={page >= last} onClick={() => setPage(page + 1)}>
           下一页
+          <ChevronRight size={15} />
         </button>
       </div>
-    </div>
-  );
-};
+    ) : null;
+  return { query, pagination, previous: () => setPage((p) => Math.max(1, p - 1)) };
+}
 
-export const ModalShell: React.FC<{ children: React.ReactNode; onClose: () => void }> = ({
+export function AdminBlock<T>({
+  title,
+  query,
   children,
-  onClose,
-}) => (
-  <div
-    className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center z-50 p-4"
-    onClick={onClose}
-  >
-    <motion.div
-      initial={{ opacity: 0, scale: 0.97 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.15 }}
-      className="bg-white border border-slate-200 rounded-xl shadow-modal p-6 w-full max-w-md"
-      onClick={(event) => event.stopPropagation()}
-    >
-      {children}
-    </motion.div>
-  </div>
-);
-
-export const ConfirmDialog: React.FC<{
-  title: string;
-  description: string;
-  confirmText: string;
-  confirmTone?: 'danger' | 'primary';
-  onCancel: () => void;
-  onConfirm: () => void;
-}> = ({ title, description, confirmText, confirmTone = 'primary', onCancel, onConfirm }) => {
-  const confirmClassName =
-    confirmTone === 'danger' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-slate-900 hover:bg-slate-800';
-
+  action,
+  empty = false,
+  emptyTitle = '暂无记录',
+}: {
+  title: ReactNode;
+  query: UseQueryResult<T>;
+  children: (data: T) => ReactNode;
+  action?: ReactNode;
+  empty?: boolean;
+  emptyTitle?: string;
+}) {
   return (
-    <ModalShell onClose={onCancel}>
-      <h3 className="text-base font-semibold text-slate-900 mb-1.5">{title}</h3>
-      <p className="text-sm text-slate-500 mb-6 leading-relaxed">{description}</p>
-      <div className="flex justify-end gap-2.5">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg text-sm transition-colors font-medium"
-        >
-          取消
-        </button>
-        <button
-          type="button"
-          onClick={onConfirm}
-          className={`px-4 py-2 text-white rounded-lg text-sm transition-colors font-medium ${confirmClassName}`}
-        >
-          {confirmText}
-        </button>
-      </div>
-    </ModalShell>
+    <section className="paper admin-block">
+      <header>
+        <h3>{title}</h3>
+        <div>
+          {action}
+          <button
+            className="round-action"
+            aria-label="刷新数据"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            <RefreshCw size={15} className={query.isFetching ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </header>
+      {query.isError ? (
+        <Notice title="数据加载失败" retry={() => void query.refetch()}>
+          {message(query.error)}
+        </Notice>
+      ) : query.isPending ? (
+        <Notice busy title="正在加载数据" />
+      ) : empty ? (
+        <Notice title={emptyTitle} />
+      ) : (
+        children(query.data)
+      )}
+    </section>
   );
-};
+}
+
+export function AdminDialog({
+  title,
+  submitLabel,
+  children,
+  onSubmit,
+  onClose,
+  danger = false,
+  disabled = false,
+}: {
+  title: string;
+  submitLabel: string;
+  children: ReactNode;
+  onSubmit: () => Promise<void>;
+  onClose: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const client = useQueryClient();
+  async function submit() {
+    if (busy || disabled) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onSubmit();
+      void client.invalidateQueries({ queryKey: ['admin'] });
+      void client.invalidateQueries({ queryKey: queryKeys.products.all });
+      onClose();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={title}
+      locked={busy}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="action" disabled={busy} onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="submit"
+            form="admin-action"
+            className={'action ' + (danger ? 'destructive' : 'primary')}
+            disabled={busy || disabled}
+          >
+            {busy ? '提交中…' : submitLabel}
+          </button>
+        </>
+      }
+    >
+      <form
+        id="admin-action"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+        className="admin-prompt"
+      >
+        {children}
+        {error && <p role="alert">{error}</p>}
+      </form>
+    </Modal>
+  );
+}

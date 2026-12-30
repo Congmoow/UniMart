@@ -1,58 +1,91 @@
-import React from 'react';
-import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import campusExchange from '../assets/campus-exchange.webp';
+import { useRef, type FormEvent } from 'react';
+import { ChevronRight, Search } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import cyclist from '../assets/campus/student-buyer.webp';
+import reader from '../assets/campus/student-seller.webp';
 
-// 首页首屏聚焦校园交易场景，图片与文字共享同一容器，避免首屏信息过度分散。
-const Hero: React.FC = () => {
+export default function Hero() {
+  const navigate = useNavigate();
+  const searchInput = useRef<HTMLInputElement>(null);
+
+  const handleSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const keyword = searchInput.current?.value.trim();
+    if (!keyword) {
+      searchInput.current?.focus();
+      return;
+    }
+    navigate(`/search?q=${encodeURIComponent(keyword)}`);
+  };
+
   return (
-    <section className="relative overflow-hidden bg-canvas pt-20 pb-5 sm:pt-24 lg:pt-[92px] lg:pb-6">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="relative isolate min-h-[400px] overflow-hidden rounded-3xl border border-accent-100 bg-[#edf7ff] shadow-[0_24px_70px_-42px_rgba(37,99,235,0.42)] sm:min-h-[440px] lg:min-h-[320px]">
-          <div className="hero-art absolute right-0 top-0 h-[165px] w-full sm:h-[195px] lg:inset-y-0 lg:h-full lg:w-[62%]">
-            <img
-              src={campusExchange}
-              alt="校园同学交换二手教材的插画"
-              className="h-full w-full object-cover object-[64%_18%] lg:object-[58%_18%]"
-              fetchPriority="high"
-            />
-          </div>
-
-          <div className="relative z-10 flex min-h-[400px] flex-col justify-end p-6 pt-[165px] sm:min-h-[440px] sm:p-10 sm:pt-[195px] lg:min-h-[320px] lg:max-w-[56%] lg:justify-center lg:px-10 lg:py-7 xl:px-12">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35 }}
-              className="max-w-xl"
-            >
-              <div className="um-eyebrow mb-3">校园二手集市</div>
-              <h1 className="max-w-none text-[clamp(26px,8.2vw,32px)] font-extrabold leading-[1.08] tracking-[-0.045em] text-ink sm:text-4xl lg:text-[50px] lg:leading-[1.17]">
-                闲置好物，
-                <span className="block text-accent-600">在校园里流动起来</span>
-              </h1>
-              <p className="mt-3 max-w-[35rem] text-sm leading-6 text-ink-secondary sm:text-base">
-                课本、数码、宿舍好物，约好在校园里当面交接。
-              </p>
-
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <Link
-                  to="/market"
-                  className="um-btn-accent h-11 rounded-xl px-5 text-sm shadow-[0_10px_24px_-14px_rgba(37,99,235,0.8)]"
-                >
-                  逛逛集市
-                  <ArrowRight size={16} />
-                </Link>
-                <Link to="/publish" className="um-btn-secondary h-11 rounded-xl px-5 text-sm">
-                  发布闲置
-                </Link>
-              </div>
-            </motion.div>
-          </div>
+    <section aria-labelledby="home-title" className="home-masthead">
+      <div className="campus-hero relative mx-auto flex max-w-[1370px] flex-col items-center justify-center pb-4 pt-6 text-center">
+        <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 px-1.5 md:block md:px-0">
+          <img
+            width={1024}
+            height={831}
+            src={cyclist}
+            alt=""
+            aria-hidden="true"
+            className="campus-student left-0"
+          />
+          <h1
+            id="home-title"
+            className="font-extrabold leading-[1.18] tracking-[-0.025em] text-ink"
+          >
+            让闲置好物
+            <span className="block text-accent-600">在校园里流动起来</span>
+          </h1>
+          <img
+            width={1024}
+            height={819}
+            src={reader}
+            alt=""
+            aria-hidden="true"
+            className="campus-student right-0"
+          />
+        </div>
+        <form
+          role="search"
+          aria-label="搜索校园闲置"
+          onSubmit={handleSearch}
+          className="campus-search relative mt-4 flex items-center gap-2 rounded-full border border-accent-200 bg-white p-1 pl-4 shadow-sm shadow-accent-900/10 transition-shadow focus-within:border-accent-500 focus-within:ring-4 focus-within:ring-accent-500/10 lg:gap-3 xl:mt-5 xl:pl-5"
+        >
+          <Search aria-hidden="true" className="size-5 shrink-0 text-ink-muted xl:size-6" />
+          <input
+            ref={searchInput}
+            type="search"
+            name="q"
+            aria-label="搜索商品"
+            placeholder="搜索想要的好物"
+            className="min-w-0 flex-1 bg-transparent text-base font-medium text-ink placeholder:text-ink-secondary focus-visible:outline-none xl:text-xl"
+          />
+          <button
+            type="submit"
+            className="h-11 shrink-0 rounded-full bg-accent-600 px-6 text-base font-bold text-white md:px-4 lg:px-6 transition-colors hover:bg-accent-700 xl:h-12 xl:min-w-[104px] xl:text-xl"
+          >
+            搜索
+          </button>
+        </form>
+        <div className="relative mt-2 flex items-center gap-4 text-base font-semibold text-accent-600 sm:gap-6 lg:text-lg xl:mt-4 xl:gap-10 xl:text-[1.375rem]">
+          <Link
+            to="/market"
+            className="inline-flex min-h-11 items-center gap-1 rounded-md hover:text-accent-500"
+          >
+            逛逛集市
+            <ChevronRight aria-hidden="true" size={20} strokeWidth={2.5} />
+          </Link>
+          <span aria-hidden="true" className="h-5 border-l border-accent-300 xl:h-6" />
+          <Link
+            to="/publish"
+            className="inline-flex min-h-11 items-center gap-1 rounded-md hover:text-accent-500"
+          >
+            发布闲置
+            <ChevronRight aria-hidden="true" size={20} strokeWidth={2.5} />
+          </Link>
         </div>
       </div>
     </section>
   );
-};
-
-export default Hero;
+}

@@ -16,6 +16,19 @@ const localStorageMock = {
 };
 global.localStorage = localStorageMock as any;
 
+// jsdom 没有实现元素滚动。保留目标滚动位置，方便校验会话历史的滚动锚点。
+if (!HTMLElement.prototype.scrollTo) {
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+    configurable: true,
+    writable: true,
+    value(this: HTMLElement, options: ScrollToOptions | number, y?: number) {
+      const target = typeof options === 'number' ? { left: options, top: y } : options;
+      if (target?.top != null) this.scrollTop = target.top;
+      if (target?.left != null) this.scrollLeft = target.left;
+    },
+  });
+}
+
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {
   writable: true,

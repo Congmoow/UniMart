@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Receipt, ShoppingCart, Activity, UsersRound } from 'lucide-react';
+import { useId } from 'react';
+import { ReceiptText, ShoppingBag, UserCheck, UsersRound } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -7,8 +7,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Line,
-  LineChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -16,354 +14,230 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AdminStatistics } from '@unimart/shared';
 import { adminApi } from '../../api';
-import {
-  buildCategoryChartData,
-  formatCurrency,
-  getErrorMessage,
-  getOrderStatusLabel,
-  type AdminToast,
-  type CategoryChartItem,
-} from './shared';
+import { getOrderStatusLabel } from '../../lib/order-status';
+import { AdminBlock, colors, formatCurrency, useAdminQuery } from './shared';
 
-type StatItem = {
-  label: string;
-  value: string;
-  meta: string;
-  highlight?: boolean;
-  icon: typeof UsersRound;
+const axis = {
+  axisLine: false,
+  tickLine: false,
+  tick: { fill: '#5b6c85', fontSize: 12 },
+  tickMargin: 8,
+};
+const orderColors: Record<string, string> = {
+  PENDING: '#df873b',
+  SHIPPED: '#2560d7',
+  COMPLETED: '#24907c',
+  CANCELLED: '#92a2b9',
 };
 
-export const AdminDashboardTab: React.FC<{ toast: AdminToast }> = ({ toast }) => {
-  const [statistics, setStatistics] = useState<AdminStatistics | null>(null);
-  const [categoryData, setCategoryData] = useState<CategoryChartItem[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
-
-    const [statisticsResult, categoriesResult] = await Promise.allSettled([
-      adminApi.getStatistics(),
-      adminApi.getAllCategories(),
-    ]);
-
-    if (statisticsResult.status === 'fulfilled' && statisticsResult.value.success) {
-      setStatistics(statisticsResult.value.data);
-    } else if (statisticsResult.status === 'rejected') {
-      toast.error(getErrorMessage(statisticsResult.reason, '加载统计数据失败'));
-    }
-
-    if (categoriesResult.status === 'fulfilled' && categoriesResult.value.success) {
-      setCategoryData(buildCategoryChartData(categoriesResult.value.data));
-    } else if (categoriesResult.status === 'rejected') {
-      toast.error(getErrorMessage(categoriesResult.reason, '加载分类数据失败'));
-    }
-
-    setLoading(false);
-  }, [toast]);
-
-  useEffect(() => {
-    void loadDashboard();
-  }, [loadDashboard]);
-
-  const stats = useMemo<StatItem[]>(() => {
-    if (!statistics) {
-      return [];
-    }
-
-    const activeRate =
-      statistics.totalUsers > 0
-        ? Math.round((statistics.activeUsers / statistics.totalUsers) * 100)
-        : 0;
-
-    return [
-      {
-        label: '总用户数',
-        value: statistics.totalUsers.toLocaleString('zh-CN'),
-        meta: `今日新增 +${statistics.todayUsers}`,
-        highlight: statistics.todayUsers > 0,
-        icon: UsersRound,
-      },
-      {
-        label: '在售与历史商品',
-        value: statistics.totalProducts.toLocaleString('zh-CN'),
-        meta: `今日上架 +${statistics.todayProducts}`,
-        highlight: statistics.todayProducts > 0,
-        icon: ShoppingCart,
-      },
-      {
-        label: '累计订单数',
-        value: statistics.totalOrders.toLocaleString('zh-CN'),
-        meta: `今日成交 +${statistics.todayOrders}`,
-        highlight: statistics.todayOrders > 0,
-        icon: Receipt,
-      },
-      {
-        label: '活跃用户',
-        value: statistics.activeUsers.toLocaleString('zh-CN'),
-        meta: `占总用户 ${activeRate}%`,
-        highlight: activeRate >= 50,
-        icon: Activity,
-      },
-    ];
-  }, [statistics]);
-
-  const orderStatusData = useMemo(
-    () =>
-      (statistics?.orderStatusDistribution ?? []).map((item) => ({
-        status: getOrderStatusLabel(item.status),
-        count: item.count,
-      })),
-    [statistics],
-  );
-
-  const totalCategoryProducts = useMemo(
-    () => categoryData.reduce((sum, item) => sum + item.value, 0),
-    [categoryData],
-  );
-
-  if (loading) {
-    return (
-      <div className="space-y-5">
-        <div className="h-28 bg-white border border-slate-200/80 rounded-xl animate-pulse" />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div className="h-72 bg-white border border-slate-200/80 rounded-xl animate-pulse" />
-          <div className="h-72 bg-white border border-slate-200/80 rounded-xl animate-pulse" />
-        </div>
-      </div>
-    );
-  }
-
+export function AdminDashboardTab() {
+  const gradient = useId().replace(/:/g, '');
+  const stats = useAdminQuery(['statistics'], adminApi.getStatistics);
+  const categories = useAdminQuery(['categories'], adminApi.getAllCategories);
   return (
-    <div className="space-y-5">
-      {/* Compact Unified Metric Strip */}
-      <div className="bg-white border border-slate-200/90 rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 overflow-hidden">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
+    <>
+      <AdminBlock title="平台概况" query={stats} action={<small>按 UTC 自然日统计</small>}>
+        {(s) => {
+          const points = s.salesTrend.map((v) => ({ ...v, day: v.date.slice(5) }));
+          const volume = points.reduce((sum, v) => sum + v.amount, 0);
+          const orders = s.orderStatusDistribution.map((v) => ({
+            ...v,
+            name: getOrderStatusLabel(v.status),
+          }));
+          const growth = s.userGrowthTrend.map((v) => ({
+            ...v,
+            period: v.month.slice(2).replace('-', '/'),
+          }));
+          const metrics = [
+            {
+              label: '注册用户',
+              value: s.totalUsers,
+              note: '今日新增 ' + s.todayUsers,
+              icon: UsersRound,
+            },
+            {
+              label: '已启用账号',
+              value: s.activeUsers,
+              note: '已停用 ' + Math.max(0, s.totalUsers - s.activeUsers),
+              icon: UserCheck,
+            },
+            {
+              label: '商品总数',
+              value: s.totalProducts,
+              note: '今日新增 ' + s.todayProducts,
+              icon: ShoppingBag,
+            },
+            {
+              label: '累计订单',
+              value: s.totalOrders,
+              note: '今日新增 ' + s.todayOrders,
+              icon: ReceiptText,
+            },
+          ];
           return (
-            <div key={stat.label} className="p-5 flex flex-col justify-between gap-3">
-              <div className="flex items-center justify-between text-slate-500">
-                <span className="text-xs font-medium">{stat.label}</span>
-                <Icon size={15} className="text-slate-400" strokeWidth={1.8} />
-              </div>
-              <div className="flex items-baseline justify-between gap-2 flex-wrap">
-                <span className="text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 tabular-nums leading-none">
-                  {stat.value}
-                </span>
-                <span
-                  className={`text-xs tabular-nums ${
-                    stat.highlight ? 'text-emerald-600 font-medium' : 'text-slate-400'
-                  }`}
-                >
-                  {stat.meta}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* 2x2 Clean Analytical Panels */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white rounded-xl p-5 border border-slate-200/90">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-900">用户增长趋势</h3>
-            <span className="text-xs text-slate-400">按月累计</span>
-          </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <AreaChart data={statistics?.userGrowthTrend ?? []}>
-              <defs>
-                <linearGradient id="adminUsersGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#2563EB" stopOpacity={0.14} />
-                  <stop offset="100%" stopColor="#2563EB" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid vertical={false} stroke="#F1F5F9" />
-              <XAxis
-                dataKey="month"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#94A3B8', fontSize: 12 }}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#94A3B8', fontSize: 12 }}
-                width={32}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#0F172A',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  color: '#FFFFFF',
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="users"
-                stroke="#2563EB"
-                strokeWidth={2}
-                fill="url(#adminUsersGradient)"
-                name="累计用户"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="bg-white rounded-xl p-5 border border-slate-200/90">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-900">商品分类分布</h3>
-            <span className="text-xs text-slate-400 tabular-nums">
-              共 {totalCategoryProducts} 件
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-            <div className="sm:col-span-5">
-              <ResponsiveContainer width="100%" height={220}>
-                <PieChart>
-                  <Pie
-                    data={categoryData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={56}
-                    outerRadius={82}
-                    paddingAngle={2}
-                    dataKey="value"
-                    stroke="none"
-                  >
-                    {categoryData.map((item, index) => (
-                      <Cell key={`${item.name}-${index}`} fill={item.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0F172A',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontSize: '12px',
-                      color: '#FFFFFF',
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-
-            <div className="sm:col-span-7 space-y-2.5">
-              {categoryData.map((item) => {
-                const ratio =
-                  totalCategoryProducts > 0
-                    ? Math.round((item.value / totalCategoryProducts) * 100)
-                    : 0;
-                return (
-                  <div key={item.name} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="text-slate-700 truncate">{item.name}</span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                        <span className="font-semibold text-slate-900">{item.value}</span>
-                        <span className="text-slate-400 w-8 text-right">{ratio}%</span>
-                      </div>
-                    </div>
-                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${ratio}%`, backgroundColor: item.color }}
-                      />
-                    </div>
+            <>
+              <dl className="admin-metrics">
+                {metrics.map((m) => (
+                  <div key={m.label}>
+                    <dt>
+                      <m.icon size={18} />
+                      {m.label}
+                    </dt>
+                    <dd>{m.value.toLocaleString('zh-CN')}</dd>
+                    <dd>{m.note}</dd>
                   </div>
-                );
-              })}
-            </div>
+                ))}
+              </dl>
+              <div className="admin-graphs">
+                <figure>
+                  <figcaption>
+                    近 7 天下单金额<strong>{formatCurrency(volume)}</strong>
+                  </figcaption>
+                  <p>按下单日期汇总，含进行中订单，已排除取消订单</p>
+                  {points.length ? (
+                    <div className="admin-plot">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart
+                          data={points}
+                          margin={{ left: 0, right: 16, top: 12, bottom: 6 }}
+                        >
+                          <defs>
+                            <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor={colors[0]} stopOpacity={0.2} />
+                              <stop offset="100%" stopColor={colors[0]} stopOpacity={0.01} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid stroke="#e6ecf4" strokeDasharray="4 5" vertical={false} />
+                          <XAxis {...axis} dataKey="day" minTickGap={18} />
+                          <YAxis
+                            {...axis}
+                            width={50}
+                            tickFormatter={(n) =>
+                              new Intl.NumberFormat('zh-CN', { notation: 'compact' }).format(n)
+                            }
+                          />
+                          <Tooltip formatter={(value) => formatCurrency(Number(value))} />
+                          <Area
+                            type="monotone"
+                            stroke={colors[0]}
+                            dataKey="amount"
+                            name="下单金额"
+                            fill={`url(#${gradient})`}
+                            strokeWidth={2.6}
+                            dot={{ r: 3, strokeWidth: 2, fill: 'white' }}
+                            isAnimationActive={false}
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <p>这周暂无金额记录</p>
+                  )}
+                </figure>
+                <figure>
+                  <figcaption>订单状态</figcaption>
+                  <p>全部订单，按当前状态统计</p>
+                  {!s.totalOrders || !orders.length ? (
+                    <p>暂无订单</p>
+                  ) : (
+                    <div className="admin-donut">
+                      <div>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={orders}
+                              dataKey="count"
+                              nameKey="name"
+                              innerRadius="68%"
+                              outerRadius="96%"
+                              paddingAngle={2}
+                              isAnimationActive={false}
+                            >
+                              {orders.map((o) => (
+                                <Cell key={o.status} fill={orderColors[o.status] || colors[6]} />
+                              ))}
+                            </Pie>
+                            <Tooltip />
+                          </PieChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <ul>
+                        {orders.map((o) => (
+                          <li key={o.status}>
+                            <i style={{ background: orderColors[o.status] || colors[6] }} />
+                            {o.name}
+                            <strong>{o.count} 笔</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </figure>
+                <figure>
+                  <figcaption>近 6 个月注册趋势</figcaption>
+                  <p>每月新注册账号数量</p>
+                  {growth.length ? (
+                    <div className="admin-plot">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={growth} margin={{ left: 0, right: 5, top: 14, bottom: 6 }}>
+                          <CartesianGrid stroke="#e6ecf4" strokeDasharray="4 5" vertical={false} />
+                          <XAxis {...axis} dataKey="period" />
+                          <YAxis {...axis} allowDecimals={false} width={45} />
+                          <Tooltip cursor={{ fill: '#eff4fa' }} />
+                          <Bar
+                            dataKey="newUsers"
+                            name="新注册"
+                            radius={[6, 6, 0, 0]}
+                            maxBarSize={34}
+                            fill={colors[1]}
+                            isAnimationActive={false}
+                          />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  ) : (
+                    <p>暂无注册数据</p>
+                  )}
+                </figure>
+                <figure>
+                  <figcaption>月末累计用户</figcaption>
+                  <p>本月显示截至当前的累计注册数</p>
+                  <dl className="admin-bars">
+                    {growth.map((v) => (
+                      <div key={v.month}>
+                        <dt>{v.month}</dt>
+                        <dd>
+                          <progress max={Math.max(1, s.totalUsers, v.users)} value={v.users} />
+                          <strong>{v.users} 人</strong>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </figure>
+              </div>
+            </>
+          );
+        }}
+      </AdminBlock>
+      <AdminBlock
+        title="商品分类分布"
+        query={categories}
+        empty={!categories.data?.length}
+        emptyTitle="还没有商品分类"
+      >
+        {(data) => (
+          <div className="admin-classes">
+            {data.map((c, i) => (
+              <div key={c.id}>
+                <i style={{ background: colors[i % colors.length] }} />
+                <span>{c.name}</span>
+                <strong>{c.productCount} 件</strong>
+              </div>
+            ))}
           </div>
-        </div>
-
-        <div className="bg-white rounded-xl p-5 border border-slate-200/90">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-900">订单状态分布</h3>
-            <span className="text-xs text-slate-400">笔数统计</span>
-          </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={orderStatusData} barSize={32}>
-              <CartesianGrid vertical={false} stroke="#F1F5F9" />
-              <XAxis
-                dataKey="status"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#94A3B8', fontSize: 12 }}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#94A3B8', fontSize: 12 }}
-                width={32}
-              />
-              <Tooltip
-                cursor={{ fill: '#F8FAFC' }}
-                contentStyle={{
-                  backgroundColor: '#0F172A',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  color: '#FFFFFF',
-                }}
-              />
-              <Bar dataKey="count" fill="#2563EB" radius={[6, 6, 0, 0]} name="订单数" />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div className="bg-white rounded-xl p-5 border border-slate-200/90">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-900">每日交易额趋势</h3>
-            <span className="text-xs text-slate-400">单位：元 (CNY)</span>
-          </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <LineChart data={statistics?.salesTrend ?? []}>
-              <CartesianGrid vertical={false} stroke="#F1F5F9" />
-              <XAxis
-                dataKey="date"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#94A3B8', fontSize: 12 }}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#94A3B8', fontSize: 12 }}
-                width={40}
-              />
-              <Tooltip
-                formatter={(value) => formatCurrency(Number(value ?? 0))}
-                contentStyle={{
-                  backgroundColor: '#0F172A',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  color: '#FFFFFF',
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="amount"
-                stroke="#0EA5E9"
-                strokeWidth={2}
-                dot={{ fill: '#0EA5E9', r: 3 }}
-                activeDot={{ r: 5 }}
-                name="交易额"
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </div>
-    </div>
+        )}
+      </AdminBlock>
+    </>
   );
-};
+}
