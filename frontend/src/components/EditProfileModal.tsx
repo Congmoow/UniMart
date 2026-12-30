@@ -32,14 +32,13 @@ interface EditProfileModalProps {
   onSuccess?: (data: ProfileContainer) => void;
 }
 
-interface ProfileFormData {
+interface ProfileTextFields {
   name: string;
   studentId: string;
   major: string;
   grade: string;
   campus: string;
   bio: string;
-  avatarUrl: string;
 }
 
 type NestedProfile = NonNullable<NonNullable<EditProfileModalProps['currentProfile']>['profile']>;
@@ -57,14 +56,15 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
   currentProfile,
   onSuccess,
 }) => {
-  const [formData, setFormData] = useState<ProfileFormData>({
+  // 头像仅来自既有资料或上传响应，文本控件不能指定其写入位置。
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [formData, setFormData] = useState<ProfileTextFields>({
     name: '',
     studentId: '',
     major: '',
     grade: '',
     campus: '',
     bio: '',
-    avatarUrl: '',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -80,8 +80,8 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
         grade: currentProfile.grade || readProfileValue(currentProfile, 'grade') || '',
         campus: currentProfile.campus || readProfileValue(currentProfile, 'campus') || '',
         bio: currentProfile.bio || readProfileValue(currentProfile, 'bio') || '',
-        avatarUrl: currentProfile.avatarUrl || readProfileValue(currentProfile, 'avatarUrl') || '',
       });
+      setAvatarUrl(currentProfile.avatarUrl || readProfileValue(currentProfile, 'avatarUrl') || '');
     }
   }, [currentProfile, isOpen]);
 
@@ -90,9 +90,8 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
     if (isOpen && error) errorRef.current?.focus();
   }, [isOpen, error]);
 
-  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = event.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const changeText = (key: keyof ProfileTextFields, value: string) => {
+    setFormData((prev) => ({ ...prev, [key]: value }));
     setError('');
   };
 
@@ -106,7 +105,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
     try {
       const response = await fileApi.uploadImage(file, 'avatar');
       if (response.success && response.data?.url) {
-        setFormData((prev) => ({ ...prev, avatarUrl: response.data.url }));
+        setAvatarUrl(response.data.url);
       } else {
         setError(response.message || '头像上传失败，请稍后重试');
       }
@@ -130,7 +129,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
       grade: formData.grade,
       campus: formData.campus,
       bio: formData.bio,
-      avatarUrl: formData.avatarUrl,
+      avatarUrl,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message || '请检查个人资料输入');
@@ -140,9 +139,9 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
     setLoading(true);
 
     try {
-      const response = await userApi.updateProfile(formData);
+      const response = await userApi.updateProfile(parsed.data);
       if (response.success) {
-        onSuccess?.(mergeUpdatedProfile(currentProfile, formData, response.data));
+        onSuccess?.(mergeUpdatedProfile(currentProfile, parsed.data, response.data));
         onClose();
       } else {
         setError(response.message || '更新失败');
@@ -186,7 +185,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
       <form id="profile-editor" onSubmit={handleSubmit} className="grid gap-5">
         <div className="flex gap-5 items-center">
           <img
-            src={getDisplayAvatar(formData, currentProfile?.id)}
+            src={getDisplayAvatar({ avatarUrl }, currentProfile?.id)}
             className="size-20 object-cover rounded-full"
             onError={handleAvatarError}
             alt="头像预览"
@@ -222,7 +221,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 placeholder={'填写' + label}
                 value={formData[key]}
                 name={key}
-                onChange={handleInputChange}
+                onChange={(event) => changeText(key, event.currentTarget.value)}
               />
             </label>
           ))}
@@ -234,7 +233,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
             className="um-input"
             value={formData.campus}
             name="campus"
-            onChange={handleInputChange}
+            onChange={(event) => changeText('campus', event.currentTarget.value)}
             placeholder="选择或输入所在校区"
           />
         </label>
@@ -253,7 +252,7 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
             maxLength={500}
             value={formData.bio}
             name="bio"
-            onChange={handleInputChange}
+            onChange={(event) => changeText('bio', event.currentTarget.value)}
           />
         </label>
         <p className="field-note">姓名、头像和简介将展示给其他同学，请勿填写私人联系方式。</p>
